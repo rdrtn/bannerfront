@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { NavLink, Outlet } from 'react-router-dom';
 import { api, errorMessage } from '../api';
 
 interface Info {
@@ -14,6 +15,20 @@ interface AuditEntry {
 }
 
 const mb = (b: number) => `${(b / 1_000_000).toFixed(1)} MB`;
+
+/** Moldura do menu Sistema: abas Geral e Usuários. */
+export function SystemLayout() {
+  return (
+    <>
+      <h1>Sistema</h1>
+      <div className="subtabs">
+        <NavLink to="/sistema" end>Geral</NavLink>
+        <NavLink to="/sistema/usuarios">Usuários</NavLink>
+      </div>
+      <Outlet />
+    </>
+  );
+}
 
 export function System() {
   const [info, setInfo] = useState<Info | null>(null);
@@ -42,7 +57,6 @@ export function System() {
 
   return (
     <>
-      <h1>Sistema</h1>
       {message && <p className={message.ok ? 'ok' : 'error'}>{message.text}</p>}
       {info && (
         <div className="card">

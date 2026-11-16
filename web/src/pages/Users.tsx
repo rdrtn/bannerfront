@@ -45,7 +45,7 @@ export function Users() {
   return (
     <>
       <div className="row">
-        <h1>Usuários</h1>
+        <h2>Usuários</h2>
         <div className="spacer" />
         <button className="primary" onClick={() => setCreating((v) => !v)}>{creating ? 'Fechar' : 'Novo usuário'}</button>
       </div>

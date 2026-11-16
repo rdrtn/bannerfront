@@ -1,4 +1,15 @@
-import { isLayerActiveAt, projectPassDurationMs, type Layer, type ProjectDocument } from '@bannerfront/shared';
+import {
+  copyLayers,
+  isLayerActiveAt,
+  moveLayersRelative,
+  pasteLayers,
+  projectPassDurationMs,
+  shiftLayers,
+  slideAt,
+  type ClipItem,
+  type Layer,
+  type ProjectDocument,
+} from '@bannerfront/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ApiError, api, errorMessage } from '../api';
@@ -7,17 +18,18 @@ import { useOutlineFonts } from './fonts';
 import {
   addSlide,
   duplicateLayer,
-  moveLayer,
   newLayer,
-  removeLayer,
   removeSlide,
+  uid,
   updateLayer,
   updateSlide,
-  type LayerType,
 } from './ops';
-import { ExportPanel, LayersPanel, ProjectPanel, Timeline, type ExportReportView, type Meta } from './Panels';
+import { ContextMenu, type MenuItem } from './ContextMenu';
+import { LogoPicker } from './LogoPicker';
+import { ExportPanel, LayersPanel, MultiPanel, ProjectPanel, Timeline, type ExportReportView, type Meta } from './Panels';
 import { Properties, type FontOption } from './Properties';
-import { Stage } from './Stage';
+import { Stage, type Box } from './Stage';
+import type { ClientItem, ClientLogo } from '../pages/Clients';
 import { useHistory } from './useHistory';
 
 interface ProjectInfo {
@@ -89,12 +101,17 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
   const [saved, setSaved] = useState({ version: project.version, doc: initial, meta });
   const dirty = doc !== saved.doc || meta.name !== saved.meta.name || meta.client !== saved.meta.client || meta.subject !== saved.meta.subject;
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [pickingLogo, setPickingLogo] = useState(false);
+  const [clip, setClip] = useState<ClipItem[]>([]);
+  const pasteCount = useRef(0);
   const [currentSlideId, setCurrentSlideId] = useState<string | null>(initial.slides[0]?.id ?? null);
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [zoomMode, setZoomMode] = useState<'fit' | number>('fit');
-  const [tab, setTab] = useState<'props' | 'export'>('props');
+  const [tab, setTab] = useState<'project' | 'layer' | 'export'>('project');
   const [warnings, setWarnings] = useState<string[]>([]);
   const [message, setMessage] = useState<{ kind: 'error' | 'ok'; text: string; conflict?: boolean } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -104,7 +121,8 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
 
   const outlineFonts = useOutlineFonts(doc);
   const passMs = projectPassDurationMs(doc);
-  const selected = doc.layers.find((l) => l.id === selectedId) ?? null;
+  const selectedLayers = doc.layers.filter((l) => selectedIds.includes(l.id));
+  const selected = selectedLayers.length === 1 ? selectedLayers[0]! : null;
   const fileInput = useRef<HTMLInputElement>(null);
 
   // ----- encaixe do palco na área disponível -----
@@ -131,10 +149,18 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
     return time >= from && time <= to ? time : Math.round((from + to) / 2);
   };
 
-  const select = (id: string | null, jump = true) => {
-    setSelectedId(id);
-    if (id) {
-      const layer = doc.layers.find((l) => l.id === id);
+  /** Seleciona uma camada (ou, com `additive`, inclui/tira da seleção). `null` limpa. */
+  const select = (id: string | null, additive = false, jump = true) => {
+    setEditingId(null);
+    if (!id) {
+      setSelectedIds([]);
+      return;
+    }
+    const layer = doc.layers.find((l) => l.id === id);
+    if (additive) {
+      setSelectedIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+    } else {
+      setSelectedIds([id]);
       if (layer) {
         if (layer.slideId) setCurrentSlideId(layer.slideId);
         if (jump && !isLayerActiveAt(layer, time)) {
@@ -142,21 +168,57 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
           setTime(restingTime(layer));
         }
       }
-      setTab('props');
     }
+    setTab('layer');
   };
 
-  const addLayer = (type: Exclude<LayerType, 'image'>) => {
-    if ((type === 'text' || type === 'button') && fontList.length === 0) {
-      setMessage({ kind: 'error', text: 'Cadastre ao menos uma fonte (menu Fontes) antes de criar textos e botões.' });
-      return;
-    }
-    const layer = newLayer(doc, { type, slideId: currentSlideId, fontId: fontList[0]?.id });
+  /** Fonte padrão por tipo: chamada e botão pedem peso forte; texto comum, o mais próximo do normal (400). */
+  const firstFont = (heavy = false): FontOption | undefined => {
+    const upright = fontList.filter((f) => !f.italic);
+    const pool = upright.length > 0 ? upright : fontList;
+    if (heavy) return [...pool].filter((f) => f.weight >= 600).sort((a, b) => a.weight - b.weight)[0] ?? pool[0];
+    return [...pool].sort((a, b) => Math.abs(a.weight - 400) - Math.abs(b.weight - 400))[0];
+  };
+
+  const needFont = (): boolean => {
+    if (fontList.length > 0) return true;
+    setMessage({ kind: 'error', text: 'Cadastre ao menos uma fonte (menu Fontes) antes de criar textos e botões.' });
+    return false;
+  };
+
+  const placeLayer = (layer: Layer) => {
     edit((d) => ({ ...d, layers: [...d.layers, layer] }));
     setPlaying(false);
-    setSelectedId(layer.id);
+    setEditingId(null);
+    setSelectedIds([layer.id]);
     setTime(restingTime(layer));
-    setTab('props');
+    setTab('layer');
+  };
+
+  const addLayer = (kind: 'text' | 'headline' | 'button' | 'shape') => {
+    if (kind !== 'shape' && !needFont()) return;
+    const type = kind === 'headline' ? 'text' : kind;
+    let layer = newLayer(doc, { type, slideId: currentSlideId, fontId: firstFont(kind === 'headline' || kind === 'button')?.id });
+    if (kind === 'button' && layer.type === 'button') layer = { ...layer, fontWeight: firstFont(true)?.weight ?? 700 };
+    if (kind === 'text' && layer.type === 'text') layer = { ...layer, fontWeight: firstFont()?.weight ?? 400 };
+    if (kind === 'headline' && layer.type === 'text') {
+      const { width: cw, height: ch } = doc.canvas;
+      const w = Math.min(cw - 20, Math.max(160, Math.round(cw * 0.5)));
+      const size = Math.max(14, Math.min(48, Math.round(ch / 5)));
+      const hasHeadline = doc.layers.some((l) => l.templateSlot === 'headline');
+      layer = {
+        ...layer,
+        name: hasHeadline ? `Chamada ${doc.layers.filter((l) => l.name.startsWith('Chamada')).length + 1}` : 'Chamada',
+        text: 'Sua chamada aqui',
+        fontSize: size,
+        fontWeight: firstFont(true)?.weight ?? 700,
+        width: w,
+        height: Math.min(ch - 10, Math.round(size * 1.2 * 2)),
+        x: Math.round((cw - w) / 2),
+        templateSlot: hasHeadline ? null : 'headline',
+      };
+    }
+    placeLayer(layer);
   };
 
   async function uploadImage(file: File, replaceId?: string) {
@@ -169,11 +231,34 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
         edit((d) => ({ ...updateLayer(d, replaceId, { assetId: r.assetId }), assets: { ...d.assets, [r.assetId]: r.asset } }));
       } else {
         const layer = newLayer(doc, { type: 'image', slideId: currentSlideId, assetId: r.assetId, asset: r.asset });
-        edit((d) => ({ ...d, assets: { ...d.assets, [r.assetId]: r.asset }, layers: [...d.layers, layer] }));
-        setSelectedId(layer.id);
-        setTime(restingTime(layer));
-        setTab('props');
+        edit((d) => ({ ...d, assets: { ...d.assets, [r.assetId]: r.asset } }));
+        placeLayer(layer);
       }
+    } catch (err) {
+      setMessage({ kind: 'error', text: errorMessage(err) });
+    }
+  }
+
+  async function insertLogo(logo: ClientLogo, client: ClientItem) {
+    setPickingLogo(false);
+    setMessage(null);
+    try {
+      const r = await api<{ assetId: string; asset: ProjectDocument['assets'][string] }>('POST', `/api/projects/${project.id}/assets/from-logo`, { logoId: logo.id });
+      const base = newLayer(doc, { type: 'image', slideId: currentSlideId, assetId: r.assetId, asset: r.asset });
+      const { width: cw, height: ch } = doc.canvas;
+      const scale = Math.min(1, (ch * 0.4) / r.asset.height, (cw * 0.3) / r.asset.width);
+      const hasLogo = doc.layers.some((l) => l.templateSlot === 'logo');
+      const layer: Layer = {
+        ...base,
+        name: `Logotipo ${client.name}`,
+        width: Math.max(1, Math.round(r.asset.width * scale)),
+        height: Math.max(1, Math.round(r.asset.height * scale)),
+        x: Math.round(cw * 0.03),
+        y: Math.round(ch * 0.08),
+        templateSlot: hasLogo ? null : 'logo',
+      } as Layer;
+      edit((d) => ({ ...d, assets: { ...d.assets, [r.assetId]: r.asset } }));
+      placeLayer(layer);
     } catch (err) {
       setMessage({ kind: 'error', text: errorMessage(err) });
     }
@@ -183,28 +268,106 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
     const r = addSlide(doc);
     edit(() => r.doc);
     setCurrentSlideId(r.slideId);
-    setTime(doc.slides.reduce((end, s) => Math.max(end, s.startMs + s.durationMs), 0));
+    setTime(doc.slides.reduce((end, sl) => Math.max(end, sl.startMs + sl.durationMs), 0));
   };
 
   const deleteSlide = (slideId: string) => {
-    const slide = doc.slides.find((s) => s.id === slideId);
+    const slide = doc.slides.find((sl) => sl.id === slideId);
     const count = doc.layers.filter((l) => l.slideId === slideId).length;
     if (!confirm(`Excluir a tela "${slide?.name}"${count ? ` e as ${count} camada(s) dela` : ''}?`)) return;
     edit((d) => removeSlide(d, slideId));
-    setCurrentSlideId(doc.slides.find((s) => s.id !== slideId)?.id ?? null);
-    if (selected?.slideId === slideId) setSelectedId(null);
+    setCurrentSlideId(doc.slides.find((sl) => sl.id !== slideId)?.id ?? null);
+    setSelectedIds((cur) => cur.filter((id) => doc.layers.find((l) => l.id === id)?.slideId !== slideId));
   };
 
-  const deleteLayer = (layerId: string) => {
-    edit((d) => removeLayer(d, layerId));
-    if (selectedId === layerId) setSelectedId(null);
+  const deleteSelected = () => {
+    if (selectedIds.length === 0) return;
+    const gone = new Set(selectedIds);
+    edit((d) => ({ ...d, layers: d.layers.filter((l) => !gone.has(l.id)) }));
+    setSelectedIds([]);
+    setEditingId(null);
   };
 
-  const duplicate = (layerId: string) => {
-    const r = duplicateLayer(doc, layerId);
-    if (!r.newId) return;
+  const duplicateSelected = () => {
+    if (selectedIds.length === 0) return;
+    let next = doc;
+    const created: string[] = [];
+    for (const id of selectedIds) {
+      const r = duplicateLayer(next, id);
+      next = r.doc;
+      if (r.newId) created.push(r.newId);
+    }
+    edit(() => next);
+    setSelectedIds(created);
+  };
+
+  const copySelected = () => {
+    if (selectedIds.length === 0) return;
+    setClip(copyLayers(doc, selectedIds));
+    pasteCount.current = 0;
+    setMessage({ kind: 'ok', text: `${selectedIds.length} camada(s) copiada(s). Escolha a tela e use Colar (Ctrl+V).` });
+  };
+
+  /** Cola na tela escolhida mantendo o tempo; com `atTime`, a partir do ponto vermelho da linha do tempo. */
+  const paste = (atTime: boolean) => {
+    if (clip.length === 0) return;
+    pasteCount.current += 1;
+    const slideId = atTime ? (slideAt(doc, time)?.id ?? currentSlideId) : currentSlideId;
+    const r = pasteLayers(doc, clip, {
+      slideId,
+      atTimeMs: atTime ? Math.round(time) : undefined,
+      offsetPx: 10 * pasteCount.current,
+      makeId: () => uid('l'),
+    });
     edit(() => r.doc);
-    setSelectedId(r.newId);
+    setSelectedIds(r.newIds);
+    setTab('layer');
+  };
+
+  const moveSelected = (where: 'up' | 'down' | 'top' | 'bottom') => edit((d) => shiftLayers(d, selectedIds, where));
+  const reorder = (ids: string[], targetId: string, where: 'above' | 'below') => edit((d) => moveLayersRelative(d, ids, targetId, where));
+  const toggleLayers = (ids: string[], field: 'visible' | 'locked') => {
+    const targets = doc.layers.filter((l) => ids.includes(l.id));
+    const value = !targets.every((l) => l[field]);
+    edit((d) => ({ ...d, layers: d.layers.map((l) => (ids.includes(l.id) ? ({ ...l, [field]: value } as Layer) : l)) }));
+  };
+
+  const applyBoxes = (boxes: Record<string, Box>, gesture: string) =>
+    edit((d) => ({ ...d, layers: d.layers.map((l) => (boxes[l.id] ? ({ ...l, ...boxes[l.id] } as Layer) : l)) }), gesture);
+
+  const setText = (id: string, text: string) =>
+    edit((d) => {
+      const layer = d.layers.find((l) => l.id === id);
+      return layer ? updateLayer(d, id, layer.type === 'button' ? { label: text } : { text }) : d;
+    }, `text:${id}`);
+
+  const openMenu = (id: string, x: number, y: number) => {
+    if (readOnly) return;
+    if (!selectedIds.includes(id)) {
+      setSelectedIds([id]);
+      setTab('layer');
+    }
+    setMenu({ x, y });
+  };
+
+  const menuItems = (): MenuItem[] => {
+    const ids = selectedIds;
+    const targets = doc.layers.filter((l) => ids.includes(l.id));
+    return [
+      { label: 'Trazer para a frente', onClick: () => moveSelected('top') },
+      { label: 'Avançar uma camada', onClick: () => moveSelected('up') },
+      { label: 'Recuar uma camada', onClick: () => moveSelected('down') },
+      { label: 'Enviar para trás', onClick: () => moveSelected('bottom') },
+      { separator: true },
+      { label: 'Copiar', hint: 'Ctrl+C', onClick: copySelected },
+      { label: 'Colar', hint: 'Ctrl+V', disabled: clip.length === 0, onClick: () => paste(false) },
+      { label: 'Duplicar', hint: 'Ctrl+D', onClick: duplicateSelected },
+      { separator: true },
+      { label: targets.every((l) => l.visible) ? 'Ocultar' : 'Mostrar', onClick: () => toggleLayers(ids, 'visible') },
+      { label: targets.every((l) => l.locked) ? 'Destravar' : 'Travar', onClick: () => toggleLayers(ids, 'locked') },
+      { separator: true },
+      { label: 'Excluir', hint: 'Del', danger: true, onClick: deleteSelected },
+    ];
   };
 
   // ----- salvar -----
@@ -261,33 +424,53 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
     const target = e.target as HTMLElement;
     const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) && !(target as HTMLInputElement).readOnly;
     const mod = e.ctrlKey || e.metaKey;
-    if (mod && e.key.toLowerCase() === 's') {
+    const key = e.key.toLowerCase();
+    if (mod && key === 's') {
       e.preventDefault();
       void save();
       return;
     }
-    if (typing) return;
-    if (mod && e.key.toLowerCase() === 'z') {
+    if (typing || pickingLogo) return;
+    if (mod && key === 'z') {
       e.preventDefault();
       if (e.shiftKey) h.redo();
       else h.undo();
-    } else if (mod && e.key.toLowerCase() === 'y') {
+    } else if (mod && key === 'y') {
       e.preventDefault();
       h.redo();
-    } else if (readOnly || !selected) {
+    } else if (readOnly) {
       return;
-    } else if (mod && e.key.toLowerCase() === 'd') {
+    } else if (mod && key === 'a') {
       e.preventDefault();
-      duplicate(selected.id);
-    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      setSelectedIds(doc.layers.filter((l) => l.visible).map((l) => l.id));
+      setTab('layer');
+    } else if (mod && key === 'c' && selectedIds.length > 0) {
       e.preventDefault();
-      deleteLayer(selected.id);
-    } else if (e.key.startsWith('Arrow') && !selected.locked) {
+      copySelected();
+    } else if (mod && key === 'v') {
+      e.preventDefault();
+      paste(e.shiftKey);
+    } else if (mod && key === 'd' && selectedIds.length > 0) {
+      e.preventDefault();
+      duplicateSelected();
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedIds.length > 0) {
+      e.preventDefault();
+      deleteSelected();
+    } else if (e.key === 'Enter' && selected && (selected.type === 'text' || selected.type === 'button') && !selected.locked) {
+      e.preventDefault();
+      setEditingId(selected.id);
+    } else if (e.key === 'Escape') {
+      setSelectedIds([]);
+    } else if (e.key.startsWith('Arrow') && selectedLayers.some((l) => !l.locked)) {
       e.preventDefault();
       const step = e.shiftKey ? 10 : 1;
       const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
       const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
-      edit((d) => updateLayer(d, selected.id, { x: selected.x + dx, y: selected.y + dy }), `${selected.id}:nudge`);
+      const ids = selectedLayers.filter((l) => !l.locked).map((l) => l.id);
+      edit(
+        (d) => ({ ...d, layers: d.layers.map((l) => (ids.includes(l.id) ? ({ ...l, x: l.x + dx, y: l.y + dy } as Layer) : l)) }),
+        `nudge:${ids.join(',')}`,
+      );
     }
   };
   useEffect(() => {
@@ -305,12 +488,13 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
 
   const onWarnings = useCallback((w: string[]) => setWarnings((cur) => (cur.join('\n') === w.join('\n') ? cur : w)), []);
 
-  const fontsOk = useMemo(() => fontList, [fontList]);
-
   return (
     <div className="editor">
       <header className="ed-top">
-        <Link to="/projetos" onClick={(e) => dirty && !confirm('Há alterações não salvas. Sair mesmo assim?') && e.preventDefault()}>← Projetos</Link>
+        <Link to="/projetos" className="ed-brand" onClick={(e) => dirty && !confirm('Há alterações não salvas. Sair mesmo assim?') && e.preventDefault()}>
+          <img src="/framer-icon.png" alt="Framer" />
+          <span>Projetos</span>
+        </Link>
         <strong className="ed-title">{meta.name}</strong>
         <span className={`muted small status${dirty ? ' dirty' : ''}`}>{readOnly ? 'Somente leitura' : dirty ? 'Alterações não salvas' : 'Salvo'}</span>
         <div className="spacer" />
@@ -341,7 +525,9 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
         <aside className="ed-left">
           {!readOnly && (
             <div className="add-bar">
+              <button className="accent" onClick={() => addLayer('headline')} title="Texto principal da animação (campo “Chamada” dos templates)">+ Chamada</button>
               <button onClick={() => addLayer('text')}>+ Texto</button>
+              <button className="accent" onClick={() => setPickingLogo(true)} title="Insere o logotipo de um cliente cadastrado">+ Logotipo</button>
               <button onClick={() => fileInput.current?.click()}>+ Imagem</button>
               <button onClick={() => addLayer('button')}>+ Botão</button>
               <button onClick={() => addLayer('shape')}>+ Forma</button>
@@ -360,13 +546,15 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
           )}
           <LayersPanel
             doc={doc}
-            selectedId={selectedId}
+            selectedIds={selectedIds}
             readOnly={readOnly}
-            onSelect={(id) => select(id)}
-            onToggle={(id, field) => edit((d) => updateLayer(d, id, { [field]: !d.layers.find((l) => l.id === id)![field] }))}
-            onMove={(id, where) => edit((d) => moveLayer(d, id, where))}
-            onDuplicate={duplicate}
-            onDelete={deleteLayer}
+            onSelect={(id, additive) => select(id, additive)}
+            onContextMenu={openMenu}
+            onToggle={(id, field) => toggleLayers([id], field)}
+            onMove={moveSelected}
+            onReorder={reorder}
+            onDuplicate={duplicateSelected}
+            onDelete={deleteSelected}
           />
         </aside>
 
@@ -381,10 +569,14 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
               playing={playing}
               passMs={passMs}
               zoom={zoom}
-              selectedId={selectedId}
+              selectedIds={selectedIds}
+              editingId={editingId}
               readOnly={readOnly}
-              onSelect={(id) => select(id, false)}
-              onBox={(id, box) => edit((d) => updateLayer(d, id, box))}
+              onSelect={(id, additive) => select(id, additive, false)}
+              onBoxes={applyBoxes}
+              onContextMenu={openMenu}
+              onEdit={setEditingId}
+              onText={setText}
               onTime={setTime}
               onEnded={() => setPlaying(false)}
               onWarnings={onWarnings}
@@ -399,9 +591,10 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
             doc={doc}
             time={time}
             playing={playing}
-            selectedId={selectedId}
+            selectedIds={selectedIds}
             currentSlideId={currentSlideId}
             readOnly={readOnly}
+            canPaste={clip.length > 0}
             onTime={(ms) => {
               setPlaying(false);
               setTime(ms);
@@ -410,13 +603,18 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
               if (!playing && passMs > 0 && time >= passMs - 50) setTime(0);
               setPlaying((p) => !p);
             }}
-            onSelect={(id) => select(id)}
+            onSelect={(id, additive) => select(id, additive)}
+            onContextMenu={openMenu}
+            onReorder={reorder}
+            onCopy={copySelected}
+            onPaste={paste}
+            onDuplicate={duplicateSelected}
             onSlide={(id) => {
               setCurrentSlideId(id);
-              const s = doc.slides.find((x) => x.id === id);
-              if (s) {
+              const sl = doc.slides.find((x) => x.id === id);
+              if (sl) {
                 setPlaying(false);
-                setTime(Math.min(passMs, s.startMs + Math.min(s.durationMs / 2, 1500)));
+                setTime(Math.min(passMs, sl.startMs + Math.min(sl.durationMs / 2, 1500)));
               }
             }}
             onAddSlide={addSlideAction}
@@ -427,23 +625,15 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
 
         <aside className="ed-right">
           <div className="tabs">
-            <button className={tab === 'props' ? 'on' : ''} onClick={() => setTab('props')}>{selected ? 'Camada' : 'Projeto'}</button>
+            <button className={tab === 'project' ? 'on' : ''} onClick={() => setTab('project')}>Projeto</button>
+            <button className={tab === 'layer' ? 'on' : ''} onClick={() => setTab('layer')}>
+              Camada{selectedIds.length > 1 ? ` (${selectedIds.length})` : ''}
+            </button>
             <button className={tab === 'export' ? 'on' : ''} onClick={() => setTab('export')}>Exportar</button>
           </div>
           {tab === 'export' ? (
             <ExportPanel projectId={project.id} dirty={dirty} report={report} busy={reportBusy} error={reportError} onCheck={() => void checkExport()} />
-          ) : selected ? (
-            <Properties
-              key={selected.id}
-              layer={selected}
-              doc={doc}
-              fonts={fontsOk}
-              readOnly={readOnly}
-              canTemplate={can('templates:write')}
-              onChange={(patch, coalesce) => edit((d) => updateLayer(d, selected.id, patch), coalesce)}
-              onUploadImage={(file) => void uploadImage(file, selected.id)}
-            />
-          ) : (
+          ) : tab === 'project' ? (
             <ProjectPanel
               doc={doc}
               meta={meta}
@@ -452,9 +642,35 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
               onMeta={(patch) => setMeta((m) => ({ ...m, ...patch }))}
               onDoc={edit}
             />
+          ) : selected ? (
+            <Properties
+              key={selected.id}
+              layer={selected}
+              doc={doc}
+              fonts={fontList}
+              outlineFont={'fontId' in selected ? outlineFonts[selected.fontId] : undefined}
+              readOnly={readOnly}
+              canTemplate={can('templates:write')}
+              onChange={(patch, coalesce) => edit((d) => updateLayer(d, selected.id, patch), coalesce)}
+              onUploadImage={(file) => void uploadImage(file, selected.id)}
+            />
+          ) : selectedLayers.length > 1 ? (
+            <MultiPanel
+              layers={selectedLayers}
+              readOnly={readOnly}
+              onCopy={copySelected}
+              onDuplicate={duplicateSelected}
+              onDelete={deleteSelected}
+              onSelectOne={(id) => select(id)}
+            />
+          ) : (
+            <div className="props"><p className="muted small">Selecione uma camada no palco, na lista ou na linha do tempo para editar. Clique duas vezes num texto para escrever direto na caixa.</p></div>
           )}
         </aside>
       </div>
+
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems()} onClose={() => setMenu(null)} />}
+      {pickingLogo && <LogoPicker projectClient={meta.client} onPick={(logo, client) => void insertLogo(logo, client)} onClose={() => setPickingLogo(false)} />}
     </div>
   );
 }

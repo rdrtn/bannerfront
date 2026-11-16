@@ -1,4 +1,4 @@
-# Bannerfront v1: aplicação (Node) + PostgreSQL.
+# Framer: aplicação (Node) + PostgreSQL.
 # Uso: copie .env.example para .env, ajuste os valores e rode `docker compose up -d --build`.
 services:
   db:

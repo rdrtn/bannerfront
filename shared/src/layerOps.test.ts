@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+import { copyLayers, createEmptyProject, moveLayersRelative, pasteLayers, shiftLayers, slideAt, type Layer, type ProjectDocument } from './index';
+
+const layer = (id: string, slideId: string | null, startMs: number, endMs: number): Layer => ({
+  id,
+  name: id,
+  visible: true,
+  locked: false,
+  x: 10,
+  y: 20,
+  width: 50,
+  height: 30,
+  rotation: 0,
+  opacity: 1,
+  slideId,
+  timing: { startMs, endMs },
+  enter: null,
+  exit: null,
+  keyframes: [],
+  templateSlot: null,
+  type: 'shape',
+  shape: 'rect',
+  fill: '#ff0000',
+  stroke: null,
+  strokeWidth: 0,
+  radius: 0,
+  path: null,
+});
+
+function doc(): ProjectDocument {
+  const d = createEmptyProject({ kind: 'basic', formatId: 'billboard' });
+  d.slides = [
+    { id: 's1', name: 'Tela 1', startMs: 0, durationMs: 3000 },
+    { id: 's2', name: 'Tela 2', startMs: 3000, durationMs: 2000 },
+  ];
+  d.layers = [layer('a', 's1', 0, 3000), layer('b', 's1', 500, 2000), layer('c', 's2', 3000, 5000), layer('d', null, 0, 5000)];
+  return d;
+}
+const ids = (d: ProjectDocument) => d.layers.map((l) => l.id).join('');
+let n = 0;
+const makeId = () => `n${++n}`;
+
+describe('ordem das camadas', () => {
+  it('move uma camada para logo acima ou abaixo de outra', () => {
+    expect(ids(moveLayersRelative(doc(), ['a'], 'c', 'above'))).toBe('bcad');
+    expect(ids(moveLayersRelative(doc(), ['d'], 'a', 'below'))).toBe('dabc');
+    expect(ids(moveLayersRelative(doc(), ['a'], 'b', 'below'))).toBe('abcd');
+  });
+
+  it('move várias de uma vez mantendo a ordem entre elas', () => {
+    expect(ids(moveLayersRelative(doc(), ['d', 'a'], 'c', 'below'))).toBe('badc');
+    expect(ids(moveLayersRelative(doc(), ['a', 'b'], 'd', 'above'))).toBe('cdab');
+  });
+
+  it('não muda nada quando o alvo está entre as movidas ou a ordem já é a pedida', () => {
+    const d = doc();
+    expect(moveLayersRelative(d, ['a', 'b'], 'a', 'above')).toBe(d);
+    expect(moveLayersRelative(d, ['b'], 'a', 'above')).toBe(d);
+  });
+
+  it('shiftLayers: topo, fundo, uma posição', () => {
+    expect(ids(shiftLayers(doc(), ['a'], 'top'))).toBe('bcda');
+    expect(ids(shiftLayers(doc(), ['d'], 'bottom'))).toBe('dabc');
+    expect(ids(shiftLayers(doc(), ['b'], 'up'))).toBe('acbd');
+    expect(ids(shiftLayers(doc(), ['c'], 'down'))).toBe('acbd');
+    expect(ids(shiftLayers(doc(), ['a', 'b'], 'up'))).toBe('cabd');
+    const d = doc();
+    expect(shiftLayers(d, ['d'], 'up')).toBe(d);
+    expect(shiftLayers(d, ['a'], 'down')).toBe(d);
+  });
+});
+
+describe('copiar e colar', () => {
+  it('slideAt acha a tela no ar', () => {
+    expect(slideAt(doc(), 100)?.id).toBe('s1');
+    expect(slideAt(doc(), 3000)?.id).toBe('s2');
+    expect(slideAt(doc(), 9000)).toBeUndefined();
+  });
+
+  it('cola em outra tela mantendo o tempo em relação ao início dela', () => {
+    const d = doc();
+    const clip = copyLayers(d, ['a', 'b']);
+    const r = pasteLayers(d, clip, { slideId: 's2', makeId });
+    expect(r.newIds).toHaveLength(2);
+    const [a, b] = r.doc.layers.slice(-2);
+    expect(a).toMatchObject({ name: 'a', slideId: 's2', x: 10, y: 20 });
+    // "a" ia até o fim da tela 1 (3000): na tela 2 acompanha o fim dela (5000).
+    expect(a!.timing).toEqual({ startMs: 3000, endMs: 5000 });
+    // "b" começava 500 ms depois do início da tela e durava 1500 ms; o fim é limitado pela tela de destino.
+    expect(b!.timing).toEqual({ startMs: 3500, endMs: 5000 });
+    expect(r.doc.layers.slice(0, 4)).toEqual(d.layers);
+  });
+
+  it('cola na mesma tela com deslocamento e "cópia" no nome', () => {
+    const d = doc();
+    const r = pasteLayers(d, copyLayers(d, ['b']), { slideId: 's1', makeId, offsetPx: 12 });
+    const copy = r.doc.layers.at(-1)!;
+    expect(copy).toMatchObject({ name: 'b cópia', x: 22, y: 32, slideId: 's1', timing: { startMs: 500, endMs: 2000 } });
+    expect(copy.id).not.toBe('b');
+  });
+
+  it('cola no instante do cursor mantendo a distância entre as camadas', () => {
+    const d = doc();
+    const r = pasteLayers(d, copyLayers(d, ['b', 'c']), { slideId: 's2', atTimeMs: 3500, makeId });
+    const [b, c] = r.doc.layers.slice(-2);
+    // b e c estão em telas diferentes: a distância é medida a partir do início de cada tela de origem (500 e 0).
+    expect(b!.timing.startMs).toBe(4000);
+    expect(c!.timing.startMs).toBe(3500);
+    expect(b!.timing.endMs).toBeLessThanOrEqual(5000);
+    expect(b!.slideId).toBe('s2');
+  });
+
+  it('colar sem tela usa o tempo absoluto e não deixa ids repetidos', () => {
+    const d = doc();
+    const clip = copyLayers(d, ['c']);
+    let calls = 0;
+    const r = pasteLayers(d, clip, { slideId: null, makeId: () => (calls++ === 0 ? 'a' : 'zz') });
+    expect(r.doc.layers.at(-1)).toMatchObject({ id: 'zz', slideId: null, timing: { startMs: 3000, endMs: 5000 } });
+  });
+
+  it('não altera o documento original nem a área de transferência', () => {
+    const d = doc();
+    const before = JSON.parse(JSON.stringify(d)) as ProjectDocument;
+    const clip = copyLayers(d, ['a']);
+    pasteLayers(d, clip, { slideId: 's1', makeId });
+    expect(d).toEqual(before);
+    expect(clip[0]!.layer.x).toBe(10);
+  });
+});

@@ -6,9 +6,60 @@ import {
   type Layer,
   type ProjectDocument,
 } from '@bannerfront/shared';
-import { useState } from 'react';
-import { ColorField, NumField, SelectField } from './fields';
+import { useRef, useState } from 'react';
+import { ColorField, DraftInput, NumField, SelectField } from './fields';
 import { TYPE_LABEL, fmtSeconds } from './ops';
+
+// ---------------------------------------------------------------------------
+// Arrastar para reordenar (usado na lista de camadas e na linha do tempo)
+// ---------------------------------------------------------------------------
+
+type DropWhere = 'above' | 'below';
+
+function useLayerDnD(selectedIds: string[], readOnly: boolean, onReorder: (ids: string[], targetId: string, where: DropWhere) => void) {
+  // Refs guardam o estado do arrasto para os eventos seguidos (dragover/drop) enxergarem o valor mais novo;
+  // o estado só serve para desenhar a linha de destino.
+  const dragRef = useRef<string[] | null>(null);
+  const overRef = useRef<{ id: string; where: DropWhere } | null>(null);
+  const [over, setOver] = useState<{ id: string; where: DropWhere } | null>(null);
+  const [dragIds, setDragIds] = useState<string[] | null>(null);
+  const reset = () => {
+    dragRef.current = null;
+    overRef.current = null;
+    setDragIds(null);
+    setOver(null);
+  };
+  const rowProps = (id: string) => ({
+    draggable: !readOnly,
+    onDragStart: (e: React.DragEvent) => {
+      const ids = selectedIds.includes(id) ? selectedIds : [id];
+      dragRef.current = ids;
+      setDragIds(ids);
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', id);
+    },
+    onDragOver: (e: React.DragEvent) => {
+      if (!dragRef.current) return;
+      e.preventDefault();
+      const r = e.currentTarget.getBoundingClientRect();
+      const where: DropWhere = e.clientY < r.top + r.height / 2 ? 'above' : 'below';
+      overRef.current = { id, where };
+      setOver((cur) => (cur?.id === id && cur.where === where ? cur : { id, where }));
+    },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      const ids = dragRef.current;
+      const target = overRef.current;
+      reset();
+      if (ids && target) onReorder(ids, target.id, target.where);
+    },
+    onDragEnd: reset,
+  });
+  const dropClass = (id: string) => (over?.id === id && dragIds && !dragIds.includes(id) ? ` drop-${over.where}` : '');
+  return { rowProps, dropClass, dragging: dragIds !== null };
+}
+
+const isAdditive = (e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => e.shiftKey || e.ctrlKey || e.metaKey;
 
 // ---------------------------------------------------------------------------
 // Camadas
@@ -16,46 +67,58 @@ import { TYPE_LABEL, fmtSeconds } from './ops';
 
 interface LayersProps {
   doc: ProjectDocument;
-  selectedId: string | null;
+  selectedIds: string[];
   readOnly: boolean;
-  onSelect(id: string): void;
+  onSelect(id: string, additive: boolean): void;
+  onContextMenu(id: string, x: number, y: number): void;
   onToggle(id: string, field: 'visible' | 'locked'): void;
-  onMove(id: string, where: 'up' | 'down' | 'top' | 'bottom'): void;
-  onDuplicate(id: string): void;
-  onDelete(id: string): void;
+  onMove(where: 'up' | 'down' | 'top' | 'bottom'): void;
+  onReorder(ids: string[], targetId: string, where: DropWhere): void;
+  onDuplicate(): void;
+  onDelete(): void;
 }
 
 export function LayersPanel(p: LayersProps) {
-  const ordered = [...p.doc.layers].reverse(); // de cima para baixo
+  const ordered = [...p.doc.layers].reverse(); // de cima (frente) para baixo
   const slideName = (id: string | null) => p.doc.slides.find((s) => s.id === id)?.name;
+  const dnd = useLayerDnD(p.selectedIds, p.readOnly, p.onReorder);
+  const has = p.selectedIds.length > 0;
   return (
     <div className="layers">
       <h3>Camadas</h3>
-      {ordered.length === 0 && <p className="muted small">Nenhuma camada. Use os botões acima para adicionar texto, imagem, botão ou forma.</p>}
+      {ordered.length === 0 && <p className="muted small">Nenhuma camada. Use os botões acima para adicionar chamada, texto, logotipo, imagem, botão ou forma.</p>}
       <ul>
         {ordered.map((l) => (
-          <li key={l.id} className={l.id === p.selectedId ? 'on' : ''}>
+          <li
+            key={l.id}
+            className={`${p.selectedIds.includes(l.id) ? 'on' : ''}${dnd.dropClass(l.id)}`}
+            {...dnd.rowProps(l.id)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              p.onContextMenu(l.id, e.clientX, e.clientY);
+            }}
+          >
             <button className="icon" title={l.visible ? 'Ocultar' : 'Mostrar'} disabled={p.readOnly} onClick={() => p.onToggle(l.id, 'visible')}>
               {l.visible ? '👁' : '—'}
             </button>
             <button className="icon" title={l.locked ? 'Destravar' : 'Travar'} disabled={p.readOnly} onClick={() => p.onToggle(l.id, 'locked')}>
               {l.locked ? '🔒' : '🔓'}
             </button>
-            <button className="name" onClick={() => p.onSelect(l.id)}>
+            <button className="name" onClick={(e) => p.onSelect(l.id, isAdditive(e))} title="Shift+clique seleciona várias; arraste para mudar a ordem; botão direito abre o menu">
               <span className={`tag t-${l.type}`}>{TYPE_LABEL[l.type]}</span> {l.name}
               {slideName(l.slideId) && <small className="muted"> · {slideName(l.slideId)}</small>}
             </button>
           </li>
         ))}
       </ul>
-      {p.selectedId && !p.readOnly && (
+      {has && !p.readOnly && (
         <div className="layer-actions">
-          <button title="Trazer para frente" onClick={() => p.onMove(p.selectedId!, 'up')}>↑</button>
-          <button title="Enviar para trás" onClick={() => p.onMove(p.selectedId!, 'down')}>↓</button>
-          <button title="Para o topo" onClick={() => p.onMove(p.selectedId!, 'top')}>⤒</button>
-          <button title="Para o fundo" onClick={() => p.onMove(p.selectedId!, 'bottom')}>⤓</button>
-          <button onClick={() => p.onDuplicate(p.selectedId!)}>Duplicar</button>
-          <button className="danger" onClick={() => p.onDelete(p.selectedId!)}>Excluir</button>
+          <button title="Trazer para frente" onClick={() => p.onMove('up')}>↑</button>
+          <button title="Enviar para trás" onClick={() => p.onMove('down')}>↓</button>
+          <button title="Para o topo" onClick={() => p.onMove('top')}>⤒</button>
+          <button title="Para o fundo" onClick={() => p.onMove('bottom')}>⤓</button>
+          <button onClick={p.onDuplicate}>Duplicar</button>
+          <button className="danger" onClick={p.onDelete}>Excluir</button>
         </div>
       )}
     </div>
@@ -70,12 +133,18 @@ interface TimelineProps {
   doc: ProjectDocument;
   time: number;
   playing: boolean;
-  selectedId: string | null;
+  selectedIds: string[];
   currentSlideId: string | null;
   readOnly: boolean;
+  canPaste: boolean;
   onTime(ms: number): void;
   onPlay(): void;
-  onSelect(id: string): void;
+  onSelect(id: string, additive: boolean): void;
+  onContextMenu(id: string, x: number, y: number): void;
+  onReorder(ids: string[], targetId: string, where: DropWhere): void;
+  onCopy(): void;
+  onPaste(atTime: boolean): void;
+  onDuplicate(): void;
   onSlide(id: string): void;
   onAddSlide(): void;
   onRemoveSlide(id: string): void;
@@ -86,6 +155,9 @@ export function Timeline(p: TimelineProps) {
   const pass = Math.max(1000, projectPassDurationMs(p.doc));
   const pct = (ms: number) => `${(Math.min(ms, pass) / pass) * 100}%`;
   const current = p.doc.slides.find((s) => s.id === p.currentSlideId);
+  const ordered = [...p.doc.layers].reverse();
+  const dnd = useLayerDnD(p.selectedIds, p.readOnly, p.onReorder);
+  const has = p.selectedIds.length > 0;
 
   const seek = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -108,39 +180,77 @@ export function Timeline(p: TimelineProps) {
         <span className="muted small time">{fmtSeconds(p.time)} / {fmtSeconds(pass)} s</span>
       </div>
 
+      {!p.readOnly && (
+        <div className="tl-tools">
+          <button disabled={!has} onClick={p.onCopy} title="Ctrl+C">Copiar</button>
+          <button disabled={!p.canPaste} onClick={() => p.onPaste(false)} title="Ctrl+V: cola na tela escolhida, mantendo o tempo">Colar na tela</button>
+          <button disabled={!p.canPaste} onClick={() => p.onPaste(true)} title="Ctrl+Shift+V: cola começando no ponto vermelho">Colar no ponto vermelho</button>
+          <button disabled={!has} onClick={p.onDuplicate} title="Ctrl+D">Duplicar</button>
+          <span className="muted small">{has ? `${p.selectedIds.length} selecionada(s)` : 'Shift+clique seleciona várias camadas'}</span>
+        </div>
+      )}
+
       <div className="tl-body">
-        <div className="tl-row slides" onClick={seek}>
-          {p.doc.slides.map((s) => (
-            <button
-              key={s.id}
-              className={`bar slide${s.id === p.currentSlideId ? ' on' : ''}`}
-              style={{ left: pct(s.startMs), width: `${(Math.min(s.durationMs, pass - s.startMs) / pass) * 100}%` }}
-              onClick={(e) => {
-                e.stopPropagation();
-                p.onSlide(s.id);
+        <div className="tl-labels">
+          <div className="tl-label slides">Telas</div>
+          {ordered.map((l) => (
+            <div
+              key={l.id}
+              className={`tl-label${p.selectedIds.includes(l.id) ? ' on' : ''}${l.visible ? '' : ' off'}${dnd.dropClass(l.id)}`}
+              {...dnd.rowProps(l.id)}
+              onClick={(e) => p.onSelect(l.id, isAdditive(e))}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                p.onContextMenu(l.id, e.clientX, e.clientY);
               }}
-              title={`${s.name}: ${fmtSeconds(s.startMs)}–${fmtSeconds(s.startMs + s.durationMs)} s`}
+              title="Arraste para mudar a ordem (acima = mais à frente)"
             >
-              {s.name}
-            </button>
+              <span className="grip">⋮⋮</span>
+              <span className={`tag t-${l.type}`}>{TYPE_LABEL[l.type]}</span>
+              <span className="lname">{l.name}</span>
+            </div>
           ))}
         </div>
-        {[...p.doc.layers].reverse().map((l) => (
-          <div key={l.id} className="tl-row" onClick={seek}>
-            <button
-              className={`bar layer t-${l.type}${l.id === p.selectedId ? ' on' : ''}${l.visible ? '' : ' off'}`}
-              style={{ left: pct(l.timing.startMs), width: `${(Math.max(0, Math.min(l.timing.endMs, pass) - l.timing.startMs) / pass) * 100}%` }}
-              onClick={(e) => {
-                e.stopPropagation();
-                p.onSelect(l.id);
-              }}
-              title={`${l.name}: ${fmtSeconds(l.timing.startMs)}–${fmtSeconds(l.timing.endMs)} s`}
-            >
-              {l.name}
-            </button>
+
+        <div className="tl-tracks">
+          <div className="tl-row slides" onClick={seek}>
+            {p.doc.slides.map((s) => (
+              <button
+                key={s.id}
+                className={`bar slide${s.id === p.currentSlideId ? ' on' : ''}`}
+                style={{ left: pct(s.startMs), width: `${(Math.min(s.durationMs, pass - s.startMs) / pass) * 100}%` }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  p.onSlide(s.id);
+                }}
+                title={`${s.name}: ${fmtSeconds(s.startMs)}–${fmtSeconds(s.startMs + s.durationMs)} s`}
+              >
+                {s.name}
+              </button>
+            ))}
           </div>
-        ))}
-        <div className="playhead" style={{ left: pct(p.time) }} />
+          {ordered.map((l) => (
+            <div key={l.id} className={`tl-row${dnd.dropClass(l.id)}`} onClick={seek} {...dnd.rowProps(l.id)} draggable={false}>
+              <button
+                className={`bar layer t-${l.type}${p.selectedIds.includes(l.id) ? ' on' : ''}${l.visible ? '' : ' off'}`}
+                style={{ left: pct(l.timing.startMs), width: `${(Math.max(0, Math.min(l.timing.endMs, pass) - l.timing.startMs) / pass) * 100}%` }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  p.onSelect(l.id, isAdditive(e));
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  p.onContextMenu(l.id, e.clientX, e.clientY);
+                }}
+                title={`${l.name}: ${fmtSeconds(l.timing.startMs)}–${fmtSeconds(l.timing.endMs)} s`}
+              >
+                {l.name}
+              </button>
+            </div>
+          ))}
+          <div className="playhead" style={{ left: pct(p.time) }} />
+        </div>
       </div>
 
       <div className="tl-slides">
@@ -149,7 +259,7 @@ export function Timeline(p: TimelineProps) {
           <>
             <label className="inline">
               Nome
-              <input value={current.name} maxLength={120} disabled={p.readOnly} onChange={(e) => e.target.value && p.onUpdateSlide(current.id, { name: e.target.value })} />
+              <DraftInput value={current.name} maxLength={120} disabled={p.readOnly} onCommit={(v) => p.onUpdateSlide(current.id, { name: v })} />
             </label>
             <label className="inline">
               Início
@@ -195,10 +305,10 @@ export function ProjectPanel({ doc, meta, media, readOnly, onMeta, onDoc }: Proj
       <section className="sec">
         <h3>Projeto</h3>
         <div className="fields">
-          <label className="f wide"><span>Nome</span><input value={meta.name} maxLength={160} onChange={(e) => onMeta({ name: e.target.value })} /></label>
-          <label className="f wide"><span>Cliente</span><input value={meta.client} maxLength={120} onChange={(e) => onMeta({ client: e.target.value })} /></label>
+          <label className="f wide"><span>Nome</span><DraftInput value={meta.name} maxLength={160} onCommit={(v) => onMeta({ name: v })} /></label>
+          <label className="f wide"><span>Cliente</span><DraftInput value={meta.client} maxLength={120} onCommit={(v) => onMeta({ client: v })} /></label>
           {media === 'avulsa' && (
-            <label className="f wide"><span>Assunto</span><input value={meta.subject} maxLength={120} onChange={(e) => onMeta({ subject: e.target.value })} /></label>
+            <label className="f wide"><span>Assunto</span><DraftInput value={meta.subject} maxLength={120} onCommit={(v) => onMeta({ subject: v })} /></label>
           )}
           <p className="muted small wide">Tamanho: {dimensionsLabel(doc.canvas.width, doc.canvas.height)} (não muda depois de criado).</p>
           <ColorField label="Cor de fundo" value={doc.canvas.background} onChange={(v) => onDoc((d) => ({ ...d, canvas: { ...d.canvas, background: v } }), 'bg')} />
@@ -337,4 +447,40 @@ export function ExportPanel({ projectId, dirty, report, busy, error, onCheck }: 
 
 export function layerLabel(layer: Layer): string {
   return `${TYPE_LABEL[layer.type]} · ${layer.name}`;
+}
+
+// ---------------------------------------------------------------------------
+// Várias camadas selecionadas
+// ---------------------------------------------------------------------------
+
+export function MultiPanel(props: {
+  layers: Layer[];
+  readOnly: boolean;
+  onCopy(): void;
+  onDuplicate(): void;
+  onDelete(): void;
+  onSelectOne(id: string): void;
+}) {
+  return (
+    <div className="props">
+      <section className="sec">
+        <h3>{props.layers.length} camadas selecionadas</h3>
+        <ul className="multi-list">
+          {props.layers.map((l) => (
+            <li key={l.id}>
+              <button className="linklike" onClick={() => props.onSelectOne(l.id)}>{layerLabel(l)}</button>
+            </li>
+          ))}
+        </ul>
+        <p className="muted small">Arraste no palco para mover todas juntas. Clique em uma delas na lista para editar só essa.</p>
+        {!props.readOnly && (
+          <div className="layer-actions">
+            <button onClick={props.onCopy}>Copiar</button>
+            <button onClick={props.onDuplicate}>Duplicar</button>
+            <button className="danger" onClick={props.onDelete}>Excluir</button>
+          </div>
+        )}
+      </section>
+    </div>
+  );
 }

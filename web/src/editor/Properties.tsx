@@ -1,6 +1,6 @@
-import { EASINGS, ENTER_PRESETS, EXIT_PRESETS, TEMPLATE_SLOTS, type Layer, type ProjectDocument } from '@bannerfront/shared';
+import { EASINGS, ENTER_PRESETS, EXIT_PRESETS, TEMPLATE_SLOTS, layoutText, type Layer, type OutlineFont, type ProjectDocument } from '@bannerfront/shared';
 import { useRef } from 'react';
-import { ColorField, NumField, Section, SelectField } from './fields';
+import { ColorField, DraftInput, NumField, Section, SelectField } from './fields';
 import { fmtSeconds } from './ops';
 
 export interface FontOption {
@@ -47,13 +47,14 @@ interface Props {
   layer: Layer;
   doc: ProjectDocument;
   fonts: FontOption[];
+  outlineFont?: OutlineFont;
   readOnly: boolean;
   canTemplate: boolean;
   onChange(patch: Record<string, unknown>, coalesce?: string): void;
   onUploadImage(file: File): void;
 }
 
-export function Properties({ layer, doc, fonts, readOnly, canTemplate, onChange, onUploadImage }: Props) {
+export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTemplate, onChange, onUploadImage }: Props) {
   const key = (field: string) => `${layer.id}:${field}`;
   const set = (field: string, value: unknown) => onChange({ [field]: value }, key(field));
   const fileInput = useRef<HTMLInputElement>(null);
@@ -77,7 +78,7 @@ export function Properties({ layer, doc, fonts, readOnly, canTemplate, onChange,
     <fieldset className="props" disabled={readOnly}>
       <label className="f wide">
         <span>Nome da camada</span>
-        <input value={layer.name} maxLength={120} onChange={(e) => set('name', e.target.value || layer.name)} />
+        <DraftInput value={layer.name} maxLength={120} onCommit={(v) => set('name', v)} />
       </label>
 
       <Section title="Posição e tamanho">
@@ -105,6 +106,20 @@ export function Properties({ layer, doc, fonts, readOnly, canTemplate, onChange,
           <SelectField label="Fonte" value={layer.fontId} options={withBlankFont} onChange={pickFont} />
           <NumField label="Tamanho" value={layer.fontSize} min={1} onChange={(v) => v > 0 && set('fontSize', v)} unit="px" />
           <ColorField label="Cor" value={layer.color} onChange={(v) => set('color', v)} />
+          <div className="wide">
+            <button
+              type="button"
+              disabled={!outlineFont}
+              title="Muda a altura da caixa para caber todas as linhas do texto"
+              onClick={() => {
+                if (!outlineFont) return;
+                const l = layoutText(outlineFont, layer.text, layer.width, { fontSize: layer.fontSize, lineHeight: layer.lineHeight, letterSpacing: layer.letterSpacing, align: layer.align });
+                set('height', Math.max(1, Math.ceil(l.height)));
+              }}
+            >
+              Ajustar altura ao texto
+            </button>
+          </div>
           <NumField label="Entrelinha" value={layer.lineHeight} min={0.5} step={0.05} onChange={(v) => v > 0 && set('lineHeight', v)} />
           <NumField label="Espaço entre letras" value={layer.letterSpacing} step={0.5} onChange={(v) => set('letterSpacing', v)} unit="px" />
           <SelectField

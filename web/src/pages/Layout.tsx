@@ -5,8 +5,8 @@ import { useAuth } from '../auth';
 const LINKS: { to: string; label: string; permission?: Permission }[] = [
   { to: '/projetos', label: 'Projetos', permission: 'projects:read' },
   { to: '/criativos', label: 'Criativos', permission: 'creatives:read' },
+  { to: '/clientes', label: 'Clientes', permission: 'clients:read' },
   { to: '/fontes', label: 'Fontes', permission: 'fonts:read' },
-  { to: '/usuarios', label: 'Usuários', permission: 'users:manage' },
   { to: '/sistema', label: 'Sistema', permission: 'system:manage' },
 ];
 
@@ -15,7 +15,7 @@ export function Layout() {
   return (
     <div className="shell">
       <header className="topbar">
-        <strong className="brand">Bannerfront</strong>
+        <span className="brand"><img src="/framer-logo.png" alt="Framer" /></span>
         <nav>
           {LINKS.filter((l) => !l.permission || can(l.permission)).map((l) => (
             <NavLink key={l.to} to={l.to} className={({ isActive }) => (isActive ? 'active' : '')}>

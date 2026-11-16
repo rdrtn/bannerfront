@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 export function NumField(props: {
   label: string;
@@ -80,5 +80,42 @@ export function Section(props: { title: string; children: ReactNode }) {
       <h3>{props.title}</h3>
       <div className="fields">{props.children}</div>
     </section>
+  );
+}
+
+/**
+ * Campo de texto obrigatório: deixa apagar tudo enquanto digita (para escrever outro valor) e só grava
+ * quando não está vazio; ao sair do campo vazio, volta ao valor anterior.
+ */
+export function DraftInput(props: {
+  value: string;
+  onCommit(value: string): void;
+  maxLength?: number;
+  disabled?: boolean;
+  required?: boolean;
+  className?: string;
+}) {
+  const { value, required = true } = props;
+  const [draft, setDraft] = useState(value);
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focused.current) setDraft(value);
+  }, [value]);
+  return (
+    <input
+      className={props.className}
+      value={draft}
+      maxLength={props.maxLength}
+      disabled={props.disabled}
+      onFocus={() => (focused.current = true)}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        if (!required || e.target.value.trim()) props.onCommit(e.target.value);
+      }}
+      onBlur={() => {
+        focused.current = false;
+        if (required && !draft.trim()) setDraft(value);
+      }}
+    />
   );
 }

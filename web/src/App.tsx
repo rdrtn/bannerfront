@@ -7,9 +7,10 @@ import { Login } from './pages/Login';
 import { Projects } from './pages/Projects';
 import { Fonts } from './pages/Fonts';
 import { Users } from './pages/Users';
-import { System } from './pages/System';
+import { System, SystemLayout } from './pages/System';
 import { Account } from './pages/Account';
 import { Creatives } from './pages/Creatives';
+import { Clients } from './pages/Clients';
 import { Editor } from './editor/Editor';
 
 function Guard({ permission, children }: { permission: Permission; children: ReactNode }) {
@@ -34,9 +35,13 @@ export function App() {
         <Route index element={<Home />} />
         <Route path="projetos" element={<Guard permission="projects:read"><Projects /></Guard>} />
         <Route path="criativos" element={<Guard permission="creatives:read"><Creatives /></Guard>} />
+        <Route path="clientes" element={<Guard permission="clients:read"><Clients /></Guard>} />
         <Route path="fontes" element={<Guard permission="fonts:read"><Fonts /></Guard>} />
-        <Route path="usuarios" element={<Guard permission="users:manage"><Users /></Guard>} />
-        <Route path="sistema" element={<Guard permission="system:manage"><System /></Guard>} />
+        <Route path="usuarios" element={<Navigate to="/sistema/usuarios" replace />} />
+        <Route path="sistema" element={<Guard permission="system:manage"><SystemLayout /></Guard>}>
+          <Route index element={<System />} />
+          <Route path="usuarios" element={<Guard permission="users:manage"><Users /></Guard>} />
+        </Route>
         <Route path="conta" element={<Account />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

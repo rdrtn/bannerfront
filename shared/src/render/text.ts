@@ -1,10 +1,55 @@
 
 /** O que usamos de um glifo do opentype.js. */
+export interface PathCommand {
+  type: string;
+  x?: number;
+  y?: number;
+  x1?: number;
+  y1?: number;
+  x2?: number;
+  y2?: number;
+}
+
 export interface OutlineGlyph {
   index: number;
   advanceWidth?: number;
-  /** Contorno em coordenadas de tela (y para baixo). */
-  getPath(x: number, y: number, fontSize: number): { toPathData(decimalPlaces: number): string };
+  /**
+   * Contorno em coordenadas de tela (y para baixo). Usamos `commands` e geramos o texto do path
+   * nós mesmos: o `toPathData` do opentype.js 2.0 pode devolver `NaN` em alguns contornos.
+   */
+  getPath(
+    x: number,
+    y: number,
+    fontSize: number,
+  ): { commands?: PathCommand[]; toPathData?(decimalPlaces: number): string };
+}
+
+const round1 = (n: number): string => {
+  const r = Math.round(n * 10) / 10;
+  return Object.is(r, -0) || r === 0 ? '0' : String(r);
+};
+
+/** Converte os comandos de um contorno em dados de path SVG (coordenadas absolutas, 1 casa decimal). */
+export function commandsToPathData(commands: PathCommand[]): string {
+  let d = '';
+  for (const c of commands) {
+    switch (c.type) {
+      case 'M':
+      case 'L':
+        d += `${c.type}${round1(c.x!)} ${round1(c.y!)}`;
+        break;
+      case 'Q':
+        d += `Q${round1(c.x1!)} ${round1(c.y1!)} ${round1(c.x!)} ${round1(c.y!)}`;
+        break;
+      case 'C':
+        d += `C${round1(c.x1!)} ${round1(c.y1!)} ${round1(c.x2!)} ${round1(c.y2!)} ${round1(c.x!)} ${round1(c.y!)}`;
+        break;
+      case 'Z':
+        d += 'Z';
+        break;
+    }
+  }
+  return d;
 }
 
 /**
@@ -144,7 +189,8 @@ export function textPathData(font: OutlineFont, layout: TextLayout, style: TextS
   for (const line of layout.lines) {
     if (!line.text) continue;
     for (const { glyph, x } of m.place(line.text).glyphs) {
-      const d = glyph.getPath(line.x + x, line.baseline, style.fontSize).toPathData(1);
+      const path = glyph.getPath(line.x + x, line.baseline, style.fontSize);
+      const d = path.commands ? commandsToPathData(path.commands) : (path.toPathData?.(1) ?? '');
       if (d) parts.push(d);
     }
   }

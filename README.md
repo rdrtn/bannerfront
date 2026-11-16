@@ -1,4 +1,6 @@
-# Bannerfront
+# Framer
+
+> O produto se chama **Framer**; o repositório e os pacotes internos continuam com o nome `bannerfront`.
 
 Sistema web para criar **display ads em HTML5** e **vídeos MP4** (pré-roll), em dois produtos:
 
@@ -7,7 +9,7 @@ Sistema web para criar **display ads em HTML5** e **vídeos MP4** (pré-roll), e
 
 São duas ferramentas de criação: **Modo Básico** (telas/camadas com animações de entrada e saída) e **Modo Avançado** (linha do tempo com keyframes).
 
-> **Estado atual: Fase 1 (Modo Básico + exportação HTML5).** Além da fundação (Docker Compose, login por perfis, formato de projeto em JSON, cadastro de fontes), já existem o editor do Modo Básico e a exportação do banner em ZIP, com texto convertido em SVG e verificação de peso. Clientes, campanhas e templates chegam na Fase 2 (veja o fim deste arquivo).
+> **Estado atual: Fase 1 (Modo Básico + exportação HTML5).** Além da fundação (Docker Compose, login por perfis, formato de projeto em JSON, cadastro de fontes), já existem o editor do Modo Básico e a exportação do banner em ZIP, com texto convertido em SVG e verificação de peso. Os clientes e logotipos já existem; campanhas e templates chegam na Fase 2 (veja o fim deste arquivo).
 
 ## Como rodar (Docker)
 
@@ -54,7 +56,7 @@ A matriz fica em `shared/src/permissions.ts` e é usada pelo servidor (que é qu
 
 ## Fontes
 
-Qualquer usuário pode enviar fontes **TTF, OTF ou WOFF** (WOFF2 e coleções `.ttc` não são aceitos), um estilo por arquivo. No envio é obrigatório marcar a confirmação de que há licença de uso; a confirmação fica registrada junto da fonte e no registro de atividades. O servidor valida o arquivo, lê família, estilo e peso, recusa fontes cuja licença proíbe incorporação (`fsType` restrito) e não aceita o mesmo arquivo duas vezes.
+Qualquer usuário pode enviar fontes **TTF, OTF ou WOFF** (WOFF2 e coleções `.ttc` não são aceitos), um estilo por arquivo, ou um **ZIP com a família inteira** (até 80 fontes e 40 MB; o resultado de cada arquivo é mostrado e o que já existe é ignorado). No envio é obrigatório marcar a confirmação de que há licença de uso; a confirmação fica registrada junto da fonte e no registro de atividades. O servidor valida o arquivo, lê família, estilo e peso, recusa fontes cuja licença proíbe incorporação (`fsType` restrito) e não aceita o mesmo arquivo duas vezes.
 
 A cópia local do Google Fonts está prevista (campo `source = 'google'` já existe no banco), mas **ainda não foi importada**.
 
@@ -74,7 +76,7 @@ Todo projeto é um documento JSON validado por `zod` em `shared/src/project.ts`,
 
 Em **Projetos**, crie um projeto (mídia avulsa ou de divulgação, cliente obrigatório, assunto só na avulsa) e clique no nome para abrir o editor:
 
-- **Camadas**: texto, imagem (PNG, JPG ou WebP), botão e forma (retângulo ou elipse). Arraste no palco para mover, use as alças para redimensionar (Shift nos cantos mantém a proporção), setas do teclado movem 1 px (Shift: 10 px). Atalhos: Ctrl+Z / Ctrl+Y, Ctrl+S, Ctrl+D (duplicar), Delete.
+- **Camadas**: chamada (texto principal, marcada como campo `headline` do template), texto, logotipo (escolhido na lista de clientes), imagem (PNG, JPG ou WebP), botão e forma (retângulo ou elipse). Clique duas vezes num texto ou botão para escrever direto na caixa; o texto acompanha ao vivo enquanto você digita ou redimensiona. Arraste no palco para mover, use as alças para redimensionar (Shift nos cantos mantém a proporção), setas do teclado movem 1 px (Shift: 10 px). Shift+clique seleciona várias camadas (no palco, na lista ou na linha do tempo) e elas se movem juntas. Botão direito abre o menu (ordem, copiar, colar, duplicar, ocultar, travar, excluir). Arraste as camadas na lista ou na linha do tempo para mudar a ordem. Ctrl+C / Ctrl+V copiam e colam na tela escolhida mantendo o tempo; Ctrl+Shift+V cola a partir do ponto vermelho. Outros atalhos: Ctrl+Z / Ctrl+Y, Ctrl+S, Ctrl+D (duplicar), Ctrl+A, Enter (editar texto), Delete.
 - **Telas**: janelas de tempo; cada camada pertence a uma tela e tem tempo de entrada e saída. Mudar início ou duração da tela acompanha as camadas dela.
 - **Animações**: entrada (fade, deslizar das quatro direções, zoom) e saída, cada uma com duração, atraso e aceleração.
 - **Loop**: número de vezes (a última passada termina no quadro final) ou infinito. Aviso se passar de 15 s no total.
@@ -82,6 +84,14 @@ Em **Projetos**, crie um projeto (mídia avulsa ou de divulgação, cliente obri
 - **Exportar**: a aba *Exportar* confere peso (somado sem compressão) e avisos e baixa o ZIP `mdivul_...`/`mavul_...` com `index.html` na raiz. Imagens são otimizadas (reduzidas ao tamanho exibido, com qualidade reduzida automaticamente se preciso para caber no limite). Passando do limite, o download exige confirmação.
 
 Como o texto vira contorno SVG (sem fonte embutida), o texto não tem **ligaduras** (fi, fl…) e o kerning usa só a tabela da fonte. Imagens SVG e GIF ainda não são aceitas.
+
+## Clientes e logotipos
+
+O menu **Clientes** cadastra cada cliente e seus logotipos (PNG com fundo transparente é o ideal; SVG ainda não). O botão **+ Logotipo** do editor lista os clientes, pré-seleciona o do projeto e insere o logotipo escolhido como camada (marcada como campo `logo` do template). O arquivo é **copiado para o projeto**, então apagar ou trocar o logotipo do cliente depois não altera banners já feitos. Designer e Admin cadastram; Operacional só usa; só o Admin exclui cliente.
+
+## Sistema
+
+O menu **Sistema** (só Admin) tem as abas *Geral* (contagens, limpeza de temporários e registro de atividades) e *Usuários*.
 
 ## Formatos, pesos e nomes de ZIP
 

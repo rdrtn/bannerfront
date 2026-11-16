@@ -15,6 +15,12 @@ interface FontItem {
   source: 'upload' | 'google';
 }
 
+interface BatchResult {
+  name: string;
+  status: 'added' | 'duplicate' | 'invalid';
+  message?: string;
+}
+
 const cssFamily = (id: string) => `bf-font-${id}`;
 const kb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1000))} KB`;
 
@@ -102,8 +108,14 @@ function Upload({ onUploaded }: { onUploaded: () => Promise<void> }) {
     form.set('licenseConfirmed', String(confirmed));
     form.set('file', file);
     try {
-      const r = await api<{ font: FontItem }>('POST', '/api/fonts', form);
-      setMessage({ ok: true, text: `Fonte ${r.font.family} ${r.font.style} cadastrada.` });
+      const r = await api<{ font?: FontItem; batch?: boolean; added?: number; duplicates?: number; failed?: number; results?: BatchResult[] }>('POST', '/api/fonts', form);
+      if (r.batch) {
+        const parts = [`${r.added} cadastrada(s)`, `${r.duplicates} já existia(m)`, `${r.failed} com problema`];
+        const problems = (r.results ?? []).filter((x) => x.status === 'invalid').map((x) => `${x.name}: ${x.message}`);
+        setMessage({ ok: !r.failed, text: `ZIP processado: ${parts.join(', ')}.${problems.length ? ' ' + problems.join(' ') : ''}` });
+      } else {
+        setMessage({ ok: true, text: `Fonte ${r.font!.family} ${r.font!.style} cadastrada.` });
+      }
       setFile(null);
       setConfirmed(false);
       formEl.reset();
@@ -119,14 +131,14 @@ function Upload({ onUploaded }: { onUploaded: () => Promise<void> }) {
     <form className="card grid" onSubmit={submit}>
       <h2>Enviar fonte</h2>
       <label>
-        Arquivo <span className="muted">(TTF, OTF ou WOFF, um estilo por arquivo)</span>
-        <input type="file" accept=".ttf,.otf,.woff" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required />
+        Arquivo <span className="muted">(TTF, OTF ou WOFF, ou um ZIP com a família inteira)</span>
+        <input type="file" accept=".ttf,.otf,.woff,.zip" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required />
       </label>
       <label className="check">
         <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} required />
         <span>
-          Confirmo que tenho licença para usar esta fonte em banners e vídeos e que respondo por esse uso.
-          O Bannerfront incorpora a fonte (como imagem vetorial) nos arquivos exportados.
+          Confirmo que tenho licença para usar esta(s) fonte(s) em banners e vídeos e que respondo por esse uso.
+          O Framer incorpora a fonte (como imagem vetorial) nos arquivos exportados.
         </span>
       </label>
       {message && <p className={message.ok ? 'ok' : 'error'}>{message.text}</p>}

@@ -21,7 +21,7 @@ const fakeFont: OutlineFont = {
   charToGlyph: (ch) => ({
     index: ch.codePointAt(0)!,
     advanceWidth: 500,
-    getPath: (x, y) => ({ toPathData: () => `M${x} ${y}h1` }),
+    getPath: (x, y) => ({ commands: [{ type: 'M', x, y }, { type: 'L', x: x + 1, y }, { type: 'Z' }] }),
   }),
   getKerningValue: () => 0,
 };
@@ -169,7 +169,7 @@ describe('texto em contornos', () => {
 
   it('gera um path por letra, cada uma na sua posição', () => {
     const layout = layoutText(fakeFont, 'ab', 100, style);
-    expect(textPathData(fakeFont, layout, style)).toBe('M0 9h1M5 9h1');
+    expect(textPathData(fakeFont, layout, style)).toBe('M0 9L1 9ZM5 9L6 9Z');
   });
 });
 
