@@ -345,7 +345,7 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
         const overflow: string[] = [];
         const fitText = await makeFitter(base, base, overflow, format.label);
         const applied = applyCampaignFields(base, toCampaignFields(fields), { fitText });
-        for (const slot of applied.missing) warnings.push(`${format.label}: o template não tem o campo “${SLOT_NAMES[slot]}”.`);
+        for (const slot of applied.missing) warnings.push(`${format.label}: o template não usa o campo “${SLOT_NAMES[slot]}”, então ele foi ignorado.`);
         warnings.push(...overflow);
 
         await pool.query(
@@ -443,7 +443,7 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
       const overflow: string[] = [];
       const fitText = await makeFitter(doc, base, overflow, label);
       const applied = applyCampaignFields(doc, changed, { fitText });
-      for (const slot of applied.missing) warnings.push(`${label}: este criativo não tem o campo “${SLOT_NAMES[slot]}”.`);
+      for (const slot of applied.missing) warnings.push(`${label}: este banner não usa o campo “${SLOT_NAMES[slot]}”, então ele foi ignorado.`);
       warnings.push(...overflow);
       await pool.query(
         'UPDATE projects SET data = $2, schema_version = $3, version = version + 1, updated_by = $4, updated_at = now() WHERE id = $1',

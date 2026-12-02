@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
+import type { ClientItem } from './Clients';
 
 interface ProjectSummary {
   id: string;
@@ -101,13 +102,17 @@ export function Projects() {
 function NewProject() {
   const navigate = useNavigate();
   const [name, setName] = useState('');
-  const [client, setClient] = useState('');
+  const [clients, setClients] = useState<ClientItem[] | null>(null);
+  const [clientId, setClientId] = useState('');
   const [subject, setSubject] = useState('');
   const [media, setMedia] = useState<'divulgacao' | 'avulsa'>('avulsa');
   const [formatId, setFormatId] = useState<string>(DISPLAY_FORMATS[0]!.id);
   const [width, setWidth] = useState(970);
   const [height, setHeight] = useState(250);
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api<{ clients: ClientItem[] }>('GET', '/api/clients').then((r) => setClients(r.clients)).catch((err) => setError(errorMessage(err)));
+  }, []);
   const custom = formatId === CUSTOM_FORMAT_ID;
   const formats = media === 'divulgacao' ? DISPLAY_FORMATS.filter((f) => (DIVULGACAO_FORMAT_IDS as readonly string[]).includes(f.id)) : DISPLAY_FORMATS;
 
@@ -122,7 +127,7 @@ function NewProject() {
     try {
       const created = await api<{ project: { id: string } }>('POST', '/api/projects', {
         name,
-        client,
+        clientId,
         subject: media === 'avulsa' ? subject : undefined,
         media,
         kind: 'basic',
@@ -145,7 +150,14 @@ function NewProject() {
           <option value="divulgacao">Mídia de divulgação (Billboard, Retângulo Médio, Mobile)</option>
         </select>
       </label>
-      <label>Cliente<input value={client} onChange={(e) => setClient(e.target.value)} required maxLength={120} /></label>
+      <label>
+        Cliente
+        <select value={clientId} onChange={(e) => setClientId(e.target.value)} required>
+          <option value="">Escolha…</option>
+          {(clients ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        {clients && clients.length === 0 && <span className="muted small">Nenhum cliente cadastrado. Cadastre no menu <Link to="/clientes">Clientes</Link>.</span>}
+      </label>
       {media === 'avulsa' && (
         <label>Assunto<input value={subject} onChange={(e) => setSubject(e.target.value)} required maxLength={120} /></label>
       )}

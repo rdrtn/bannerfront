@@ -10,6 +10,8 @@ import { Users } from './pages/Users';
 import { System, SystemLayout } from './pages/System';
 import { Account } from './pages/Account';
 import { Creatives } from './pages/Creatives';
+import { CampaignDetail } from './pages/CampaignDetail';
+import { Templates } from './pages/Templates';
 import { Clients } from './pages/Clients';
 import { Editor } from './editor/Editor';
 
@@ -35,6 +37,8 @@ export function App() {
         <Route index element={<Home />} />
         <Route path="projetos" element={<Guard permission="projects:read"><Projects /></Guard>} />
         <Route path="criativos" element={<Guard permission="creatives:read"><Creatives /></Guard>} />
+        <Route path="criativos/:id" element={<Guard permission="creatives:read"><CampaignDetail /></Guard>} />
+        <Route path="templates" element={<Guard permission="templates:write"><Templates /></Guard>} />
         <Route path="clientes" element={<Guard permission="clients:read"><Clients /></Guard>} />
         <Route path="fontes" element={<Guard permission="fonts:read"><Fonts /></Guard>} />
         <Route path="usuarios" element={<Navigate to="/sistema/usuarios" replace />} />

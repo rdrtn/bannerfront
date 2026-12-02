@@ -35,8 +35,8 @@ const EASING_LABEL: Record<string, string> = {
 };
 
 const SLOT_LABEL: Record<string, string> = {
-  logo: 'Logo',
-  headline: 'Título (headline)',
+  logo: 'Logotipo',
+  headline: 'Chamada',
   'cta-text': 'Texto do botão (CTA)',
   'hero-image': 'Imagem principal',
 };
@@ -264,9 +264,9 @@ export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTempla
       </Section>
 
       {canTemplate && (
-        <Section title="Template (Fase 2)">
+        <Section title="Campo da campanha">
           <SelectField
-            label="Campo editável"
+            label="Preenchido pela campanha"
             value={layer.templateSlot ?? ('none' as never)}
             options={[{ value: 'none' as never, label: 'Nenhum (camada fixa)' }, ...TEMPLATE_SLOTS.map((s) => ({ value: s, label: SLOT_LABEL[s] ?? s }))]}
             onChange={(v) => onChange({ templateSlot: v === ('none' as string) ? null : v }, key('slot'))}

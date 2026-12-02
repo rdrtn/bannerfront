@@ -37,10 +37,11 @@ Abra <http://localhost:3000> e entre com o `ADMIN_EMAIL` e a `ADMIN_PASSWORD` do
 |---|:-:|:-:|:-:|:-:|
 | Gerenciar usuários, painel do sistema (limpar temporários, registro de atividades) | ✅ | | | |
 | Criar e editar projetos nas ferramentas (Básico e Avançado) e templates | ✅ | ✅ | | |
+| Cadastrar clientes e logotipos | ✅ | ✅ | | |
 | Ver projetos | ✅ | ✅ | ✅ | |
-| Criar peças a partir de templates | ✅ | ✅ | ✅ | |
+| Criar campanhas (3 banners) a partir de templates e atualizar os campos delas | ✅ | ✅ | ✅ | |
 | Excluir projetos e criativos | ✅ | | | |
-| Ver lista de criativos finalizados | ✅ | ✅ | ✅ | ✅ |
+| Ver campanhas, pré-visualizar e baixar os ZIPs | ✅ | ✅ | ✅ | ✅ |
 | Ver fontes e enviar fontes (confirmando a licença) | ✅ | ✅ | ✅ | ✅ |
 | Remover fontes | ✅ | | | |
 
@@ -88,6 +89,29 @@ Como o texto vira contorno SVG (sem fonte embutida), o texto não tem **ligadura
 ## Clientes e logotipos
 
 O menu **Clientes** cadastra cada cliente e seus logotipos (PNG com fundo transparente é o ideal; SVG ainda não). O botão **+ Logotipo** do editor lista os clientes, pré-seleciona o do projeto e insere o logotipo escolhido como camada (marcada como campo `logo` do template). O arquivo é **copiado para o projeto**, então apagar ou trocar o logotipo do cliente depois não altera banners já feitos. Designer e Admin cadastram; Operacional só usa; só o Admin exclui cliente.
+
+## Templates e campanhas (Fase 2)
+
+**Fluxo:** o Designer monta um template por formato; Operacional ou Designer cria a campanha preenchendo só os campos; os três banners saem prontos para baixar.
+
+1. **Templates** (menu Templates, Designer e Admin): crie um template de **Billboard**, **Retângulo Médio** e **Mobile** para o cliente, ou "Genérico" para valer para qualquer cliente. Ele abre no editor normal. Na aba **Camada**, em *Campo da campanha*, marque o que a campanha preenche: **Logotipo**, **Chamada**, **Texto do botão (CTA)** e **Imagem principal**. Tudo o que não for marcado (fundo, animações, telas) vira o padrão. Um campo pode aparecer em várias telas (o Mobile da ACSO usa o logotipo na tela 1, a chamada na 2 e só o botão na 3) e um template pode não usar algum campo.
+2. **Campanha** (menu Criativos > Nova campanha, Designer, Operacional e Admin): escolha o cliente, o logotipo (da lista de logotipos do cliente), a chamada, o texto do botão e a imagem principal. O sistema escolhe o template mais recente do cliente em cada formato (ou o genérico) e cria os três banners. Se faltar template de algum formato, ele avisa e cria os demais.
+3. **Chamada que não cabe:** a fonte da chamada diminui sozinha (até 60% do tamanho do template) para o texto caber na caixa; se ainda assim não couber, aparece um aviso para encurtar o texto.
+4. **Página da campanha** (Criativos > campanha): vê o banner animado de cada formato, o peso contra o limite, os avisos e baixa cada ZIP (`mdivul_<formato>_<cliente>_<ddmmaa>`) ou os três juntos ("Baixar os 3 ZIPs": um ZIP com os ZIPs de cada formato). O formulário **Campos da campanha** troca textos, logotipo ou imagem e reaplica nos três banners; ajustes de posição e animação feitos no editor continuam.
+5. **Ajustes finos:** o Designer abre qualquer banner da campanha no editor (botão *Editar no editor*) e altera o que quiser. O Operacional só vê. O Atendimento só consulta e baixa os ZIPs.
+
+Os banners da campanha são **cópias independentes**: editar ou apagar o template depois não muda campanhas já criadas. Projetos soltos (mídia avulsa ou divulgação) continuam em **Projetos**, que agora escolhe o cliente na lista de Clientes.
+
+### Template de exemplo da ACSO
+
+O script `server/scripts/seed-acso.mjs` cria o cliente ACSO, o logotipo e os três templates a partir dos arquivos de design (`bill_*`, `rmd_*` e `mobile_*`). Os arquivos da ACSO **não ficam no repositório**: aponte a pasta onde você os guardou. Precisa de ao menos uma fonte cadastrada (usa a Poppins Bold se existir). Com o Framer rodando na porta 9001:
+
+```bash
+docker run --rm --network host -v "$PWD:/w:ro" -v "/caminho/da/pasta-acso:/acso:ro" node:22-slim \
+  node /w/server/scripts/seed-acso.mjs http://localhost:9001 SEU_EMAIL SUA_SENHA /acso
+```
+
+Rode de novo com `--refazer` no fim para recriar os templates (ele mantém os que já existem).
 
 ## Sistema
 
@@ -146,7 +170,7 @@ web/      interface React + Vite (pt-BR)
 
 | Fase | Entrega |
 |---|---|
-| 1 | **Entregue** (falta o teste real do banner no ad server): Modo Básico (editor por telas/camadas) e exportação HTML5 em ZIP, com texto convertido em SVG e verificação de peso. |
-| 2 | Clientes e campanhas, templates por formato, mídia de divulgação com os 3 ZIPs e lista de criativos. |
+| 1 | **Entregue e validado no Ad Manager:** Modo Básico (editor por telas/camadas) e exportação HTML5 em ZIP, com texto convertido em SVG e verificação de peso. |
+| 2 | **Entregue (em teste):** clientes ligados aos projetos, templates por formato, campanhas com os 3 banners, ZIPs e lista de criativos. |
 | 3 | Modo Avançado (linha do tempo e keyframes, animação de texto por letra/linha). |
 | 4 | Conversão para vídeo MP4 (Chromium + FFmpeg, 29,97 fps, uma faixa de áudio por projeto). |

@@ -206,3 +206,15 @@ button.linklike:hover { text-decoration: underline; background: none; }
 .ed-brand img { height: 22px; width: auto; }
 .add-bar button.accent { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .props > label.f.wide:first-child { margin-bottom: .9rem; }
+
+/* Criativos e campanhas */
+.creatives { align-items: start; display: grid; grid-template-columns: repeat(auto-fill, minmax(500px, 1fr)); gap: 1rem; margin-bottom: 1rem; }
+.creative .preview { position: relative; overflow: hidden; border: 1px solid var(--line); background: #fff; border-radius: 4px; }
+.creative .preview iframe { position: absolute; top: 0; left: 0; border: 0; background: #fff; }
+.report .weight { font-size: .9rem; margin-top: .5rem; }
+.report .weight.over { color: var(--danger); }
+.report p { margin: .2rem 0; }
+.notice { background: #fff6e0; color: #7a5200; padding: .6rem .9rem; border-radius: 8px; font-size: .9rem; }
+.logo-choice { display: flex; align-items: center; gap: .75rem; }
+.logo-choice .logo-pick { height: 40px; max-width: 120px; object-fit: contain; background: repeating-conic-gradient(#eee 0% 25%, #fff 0% 50%) 50% / 12px 12px; border: 1px solid var(--line); border-radius: 4px; }
+textarea { font: inherit; padding: .5rem .6rem; border: 1px solid var(--line); border-radius: 6px; width: 100%; resize: vertical; box-sizing: border-box; }
