@@ -111,7 +111,7 @@ tr.inactive td { color: var(--muted); }
 .layer-actions button { padding: .25rem .5rem; font-size: .85rem; }
 
 .timeline { border-top: 1px solid var(--line); background: var(--card); padding: .5rem .75rem .6rem; max-height: 38vh; overflow-y: auto; }
-.tl-head { display: flex; align-items: center; gap: .75rem; margin-bottom: .4rem; }
+.tl-head { display: flex; align-items: center; gap: .75rem; padding: .45rem .75rem; background: var(--card); border-bottom: 1px solid var(--line); }
 .tl-head .scrub { flex: 1; }
 .tl-head .time { min-width: 7.5em; text-align: right; }
 
@@ -124,7 +124,7 @@ tr.inactive td { color: var(--muted); }
 .bar.layer.on { outline: 2px solid var(--accent); }
 .bar.layer.off { opacity: .4; }
 .playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #d62d20; pointer-events: none; }
-.tl-slides { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-top: .5rem; font-size: .85rem; }
+.tl-slides { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-bottom: .5rem; font-size: .85rem; }
 label.inline { display: flex; align-items: center; gap: .3rem; font-weight: 400; }
 label.inline input { width: 6em; padding: .25rem .4rem; }
 label.inline input:not([type='number']) { width: 11em; }

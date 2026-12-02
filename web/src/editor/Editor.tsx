@@ -26,7 +26,7 @@ import {
 } from './ops';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { LogoPicker } from './LogoPicker';
-import { ExportPanel, LayersPanel, MultiPanel, ProjectPanel, Timeline, type ExportReportView, type Meta } from './Panels';
+import { ExportPanel, LayersPanel, MultiPanel, PlaybackBar, ProjectPanel, Timeline, type ExportReportView, type Meta } from './Panels';
 import { Properties, type FontOption } from './Properties';
 import { Stage, type Box } from './Stage';
 import type { ClientItem, ClientLogo } from '../pages/Clients';
@@ -559,6 +559,19 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
         </aside>
 
         <section className="ed-center">
+          <PlaybackBar
+            doc={doc}
+            time={time}
+            playing={playing}
+            onTime={(ms) => {
+              setPlaying(false);
+              setTime(ms);
+            }}
+            onPlay={() => {
+              if (!playing && passMs > 0 && time >= passMs - 50) setTime(0);
+              setPlaying((p) => !p);
+            }}
+          />
           <div className="stage-area" ref={area}>
             <Stage
               projectId={project.id}
@@ -598,10 +611,6 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
             onTime={(ms) => {
               setPlaying(false);
               setTime(ms);
-            }}
-            onPlay={() => {
-              if (!playing && passMs > 0 && time >= passMs - 50) setTime(0);
-              setPlaying((p) => !p);
             }}
             onSelect={(id, additive) => select(id, additive)}
             onContextMenu={openMenu}

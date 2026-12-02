@@ -151,10 +151,27 @@ export function moveLayer(doc: ProjectDocument, id: string, where: 'up' | 'down'
 // Telas
 // ---------------------------------------------------------------------------
 
+/**
+ * Adiciona uma tela ao fim. Os elementos da tela anterior continuam nela (cópias sem animação de
+ * entrada nem de saída, já que estão em cena); para tirar um elemento, basta apagá-lo na nova tela.
+ */
 export function addSlide(doc: ProjectDocument): { doc: ProjectDocument; slideId: string } {
-  const start = doc.slides.reduce((end, s) => Math.max(end, s.startMs + s.durationMs), 0);
+  const previous = doc.slides.reduce<Slide | null>((last, s) => (!last || s.startMs + s.durationMs >= last.startMs + last.durationMs ? s : last), null);
+  const start = previous ? previous.startMs + previous.durationMs : 0;
   const slide: Slide = { id: uid('s'), name: `Tela ${doc.slides.length + 1}`, startMs: start, durationMs: 3000 };
-  return { doc: { ...doc, slides: [...doc.slides, slide] }, slideId: slide.id };
+  const carried: Layer[] = previous
+    ? doc.layers
+        .filter((l) => l.slideId === previous.id)
+        .map((l) => ({
+          ...(JSON.parse(JSON.stringify(l)) as Layer),
+          id: uid('l'),
+          slideId: slide.id,
+          timing: { startMs: slide.startMs, endMs: slide.startMs + slide.durationMs },
+          enter: null,
+          exit: null,
+        }))
+    : [];
+  return { doc: { ...doc, slides: [...doc.slides, slide], layers: [...doc.layers, ...carried] }, slideId: slide.id };
 }
 
 /**

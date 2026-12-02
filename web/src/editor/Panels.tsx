@@ -138,7 +138,6 @@ interface TimelineProps {
   readOnly: boolean;
   canPaste: boolean;
   onTime(ms: number): void;
-  onPlay(): void;
   onSelect(id: string, additive: boolean): void;
   onContextMenu(id: string, x: number, y: number): void;
   onReorder(ids: string[], targetId: string, where: DropWhere): void;
@@ -149,6 +148,34 @@ interface TimelineProps {
   onAddSlide(): void;
   onRemoveSlide(id: string): void;
   onUpdateSlide(id: string, patch: { name?: string; startMs?: number; durationMs?: number }): void;
+}
+
+export interface PlaybackBarProps {
+  doc: ProjectDocument;
+  time: number;
+  playing: boolean;
+  onTime(ms: number): void;
+  onPlay(): void;
+}
+
+/** Reproduzir, barra de tempo e relógio: fica no topo do palco. */
+export function PlaybackBar(p: PlaybackBarProps) {
+  const pass = Math.max(1000, projectPassDurationMs(p.doc));
+  return (
+    <div className="tl-head">
+      <button className="primary" onClick={p.onPlay}>{p.playing ? 'Pausar' : 'Reproduzir'}</button>
+      <input
+        type="range"
+        min={0}
+        max={pass}
+        step={10}
+        value={Math.min(p.time, pass)}
+        onChange={(e) => p.onTime(Number(e.target.value))}
+        className="scrub"
+      />
+      <span className="muted small time">{fmtSeconds(p.time)} / {fmtSeconds(pass)} s</span>
+    </div>
+  );
 }
 
 export function Timeline(p: TimelineProps) {
@@ -166,18 +193,25 @@ export function Timeline(p: TimelineProps) {
 
   return (
     <div className="timeline">
-      <div className="tl-head">
-        <button className="primary" onClick={p.onPlay}>{p.playing ? 'Pausar' : 'Reproduzir'}</button>
-        <input
-          type="range"
-          min={0}
-          max={pass}
-          step={10}
-          value={Math.min(p.time, pass)}
-          onChange={(e) => p.onTime(Number(e.target.value))}
-          className="scrub"
-        />
-        <span className="muted small time">{fmtSeconds(p.time)} / {fmtSeconds(pass)} s</span>
+      <div className="tl-slides">
+        {!p.readOnly && <button onClick={p.onAddSlide}>+ Tela</button>}
+        {current && (
+          <>
+            <label className="inline">
+              Nome
+              <DraftInput value={current.name} maxLength={120} disabled={p.readOnly} onCommit={(v) => p.onUpdateSlide(current.id, { name: v })} />
+            </label>
+            <label className="inline">
+              Início
+              <input type="number" min={0} step={0.1} disabled={p.readOnly} value={current.startMs / 1000} onChange={(e) => Number.isFinite(e.target.valueAsNumber) && p.onUpdateSlide(current.id, { startMs: Math.round(e.target.valueAsNumber * 1000) })} /> s
+            </label>
+            <label className="inline">
+              Duração
+              <input type="number" min={0.1} step={0.1} disabled={p.readOnly} value={current.durationMs / 1000} onChange={(e) => e.target.valueAsNumber > 0 && p.onUpdateSlide(current.id, { durationMs: Math.round(e.target.valueAsNumber * 1000) })} /> s
+            </label>
+            {!p.readOnly && <button className="danger" onClick={() => p.onRemoveSlide(current.id)}>Excluir tela</button>}
+          </>
+        )}
       </div>
 
       {!p.readOnly && (
@@ -253,26 +287,6 @@ export function Timeline(p: TimelineProps) {
         </div>
       </div>
 
-      <div className="tl-slides">
-        {!p.readOnly && <button onClick={p.onAddSlide}>+ Tela</button>}
-        {current && (
-          <>
-            <label className="inline">
-              Nome
-              <DraftInput value={current.name} maxLength={120} disabled={p.readOnly} onCommit={(v) => p.onUpdateSlide(current.id, { name: v })} />
-            </label>
-            <label className="inline">
-              Início
-              <input type="number" min={0} step={0.1} disabled={p.readOnly} value={current.startMs / 1000} onChange={(e) => Number.isFinite(e.target.valueAsNumber) && p.onUpdateSlide(current.id, { startMs: Math.round(e.target.valueAsNumber * 1000) })} /> s
-            </label>
-            <label className="inline">
-              Duração
-              <input type="number" min={0.1} step={0.1} disabled={p.readOnly} value={current.durationMs / 1000} onChange={(e) => e.target.valueAsNumber > 0 && p.onUpdateSlide(current.id, { durationMs: Math.round(e.target.valueAsNumber * 1000) })} /> s
-            </label>
-            {!p.readOnly && <button className="danger" onClick={() => p.onRemoveSlide(current.id)}>Excluir tela</button>}
-          </>
-        )}
-      </div>
     </div>
   );
 }

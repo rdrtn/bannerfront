@@ -1,6 +1,6 @@
 import { CUSTOM_FORMAT_ID, CUSTOM_MAX_SIZE, CUSTOM_MIN_SIZE, DISPLAY_FORMATS, DIVULGACAO_FORMAT_IDS, dimensionsLabel } from '@bannerfront/shared';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
 
@@ -63,7 +63,7 @@ export function Projects() {
         {can('projects:write') && <button className="primary" onClick={() => setCreating((v) => !v)}>{creating ? 'Fechar' : 'Novo projeto'}</button>}
       </div>
 
-      {creating && <NewProject onCreated={() => { setCreating(false); void load(); }} />}
+      {creating && <NewProject />}
       {error && <p className="error">{error}</p>}
 
       <div className="card">
@@ -98,7 +98,8 @@ export function Projects() {
   );
 }
 
-function NewProject({ onCreated }: { onCreated: () => void }) {
+function NewProject() {
+  const navigate = useNavigate();
   const [name, setName] = useState('');
   const [client, setClient] = useState('');
   const [subject, setSubject] = useState('');
@@ -119,7 +120,7 @@ function NewProject({ onCreated }: { onCreated: () => void }) {
     e.preventDefault();
     setError(null);
     try {
-      await api('POST', '/api/projects', {
+      const created = await api<{ project: { id: string } }>('POST', '/api/projects', {
         name,
         client,
         subject: media === 'avulsa' ? subject : undefined,
@@ -128,7 +129,7 @@ function NewProject({ onCreated }: { onCreated: () => void }) {
         formatId,
         ...(custom ? { width, height } : {}),
       });
-      onCreated();
+      navigate(`/projetos/${created.project.id}`);
     } catch (err) {
       setError(errorMessage(err));
     }
