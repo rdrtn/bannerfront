@@ -84,7 +84,7 @@ function zipNameFor(row: ExportRow, doc: ProjectDocument): { name: string | null
   }
 }
 
-async function loadFonts(pool: Pool, config: Config, doc: ProjectDocument): Promise<Record<string, OutlineFont>> {
+export async function loadFonts(pool: Pool, config: Config, doc: ProjectDocument): Promise<Record<string, OutlineFont>> {
   const ids = new Set<string>();
   for (const layer of doc.layers) {
     if (layer.visible && (layer.type === 'text' || layer.type === 'button') && UUID.test(layer.fontId)) ids.add(layer.fontId);

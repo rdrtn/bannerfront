@@ -9,6 +9,7 @@ import { resolveSession, SESSION_COOKIE } from './auth.js';
 import type { Config } from './config.js';
 import type { Pool } from './db.js';
 import { registerAssetRoutes } from './routes/assets.js';
+import { registerCampaignRoutes } from './routes/campaigns.js';
 import { registerClientRoutes } from './routes/clients.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerExportRoutes } from './routes/export.js';
@@ -91,6 +92,7 @@ export async function buildApp(ctx: AppContext, options: { logger?: boolean } = 
   registerFontRoutes(app, ctx);
   registerAssetRoutes(app, ctx);
   registerClientRoutes(app, ctx);
+  registerCampaignRoutes(app, ctx);
   registerExportRoutes(app, ctx);
   registerSystemRoutes(app, ctx);
 

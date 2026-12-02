@@ -93,6 +93,9 @@ export function registerClientRoutes(app: FastifyInstance, { pool, config }: App
     try {
       const r = await pool.query('UPDATE clients SET name = $2 WHERE id = $1', [request.params.id, body.data.name]);
       if (!r.rowCount) return reply.code(404).send(notFound);
+      // O nome também fica nos projetos e campanhas (entra no nome dos ZIPs); acompanha a mudança.
+      await pool.query('UPDATE projects SET client = $2 WHERE client_id = $1', [request.params.id, body.data.name]);
+      await pool.query('UPDATE campaigns SET client_name = $2 WHERE client_id = $1', [request.params.id, body.data.name]);
     } catch (err) {
       if ((err as { code?: string }).code === '23505') {
         return reply.code(409).send({ error: 'duplicate_client', message: 'Já existe um cliente com esse nome.' });

@@ -1,4 +1,5 @@
 import {
+  can,
   checkProject,
   DIVULGACAO_FORMAT_IDS,
   createEmptyProject,
@@ -27,8 +28,12 @@ const optionalText = z
 const createBody = z.object({
   name: z.string().trim().min(1, 'Informe o nome do projeto.').max(160),
   media: z.enum(['divulgacao', 'avulsa']).default('avulsa'),
-  client: z.string().trim().min(1, 'Informe o cliente.').max(120),
+  /** Cliente cadastrado (preferido). Sem ele, `client` é o nome em texto livre. */
+  clientId: z.uuid().optional(),
+  client: z.string().trim().max(120).optional(),
   subject: optionalText,
+  /** Template de mídia de divulgação: modelo com campos editáveis, usado pelas campanhas. */
+  isTemplate: z.boolean().default(false),
   kind: z.enum(['basic', 'advanced']),
   formatId: z.string().min(1),
   width: z.number().int().min(CUSTOM_MIN_SIZE).max(CUSTOM_MAX_SIZE).optional(),
@@ -45,6 +50,9 @@ const updateBody = z.object({
 
 const listQuery = z.object({
   kind: z.enum(['basic', 'advanced']).optional(),
+  /** `projects` (padrão): projetos soltos; `templates`: só os templates. Criativos de campanha ficam nas campanhas. */
+  scope: z.enum(['projects', 'templates']).default('projects'),
+  clientId: z.uuid().optional(),
   q: z.string().trim().max(100).optional(),
 });
 
@@ -52,6 +60,9 @@ interface ProjectRow {
   id: string;
   name: string;
   client: string | null;
+  client_id: string | null;
+  is_template: boolean;
+  campaign_id: string | null;
   subject: string | null;
   media: string;
   kind: string;
@@ -68,6 +79,9 @@ const summary = (r: ProjectRow) => ({
   id: r.id,
   name: r.name,
   client: r.client,
+  clientId: r.client_id,
+  isTemplate: r.is_template,
+  campaignId: r.campaign_id,
   subject: r.subject,
   media: r.media,
   kind: r.kind,
@@ -79,7 +93,7 @@ const summary = (r: ProjectRow) => ({
   updatedAt: r.updated_at.toISOString(),
 });
 
-const SUMMARY_COLUMNS = 'id, name, client, subject, media, kind, format_id, width, height, version, created_at, updated_at';
+const SUMMARY_COLUMNS = 'id, name, client, client_id, is_template, campaign_id, subject, media, kind, format_id, width, height, version, created_at, updated_at';
 
 export function registerProjectRoutes(app: FastifyInstance, { pool, config }: AppContext): void {
   const notFound = { error: 'not_found', message: 'Projeto não encontrado.' };
@@ -89,8 +103,12 @@ export function registerProjectRoutes(app: FastifyInstance, { pool, config }: Ap
     const query = listQuery.safeParse(request.query);
     if (!query.success) return reply.code(400).send({ error: 'invalid_request', message: 'Filtro inválido.' });
 
-    const where: string[] = [];
+    const where: string[] = query.data.scope === 'templates' ? ['is_template'] : ['NOT is_template', 'campaign_id IS NULL'];
     const params: unknown[] = [];
+    if (query.data.clientId) {
+      params.push(query.data.clientId);
+      where.push(`client_id = $${params.length}`);
+    }
     if (query.data.kind) {
       params.push(query.data.kind);
       where.push(`kind = $${params.length}`);
@@ -130,14 +148,35 @@ export function registerProjectRoutes(app: FastifyInstance, { pool, config }: Ap
       return reply.code(400).send({ error: 'invalid_request', message: 'Informe largura e altura para dimensões livres.' });
     }
 
+    if (body.data.isTemplate) {
+      if (!can(request.user!.role, 'templates:write')) {
+        return reply.code(403).send({ error: 'forbidden', message: 'Seu perfil não cria templates.' });
+      }
+      if (media !== 'divulgacao') {
+        return reply.code(400).send({ error: 'invalid_request', message: 'Templates são só de mídia de divulgação.' });
+      }
+    }
+
+    let clientId: string | null = null;
+    let clientName = body.data.client?.trim() || null;
+    if (body.data.clientId) {
+      const found = await pool.query<{ name: string }>('SELECT name FROM clients WHERE id = $1', [body.data.clientId]);
+      if (!found.rows[0]) return reply.code(400).send({ error: 'invalid_request', message: 'Cliente não encontrado.' });
+      clientId = body.data.clientId;
+      clientName = found.rows[0].name;
+    }
+    if (!clientName && !body.data.isTemplate) {
+      return reply.code(400).send({ error: 'invalid_request', message: 'Informe o cliente.' });
+    }
+
     const doc = createEmptyProject({ kind: body.data.kind, formatId, width, height });
     const { rows } = await pool.query<ProjectRow>(
-      `INSERT INTO projects (name, client, subject, media, kind, format_id, width, height, schema_version, data, created_by, updated_by)
-       VALUES ($1, $2, $3, $11, $4, $5, $6, $7, $8, $9, $10, $10)
+      `INSERT INTO projects (name, client, client_id, is_template, subject, media, kind, format_id, width, height, schema_version, data, created_by, updated_by)
+       VALUES ($1, $2, $12, $13, $3, $11, $4, $5, $6, $7, $8, $9, $10, $10)
        RETURNING ${SUMMARY_COLUMNS}`,
       [
         body.data.name,
-        body.data.client,
+        clientName,
         body.data.subject,
         doc.kind,
         doc.formatId,
@@ -147,6 +186,8 @@ export function registerProjectRoutes(app: FastifyInstance, { pool, config }: Ap
         JSON.stringify(doc),
         request.user!.id,
         media,
+        clientId,
+        body.data.isTemplate,
       ],
     );
     await audit(pool, request.user!.id, 'project_created', 'project', rows[0]!.id, { kind: doc.kind, formatId });
@@ -237,8 +278,13 @@ export function registerProjectRoutes(app: FastifyInstance, { pool, config }: Ap
     return { project: summary(rows[0]), issues };
   });
 
-  app.delete<{ Params: { id: string } }>('/api/projects/:id', { preHandler: requirePermission('projects:delete') }, async (request, reply) => {
+  app.delete<{ Params: { id: string } }>('/api/projects/:id', { preHandler: requirePermission('projects:read') }, async (request, reply) => {
     if (!validId(request.params.id)) return reply.code(404).send(notFound);
+    // Templates podem ser apagados por quem os cria; o resto (projetos e criativos) só pelo Admin.
+    const target = await pool.query<{ is_template: boolean; campaign_id: string | null }>('SELECT is_template, campaign_id FROM projects WHERE id = $1', [request.params.id]);
+    if (!target.rows[0]) return reply.code(404).send(notFound);
+    const allowed = target.rows[0].is_template ? can(request.user!.role, 'templates:write') : can(request.user!.role, 'projects:delete');
+    if (!allowed) return reply.code(403).send({ error: 'forbidden', message: 'Seu perfil não pode excluir isto.' });
     const { rowCount } = await pool.query('DELETE FROM projects WHERE id = $1', [request.params.id]);
     if (!rowCount) return reply.code(404).send(notFound);
     await fs.rm(assetsDir(config, request.params.id), { recursive: true, force: true });
