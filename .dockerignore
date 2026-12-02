@@ -2,6 +2,8 @@ node_modules
 **/node_modules
 **/dist
 data
-.git
+.git/objects
+.git/logs
+.git/hooks
 .env
 *.log

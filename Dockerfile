@@ -11,6 +11,8 @@ RUN npm ci
 COPY shared shared
 COPY server server
 COPY web web
+# Só HEAD e as referências (sem objetos): o Vite lê daqui o código do commit que aparece no rodapé.
+COPY .git .git
 RUN npm run build
 
 # --- 2) dependências de produção só do servidor ---------------------------------
