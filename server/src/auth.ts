@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { can, isRole, type Permission, type Role } from '@bannerfront/shared';
+import { can, isRole, normalizePreferences, type Permission, type Role, type UserPreferences } from '@bannerfront/shared';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Config } from './config.js';
 import type { Pool } from './db.js';
@@ -12,6 +12,7 @@ export interface SessionUser {
   email: string;
   name: string;
   role: Role;
+  preferences: UserPreferences;
 }
 
 declare module 'fastify' {
@@ -59,9 +60,10 @@ export async function resolveSession(pool: Pool, token: string, ttlHours: number
     email: string;
     name: string;
     role: string;
+    preferences: unknown;
     expires_at: Date;
   }>(
-    `SELECT u.id, u.email, u.name, u.role, s.expires_at
+    `SELECT u.id, u.email, u.name, u.role, u.preferences, s.expires_at
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active`,
     [hashToken(token)],
@@ -76,7 +78,7 @@ export async function resolveSession(pool: Pool, token: string, ttlHours: number
       new Date(Date.now() + ttlHours * 3_600_000),
     ]);
   }
-  return { id: row.id, email: row.email, name: row.name, role: row.role };
+  return { id: row.id, email: row.email, name: row.name, role: row.role, preferences: normalizePreferences(row.preferences) };
 }
 
 export function setSessionCookie(reply: FastifyReply, config: Config, token: string, expiresAt: Date): void {

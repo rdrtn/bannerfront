@@ -7,6 +7,7 @@ import {
   type ProjectDocument,
 } from '@bannerfront/shared';
 import { useRef, useState } from 'react';
+import { Resizer, useStoredSize } from './Resizer';
 import { ColorField, DraftInput, NumField, SelectField } from './fields';
 import { TYPE_LABEL, fmtSeconds } from './ops';
 
@@ -147,7 +148,7 @@ interface TimelineProps {
   onSlide(id: string): void;
   onAddSlide(): void;
   onRemoveSlide(id: string): void;
-  onUpdateSlide(id: string, patch: { name?: string; startMs?: number; durationMs?: number }): void;
+  onUpdateSlide(id: string, patch: { name?: string; durationMs?: number }): void;
 }
 
 export interface PlaybackBarProps {
@@ -185,6 +186,10 @@ export function Timeline(p: TimelineProps) {
   const ordered = [...p.doc.layers].reverse();
   const dnd = useLayerDnD(p.selectedIds, p.readOnly, p.onReorder);
   const has = p.selectedIds.length > 0;
+  const root = useRef<HTMLDivElement>(null);
+  const [height, setHeight, resetHeight] = useStoredSize('timeline-h');
+  const [labelW, setLabelW, resetLabelW] = useStoredSize('timeline-labels');
+  const labels = labelW ?? 170;
 
   const seek = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -192,7 +197,18 @@ export function Timeline(p: TimelineProps) {
   };
 
   return (
-    <div className="timeline">
+    <div className="timeline" ref={root} style={height !== null ? { height, maxHeight: 'none', flex: 'none' } : undefined}>
+      <Resizer
+        axis="row"
+        grow={-1}
+        className="tl-resizer"
+        min={110}
+        max={() => window.innerHeight * 0.75}
+        start={() => root.current?.offsetHeight ?? 200}
+        onChange={setHeight}
+        onReset={resetHeight}
+        title="Arraste para mudar a altura da linha do tempo. Clique duas vezes para voltar ao padrão."
+      />
       <div className="tl-slides">
         {!p.readOnly && <button onClick={p.onAddSlide}>+ Tela</button>}
         {current && (
@@ -202,13 +218,12 @@ export function Timeline(p: TimelineProps) {
               <DraftInput value={current.name} maxLength={120} disabled={p.readOnly} onCommit={(v) => p.onUpdateSlide(current.id, { name: v })} />
             </label>
             <label className="inline">
-              Início
-              <input type="number" min={0} step={0.1} disabled={p.readOnly} value={current.startMs / 1000} onChange={(e) => Number.isFinite(e.target.valueAsNumber) && p.onUpdateSlide(current.id, { startMs: Math.round(e.target.valueAsNumber * 1000) })} /> s
-            </label>
-            <label className="inline">
               Duração
               <input type="number" min={0.1} step={0.1} disabled={p.readOnly} value={current.durationMs / 1000} onChange={(e) => e.target.valueAsNumber > 0 && p.onUpdateSlide(current.id, { durationMs: Math.round(e.target.valueAsNumber * 1000) })} /> s
             </label>
+            <span className="muted small" title="As telas são sempre contíguas: o início é calculado pela soma das telas anteriores.">
+              {fmtSeconds(current.startMs)}–{fmtSeconds(current.startMs + current.durationMs)} s
+            </span>
             {!p.readOnly && <button className="danger" onClick={() => p.onRemoveSlide(current.id)}>Excluir tela</button>}
           </>
         )}
@@ -224,7 +239,19 @@ export function Timeline(p: TimelineProps) {
         </div>
       )}
 
-      <div className="tl-body">
+      <div className="tl-body" style={{ gridTemplateColumns: `${labels}px minmax(0, 1fr)` }}>
+        <Resizer
+          axis="col"
+          grow={1}
+          className="tl-col-resizer"
+          style={{ left: labels - 1 }}
+          min={90}
+          max={() => Math.min(480, (root.current?.clientWidth ?? 800) * 0.6)}
+          start={() => labels}
+          onChange={setLabelW}
+          onReset={resetLabelW}
+          title="Arraste para mudar a largura dos nomes das camadas. Clique duas vezes para voltar ao padrão."
+        />
         <div className="tl-labels">
           <div className="tl-label slides">Telas</div>
           {ordered.map((l) => (

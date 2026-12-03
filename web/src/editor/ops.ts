@@ -1,4 +1,4 @@
-import { projectPassDurationMs, type Layer, type ProjectDocument } from '@bannerfront/shared';
+import { deleteSlideAndClose, projectPassDurationMs, setSlideDuration, type Layer, type ProjectDocument } from '@bannerfront/shared';
 
 export type LayerType = Layer['type'];
 type Slide = ProjectDocument['slides'][number];
@@ -175,44 +175,18 @@ export function addSlide(doc: ProjectDocument): { doc: ProjectDocument; slideId:
 }
 
 /**
- * Altera uma tela e acompanha as camadas dela: mudar o início desloca todas;
- * mudar a duração estica ou encurta as que iam até o fim da tela.
+ * Altera o nome ou a duração de uma tela. As telas são sempre contíguas: mudar a duração desloca
+ * as seguintes (com as camadas delas) e corta, no novo fim, as camadas da própria tela que passariam dele.
  */
-export function updateSlide(
-  doc: ProjectDocument,
-  slideId: string,
-  patch: Partial<Pick<Slide, 'name' | 'startMs' | 'durationMs'>>,
-): ProjectDocument {
-  const slide = doc.slides.find((s) => s.id === slideId);
-  if (!slide) return doc;
-  const next: Slide = { ...slide, ...patch };
-  next.startMs = Math.max(0, Math.round(next.startMs));
-  next.durationMs = Math.max(100, Math.round(next.durationMs));
-
-  const shift = next.startMs - slide.startMs;
-  const oldEnd = slide.startMs + slide.durationMs;
-  const newEnd = next.startMs + next.durationMs;
-
-  const layers = doc.layers.map((layer) => {
-    if (layer.slideId !== slideId) return layer;
-    let { startMs, endMs } = layer.timing;
-    startMs += shift;
-    endMs += shift;
-    if (endMs === oldEnd + shift) endMs = newEnd;
-    if (endMs > newEnd) endMs = newEnd;
-    if (startMs >= endMs) startMs = Math.max(next.startMs, endMs - 100);
-    return { ...layer, timing: { startMs, endMs } };
-  });
-
-  return { ...doc, slides: doc.slides.map((s) => (s.id === slideId ? next : s)), layers };
+export function updateSlide(doc: ProjectDocument, slideId: string, patch: { name?: string; durationMs?: number }): ProjectDocument {
+  let next = doc;
+  if (patch.name !== undefined) next = { ...next, slides: next.slides.map((s) => (s.id === slideId ? { ...s, name: patch.name! } : s)) };
+  if (patch.durationMs !== undefined) next = setSlideDuration(next, slideId, patch.durationMs);
+  return next;
 }
 
 export function removeSlide(doc: ProjectDocument, slideId: string): ProjectDocument {
-  return {
-    ...doc,
-    slides: doc.slides.filter((s) => s.id !== slideId),
-    layers: doc.layers.filter((l) => l.slideId !== slideId),
-  };
+  return deleteSlideAndClose(doc, slideId);
 }
 
 export function fmtSeconds(ms: number): string {

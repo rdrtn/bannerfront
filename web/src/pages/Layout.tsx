@@ -8,7 +8,7 @@ const LINKS: { to: string; label: string; permission?: Permission }[] = [
   { to: '/templates', label: 'Templates', permission: 'templates:write' },
   { to: '/clientes', label: 'Clientes', permission: 'clients:read' },
   { to: '/fontes', label: 'Fontes', permission: 'fonts:read' },
-  { to: '/sistema', label: 'Sistema', permission: 'system:manage' },
+  { to: '/sistema', label: 'Sistema' },
 ];
 
 export function Layout() {

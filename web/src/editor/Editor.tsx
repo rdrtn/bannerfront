@@ -1,7 +1,9 @@
 import {
   copyLayers,
+  defaultHeadlineFontSize,
   isLayerActiveAt,
   moveLayersRelative,
+  normalizeSlides,
   pasteLayers,
   projectPassDurationMs,
   shiftLayers,
@@ -11,7 +13,7 @@ import {
   type ProjectDocument,
 } from '@bannerfront/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useBlocker, useParams } from 'react-router-dom';
 import { ApiError, api, errorMessage } from '../api';
 import { useAuth } from '../auth';
 import { useOutlineFonts } from './fonts';
@@ -25,9 +27,11 @@ import {
   updateSlide,
 } from './ops';
 import { ContextMenu, type MenuItem } from './ContextMenu';
+import { LeaveDialog } from './LeaveDialog';
 import { LogoPicker } from './LogoPicker';
 import { ExportPanel, LayersPanel, MultiPanel, PlaybackBar, ProjectPanel, Timeline, type ExportReportView, type Meta } from './Panels';
 import { Properties, type FontOption } from './Properties';
+import { Resizer, useStoredSize } from './Resizer';
 import { Stage, type Box } from './Stage';
 import type { ClientItem, ClientLogo } from '../pages/Clients';
 import { useHistory } from './useHistory';
@@ -60,7 +64,7 @@ export function Editor() {
       api<{ project: ProjectInfo; document: ProjectDocument }>('GET', `/api/projects/${id}`),
       api<{ fonts: FontOption[] }>('GET', '/api/fonts'),
     ])
-      .then(([p, f]) => !cancelled && setData({ project: p.project, document: p.document, fonts: f.fonts }))
+      .then(([p, f]) => !cancelled && setData({ project: p.project, document: normalizeSlides(p.document), fonts: f.fonts }))
       .catch((err) => !cancelled && setError(errorMessage(err)));
     return () => {
       cancelled = true;
@@ -92,7 +96,7 @@ export function Editor() {
 }
 
 function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
-  const { can } = useAuth();
+  const { can, preferences } = useAuth();
   const readOnly = !can('projects:write');
   const h = useHistory<ProjectDocument>(initial);
   const doc = h.doc;
@@ -118,6 +122,12 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
   const [report, setReport] = useState<ExportReportView | null>(null);
   const [reportBusy, setReportBusy] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);
+
+  // ----- larguras dos painéis laterais (guardadas no navegador) -----
+  const [leftW, setLeftW, resetLeftW] = useStoredSize('left');
+  const [rightW, setRightW, resetRightW] = useStoredSize('right');
+  const left = leftW ?? 250;
+  const right = rightW ?? 320;
 
   const outlineFonts = useOutlineFonts(doc);
   const passMs = projectPassDurationMs(doc);
@@ -204,7 +214,7 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
     if (kind === 'headline' && layer.type === 'text') {
       const { width: cw, height: ch } = doc.canvas;
       const w = Math.min(cw - 20, Math.max(160, Math.round(cw * 0.5)));
-      const size = Math.max(14, Math.min(48, Math.round(ch / 5)));
+      const size = defaultHeadlineFontSize(ch);
       const hasHeadline = doc.layers.some((l) => l.templateSlot === 'headline');
       layer = {
         ...layer,
@@ -371,10 +381,22 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
   };
 
   // ----- salvar -----
-  const save = useCallback(async (): Promise<boolean> => {
-    if (readOnly) return false;
+  const savingRef = useRef(false);
+  const conflictRef = useRef(false);
+  /** Estado que o salvamento automático já tentou e falhou: não repete até algo mudar. */
+  const autoFailRef = useRef<{ doc: ProjectDocument; meta: Meta } | null>(null);
+  const [lastSave, setLastSave] = useState<{ at: Date; auto: boolean } | null>(null);
+
+  const save = useCallback(async (opts?: { auto?: boolean }): Promise<boolean> => {
+    const auto = !!opts?.auto;
+    if (readOnly || savingRef.current) return false;
+    savingRef.current = true;
     setSaving(true);
-    setMessage(null);
+    if (!auto) setMessage(null);
+    const fail = (text: string, conflict = false) => {
+      if (auto) autoFailRef.current = { doc, meta };
+      setMessage({ kind: 'error', conflict, text: auto && !conflict ? `Falha no salvamento automático: ${text}` : text });
+    };
     try {
       const r = await api<{ project: { version: number } }>('PUT', `/api/projects/${project.id}`, {
         name: meta.name,
@@ -384,22 +406,52 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
         document: doc,
       });
       setSaved({ version: r.project.version, doc, meta });
-      setMessage({ kind: 'ok', text: 'Projeto salvo.' });
+      autoFailRef.current = null;
+      setLastSave({ at: new Date(), auto });
+      if (!auto) setMessage({ kind: 'ok', text: 'Projeto salvo.' });
       return true;
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
-        setMessage({ kind: 'error', conflict: true, text: 'Este projeto foi alterado por outra pessoa. Recarregue a página para ver a versão atual (suas alterações não salvas serão perdidas).' });
+        conflictRef.current = true;
+        fail('Este projeto foi alterado por outra pessoa. Recarregue a página para ver a versão atual (suas alterações não salvas serão perdidas).', true);
       } else if (err instanceof ApiError && err.status === 422) {
         const detail = (err.body as { issues?: { message: string }[]; details?: string } | null);
-        setMessage({ kind: 'error', text: [err.message, ...(detail?.issues?.map((i) => i.message) ?? []), detail?.details].filter(Boolean).join(' ') });
+        fail([err.message, ...(detail?.issues?.map((i) => i.message) ?? []), detail?.details].filter(Boolean).join(' '));
       } else {
-        setMessage({ kind: 'error', text: errorMessage(err) });
+        fail(errorMessage(err));
       }
       return false;
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }, [readOnly, project.id, project.media, meta, saved.version, doc]);
+
+  // Salvamento automático: a cada N minutos (preferência do usuário; 0 desliga), só se houver o que salvar.
+  const autosaveMinutes = readOnly ? 0 : preferences.autosaveMinutes;
+  const latest = useRef({ dirty, doc, meta, save });
+  latest.current = { dirty, doc, meta, save };
+  useEffect(() => {
+    if (!autosaveMinutes) return;
+    const timer = window.setInterval(() => {
+      const cur = latest.current;
+      const failed = autoFailRef.current;
+      if (!cur.dirty || conflictRef.current || (failed && failed.doc === cur.doc && failed.meta === cur.meta)) return;
+      void cur.save({ auto: true });
+    }, autosaveMinutes * 60_000);
+    return () => window.clearInterval(timer);
+  }, [autosaveMinutes]);
+
+  // Sair do projeto com alterações não salvas: links, breadcrumb, Voltar do navegador.
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && !readOnly && currentLocation.pathname !== nextLocation.pathname);
+  const [leaving, setLeaving] = useState(false);
+  const saveAndLeave = async () => {
+    setLeaving(true);
+    const ok = await save();
+    setLeaving(false);
+    if (ok) blocker.proceed?.();
+    else blocker.reset?.();
+  };
 
   const checkExport = async () => {
     setReportBusy(true);
@@ -491,12 +543,23 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
   return (
     <div className="editor">
       <header className="ed-top">
-        <Link to="/projetos" className="ed-brand" onClick={(e) => dirty && !confirm('Há alterações não salvas. Sair mesmo assim?') && e.preventDefault()}>
-          <img src="/framer-icon.png" alt="Framer" />
-          <span>Projetos</span>
+        <Link to="/" className="ed-home" title="Voltar à página inicial">
+          <img src="/framer-icon.png" alt="" height={18} />
+          <span>Voltar à Home</span>
         </Link>
         <strong className="ed-title">{meta.name}</strong>
-        <span className={`muted small status${dirty ? ' dirty' : ''}`}>{readOnly ? 'Somente leitura' : dirty ? 'Alterações não salvas' : 'Salvo'}</span>
+        <span
+          className={`muted small status${dirty ? ' dirty' : ''}`}
+          title={autosaveMinutes ? `Salvamento automático a cada ${autosaveMinutes} min (mude em Sistema > Preferências).` : 'Salvamento automático desligado (ligue em Sistema > Preferências).'}
+        >
+          {readOnly
+            ? 'Somente leitura'
+            : dirty
+              ? 'Alterações não salvas'
+              : lastSave?.auto
+                ? `Salvo automaticamente às ${lastSave.at.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+                : 'Salvo'}
+        </span>
         <div className="spacer" />
         {!readOnly && (
           <>
@@ -521,7 +584,7 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
         </div>
       )}
 
-      <div className="ed-body">
+      <div className="ed-body" style={{ gridTemplateColumns: `${left}px 5px minmax(0, 1fr) 5px ${right}px` }}>
         <aside className="ed-left">
           {!readOnly && (
             <div className="add-bar">
@@ -557,6 +620,7 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
             onDelete={deleteSelected}
           />
         </aside>
+        <Resizer axis="col" grow={1} min={170} max={() => Math.min(560, window.innerWidth * 0.4)} start={() => left} onChange={setLeftW} onReset={resetLeftW} />
 
         <section className="ed-center">
           <PlaybackBar
@@ -632,6 +696,7 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
           />
         </section>
 
+        <Resizer axis="col" grow={-1} min={240} max={() => Math.min(640, window.innerWidth * 0.45)} start={() => right} onChange={setRightW} onReset={resetRightW} />
         <aside className="ed-right">
           <div className="tabs">
             <button className={tab === 'project' ? 'on' : ''} onClick={() => setTab('project')}>Projeto</button>
@@ -678,6 +743,15 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
         </aside>
       </div>
 
+      {blocker.state === 'blocked' && (
+        <LeaveDialog
+          saving={leaving}
+          autosavedAt={autosaveMinutes ? (lastSave?.auto ? lastSave.at : null) : null}
+          onSave={() => void saveAndLeave()}
+          onDiscard={() => blocker.proceed()}
+          onCancel={() => blocker.reset()}
+        />
+      )}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems()} onClose={() => setMenu(null)} />}
       {pickingLogo && <LogoPicker projectClient={meta.client} onPick={(logo, client) => void insertLogo(logo, client)} onClose={() => setPickingLogo(false)} />}
     </div>

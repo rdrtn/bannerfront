@@ -1,18 +1,26 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import { App } from './App';
 import { AuthProvider } from './auth';
 import { BuildBadge } from './BuildBadge';
 import './styles.css';
 
+// Roteador de dados: é ele que permite perguntar sobre alterações não salvas ao sair do editor
+// (links, breadcrumb, botão Voltar do navegador).
+function Root() {
+  return (
+    <AuthProvider>
+      <App />
+      <BuildBadge />
+    </AuthProvider>
+  );
+}
+
+const router = createBrowserRouter([{ path: '*', element: <Root /> }]);
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <BrowserRouter>
-      <AuthProvider>
-        <App />
-        <BuildBadge />
-      </AuthProvider>
-    </BrowserRouter>
+    <RouterProvider router={router} />
   </StrictMode>,
 );

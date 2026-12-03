@@ -1,4 +1,4 @@
-import { can, type Permission, type Role } from '@bannerfront/shared';
+import { can, DEFAULT_PREFERENCES, type Permission, type Role, type UserPreferences } from '@bannerfront/shared';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, ApiError, setUnauthorizedHandler } from './api';
 
@@ -7,6 +7,7 @@ export interface User {
   email: string;
   name: string;
   role: Role;
+  preferences?: UserPreferences;
 }
 
 interface AuthState {
@@ -15,6 +16,9 @@ interface AuthState {
   login(email: string, password: string): Promise<void>;
   logout(): Promise<void>;
   can(permission: Permission): boolean;
+  /** Preferências do usuário logado, já com o padrão para o que ele nunca mexeu. */
+  preferences: UserPreferences;
+  savePreferences(patch: Partial<UserPreferences>): Promise<void>;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -44,9 +48,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
+  const savePreferences = useCallback(async (patch: Partial<UserPreferences>) => {
+    const r = await api<{ preferences: UserPreferences }>('PUT', '/api/auth/preferences', patch);
+    setUser((u) => (u ? { ...u, preferences: r.preferences } : u));
+  }, []);
+
   const value = useMemo<AuthState>(
-    () => ({ user, loading, login, logout, can: (p) => can(user?.role, p) }),
-    [user, loading, login, logout],
+    () => ({
+      user,
+      loading,
+      login,
+      logout,
+      can: (p) => can(user?.role, p),
+      preferences: user?.preferences ?? DEFAULT_PREFERENCES,
+      savePreferences,
+    }),
+    [user, loading, login, logout, savePreferences],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -74,7 +74,7 @@ tr.inactive td { color: var(--muted); }
 .ed-msg.ok { background: #e7f5ec; color: var(--ok); }
 .ed-msg button { padding: .15rem .5rem; }
 .ed-msg .mini:last-child { margin-left: auto; }
-.ed-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 250px 1fr 320px; }
+.ed-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 250px 5px minmax(0, 1fr) 5px 320px; }
 .ed-left, .ed-right { background: var(--card); overflow-y: auto; }
 .ed-left { border-right: 1px solid var(--line); }
 .ed-right { border-left: 1px solid var(--line); }
@@ -221,3 +221,20 @@ textarea { font: inherit; padding: .5rem .6rem; border: 1px solid var(--line); b
 
 /* Fase e build (rodapé, todas as telas) */
 .build-badge { position: fixed; right: 8px; bottom: 6px; z-index: 1000; padding: 2px 8px; border-radius: 6px; font-size: 11px; line-height: 1.4; color: #5b6070; background: rgba(255, 255, 255, .85); border: 1px solid var(--line); pointer-events: none; user-select: none; }
+
+/* alças de redimensionamento do editor */
+.resizer { position: relative; z-index: 3; touch-action: none; background: transparent; transition: background .12s; }
+.resizer.col { cursor: col-resize; width: 5px; }
+.resizer.row { cursor: row-resize; height: 6px; }
+.resizer:hover, .resizer.active { background: var(--accent); opacity: .55; }
+.timeline { position: relative; }
+.resizer.tl-resizer { position: sticky; top: -.5rem; margin: -.5rem -.75rem -2px; height: 6px; width: auto; z-index: 5; }
+.resizer.tl-col-resizer { position: absolute; top: 0; bottom: 0; width: 8px; z-index: 4; }
+body.resizing-col, body.resizing-col * { cursor: col-resize !important; user-select: none !important; }
+body.resizing-row, body.resizing-row * { cursor: row-resize !important; user-select: none !important; }
+body.resizing-col iframe, body.resizing-row iframe { pointer-events: none; }
+
+.modal.narrow-modal { width: min(460px, 100%); }
+.leave-actions { display: flex; gap: .5rem; flex-wrap: wrap; justify-content: flex-end; }
+.ed-home { display: inline-flex; align-items: center; gap: .4rem; padding: .25rem .6rem; border: 1px solid var(--line); border-radius: 6px; text-decoration: none; font-size: .88rem; }
+.ed-home:hover { background: #f3e6ff; }

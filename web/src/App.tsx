@@ -7,7 +7,8 @@ import { Login } from './pages/Login';
 import { Projects } from './pages/Projects';
 import { Fonts } from './pages/Fonts';
 import { Users } from './pages/Users';
-import { System, SystemLayout } from './pages/System';
+import { SystemIndex, SystemLayout } from './pages/System';
+import { Preferences } from './pages/Preferences';
 import { Account } from './pages/Account';
 import { Creatives } from './pages/Creatives';
 import { CampaignDetail } from './pages/CampaignDetail';
@@ -42,9 +43,10 @@ export function App() {
         <Route path="clientes" element={<Guard permission="clients:read"><Clients /></Guard>} />
         <Route path="fontes" element={<Guard permission="fonts:read"><Fonts /></Guard>} />
         <Route path="usuarios" element={<Navigate to="/sistema/usuarios" replace />} />
-        <Route path="sistema" element={<Guard permission="system:manage"><SystemLayout /></Guard>}>
-          <Route index element={<System />} />
+        <Route path="sistema" element={<SystemLayout />}>
+          <Route index element={<SystemIndex />} />
           <Route path="usuarios" element={<Guard permission="users:manage"><Users /></Guard>} />
+          <Route path="preferencias" element={<Preferences />} />
         </Route>
         <Route path="conta" element={<Account />} />
         <Route path="*" element={<Navigate to="/" replace />} />

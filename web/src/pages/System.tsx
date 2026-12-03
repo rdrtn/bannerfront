@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { Navigate, NavLink, Outlet } from 'react-router-dom';
 import { api, errorMessage } from '../api';
+import { useAuth } from '../auth';
 
 interface Info {
   counts: { users: number; projects: number; fonts: number; activeSessions: number };
@@ -16,18 +17,26 @@ interface AuditEntry {
 
 const mb = (b: number) => `${(b / 1_000_000).toFixed(1)} MB`;
 
-/** Moldura do menu Sistema: abas Geral e Usuários. */
+/** Moldura do menu Sistema: abas por perfil (Geral e Usuários só para o administrador; Preferências para todos). */
 export function SystemLayout() {
+  const { can } = useAuth();
   return (
     <>
       <h1>Sistema</h1>
       <div className="subtabs">
-        <NavLink to="/sistema" end>Geral</NavLink>
-        <NavLink to="/sistema/usuarios">Usuários</NavLink>
+        {can('system:manage') && <NavLink to="/sistema" end>Geral</NavLink>}
+        {can('users:manage') && <NavLink to="/sistema/usuarios">Usuários</NavLink>}
+        <NavLink to="/sistema/preferencias">Preferências</NavLink>
       </div>
       <Outlet />
     </>
   );
+}
+
+/** A primeira aba de /sistema: Geral para quem administra, Preferências para os demais. */
+export function SystemIndex() {
+  const { can } = useAuth();
+  return can('system:manage') ? <System /> : <Navigate to="/sistema/preferencias" replace />;
 }
 
 export function System() {
