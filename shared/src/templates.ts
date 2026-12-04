@@ -35,13 +35,19 @@ export const PLACEHOLDER_FILES = {
 // Botão com largura acompanhando o texto
 // ---------------------------------------------------------------------------
 
-/** Largura e posição do botão para o texto dado: texto + espaço lateral, mantendo o centro do botão. */
-export function fitButton(layer: ButtonLayer, font: OutlineFont, label: string): { x: number; width: number } {
+/**
+ * Largura e posição do botão para o texto dado: texto + espaço lateral, mantendo o centro do botão.
+ * Com `canvasWidth` (uso do editor), o botão que cabe no banner é empurrado para dentro se o centro
+ * atual o faria passar da borda; o que é mais largo que o banner continua centrado (e o status avisa).
+ */
+export function fitButton(layer: ButtonLayer, font: OutlineFont, label: string, canvasWidth?: number): { x: number; width: number } {
   const pad = layer.paddingX ?? DEFAULT_BUTTON_PADDING_X;
   const text = measureLineWidth(font, label, { fontSize: layer.fontSize, letterSpacing: 0 });
   const width = Math.max(1, Math.ceil(Math.round((text + pad * 2) * 10) / 10));
   const center = layer.x + layer.width / 2;
-  return { x: center - width / 2, width };
+  let x = center - width / 2;
+  if (canvasWidth !== undefined && width <= canvasWidth) x = Math.min(Math.max(0, x), canvasWidth - width);
+  return { x, width };
 }
 
 // ---------------------------------------------------------------------------
@@ -101,7 +107,7 @@ export function templateStatus(doc: ProjectDocument, fonts: Fonts): TemplateStat
       }
       const fit = fitButton(layer, font, CTA_SAMPLE);
       if (fit.x < 0 || fit.x + fit.width > doc.canvas.width) {
-        issues.push(`Com ${CTA_MAX} caracteres, o botão “${layer.name}” passa da borda do banner. Diminua a fonte ou o espaço lateral.`);
+        issues.push(`Com ${CTA_MAX} caracteres, o botão “${layer.name}” passa da borda do banner. Diminua a fonte ou o espaço lateral, ou centralize o botão.`);
       }
     }
   }

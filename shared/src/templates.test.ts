@@ -202,6 +202,20 @@ describe('botão que acompanha o texto', () => {
     expect(fitButton(layer, font, 'Saiba mais agora mesmo').width).toBeGreaterThan(fit.width);
   });
 
+  it('com a largura do banner, empurra para dentro o botão que cabe e não mexe no que é maior que o banner', () => {
+    // centro em 37 (botão arrastado para a esquerda): sem a largura do banner passa da borda
+    const layer = cta({ x: -50, y: 0, width: 174, height: 40 }, { paddingX: 10 }) as Extract<Layer, { type: 'button' }>;
+    expect(fitButton(layer, font, 'Saiba mais').x).toBeLessThan(0);
+    const inside = fitButton(layer, font, 'Saiba mais', 300);
+    expect(inside.x).toBe(0);
+    const right = fitButton({ ...layer, x: 250 }, font, 'Saiba mais', 300);
+    expect(right.x + right.width).toBe(300);
+    // mais largo que o banner: continua centrado no centro atual
+    const huge = fitButton({ ...layer, fontSize: 200 }, font, 'Saiba mais', 300);
+    expect(huge.width).toBeGreaterThan(300);
+    expect(huge.x).toBe(37 - huge.width / 2);
+  });
+
   it('applyCampaignFields redimensiona só botões com autoWidth', () => {
     const d = doc([cta({ x: 100, y: 0, width: 100, height: 40 }, { autoWidth: true, paddingX: 10 })]);
     const r = applyCampaignFields(d, { ctaText: 'Saiba mais' }, { fitButton: (l, t) => fitButton(l, font, t) });

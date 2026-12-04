@@ -84,7 +84,7 @@ export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTempla
       <Section title="Posição e tamanho">
         <NumField label="X" value={layer.x} onChange={(v) => set('x', Math.round(v))} unit="px" />
         <NumField label="Y" value={layer.y} onChange={(v) => set('y', Math.round(v))} unit="px" />
-        <NumField label="Largura" value={layer.width} min={1} onChange={(v) => v > 0 && set('width', Math.round(v))} unit="px" />
+        <NumField label="Largura" value={layer.width} min={1} disabled={layer.type === 'button' && !!layer.autoWidth} onChange={(v) => v > 0 && set('width', Math.round(v))} unit="px" />
         <NumField label="Altura" value={layer.height} min={1} onChange={(v) => v > 0 && set('height', Math.round(v))} unit="px" />
         <NumField label="Rotação" value={layer.rotation} onChange={(v) => set('rotation', v)} unit="°" />
         <NumField

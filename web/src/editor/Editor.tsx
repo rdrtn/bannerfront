@@ -258,12 +258,17 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
 
   /** Largura e posição de um botão que acompanha o texto, com a fonte já carregada. */
   const fitButtonLayer = (layer: Extract<Layer, { type: 'button' }>, label: string, font = outlineFonts[layer.fontId]) =>
-    font ? fitButton(layer, font, label) : null;
+    font ? fitButton(layer, font, label, doc.canvas.width) : null;
 
   /** Junta uma alteração ao botão e, se a largura acompanha o texto, refaz largura e posição. */
   const withButtonFit = (layer: Layer, patch: Record<string, unknown>): Record<string, unknown> => {
     if (layer.type !== 'button') return patch;
     const next = { ...layer, ...patch } as Extract<Layer, { type: 'button' }>;
+    // Com a largura acompanhando o texto, a largura digitada é ignorada (ela é sempre a do texto).
+    if (next.autoWidth && 'width' in patch && !('autoWidth' in patch)) {
+      const { width: _ignored, ...rest } = patch;
+      return withButtonFit(layer, { ...rest, label: next.label });
+    }
     if (!next.autoWidth || !('label' in patch || 'fontSize' in patch || 'paddingX' in patch || 'fontId' in patch || 'autoWidth' in patch)) return patch;
     const fit = fitButtonLayer(next, next.label);
     return fit ? { ...patch, ...fit } : patch;
@@ -472,7 +477,23 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
   };
 
   const applyBoxes = (boxes: Record<string, Box>, gesture: string) =>
-    edit((d) => ({ ...d, layers: d.layers.map((l) => (boxes[l.id] ? ({ ...l, ...boxes[l.id] } as Layer) : l)) }), gesture);
+    edit(
+      (d) => ({
+        ...d,
+        layers: d.layers.map((l) => {
+          const box = boxes[l.id];
+          if (!box) return l;
+          const moved = { ...l, ...box } as Layer;
+          // Botão com largura acompanhando o texto: arrastar as alças não muda a largura, só a posição.
+          if (moved.type === 'button' && moved.autoWidth && box.width !== l.width) {
+            const fit = fitButtonLayer(moved, moved.label);
+            return fit ? ({ ...moved, ...fit } as Layer) : moved;
+          }
+          return moved;
+        }),
+      }),
+      gesture,
+    );
 
   const setText = (id: string, text: string) =>
     edit((d) => {
