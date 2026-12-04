@@ -16,6 +16,7 @@ import fs from 'node:fs/promises';
 import { z } from 'zod';
 import { audit, requirePermission } from '../auth.js';
 import { assetsDir } from '../storage.js';
+import { computeTemplateInfo, readInfo } from '../templateInfo.js';
 import type { AppContext } from '../app.js';
 
 const optionalText = z
@@ -63,6 +64,8 @@ interface ProjectRow {
   client_id: string | null;
   is_template: boolean;
   campaign_id: string | null;
+  pack_id: string | null;
+  template_info: unknown;
   subject: string | null;
   media: string;
   kind: string;
@@ -82,6 +85,8 @@ const summary = (r: ProjectRow) => ({
   clientId: r.client_id,
   isTemplate: r.is_template,
   campaignId: r.campaign_id,
+  packId: r.pack_id,
+  templateInfo: r.is_template ? readInfo(r.template_info) : null,
   subject: r.subject,
   media: r.media,
   kind: r.kind,
@@ -93,7 +98,7 @@ const summary = (r: ProjectRow) => ({
   updatedAt: r.updated_at.toISOString(),
 });
 
-const SUMMARY_COLUMNS = 'id, name, client, client_id, is_template, campaign_id, subject, media, kind, format_id, width, height, version, created_at, updated_at';
+const SUMMARY_COLUMNS = 'id, name, client, client_id, is_template, campaign_id, pack_id, template_info, subject, media, kind, format_id, width, height, version, created_at, updated_at';
 
 export function registerProjectRoutes(app: FastifyInstance, { pool, config }: AppContext): void {
   const notFound = { error: 'not_found', message: 'Projeto não encontrado.' };
@@ -103,7 +108,7 @@ export function registerProjectRoutes(app: FastifyInstance, { pool, config }: Ap
     const query = listQuery.safeParse(request.query);
     if (!query.success) return reply.code(400).send({ error: 'invalid_request', message: 'Filtro inválido.' });
 
-    const where: string[] = query.data.scope === 'templates' ? ['is_template'] : ['NOT is_template', 'campaign_id IS NULL'];
+    const where: string[] = query.data.scope === 'templates' ? ['is_template', 'pack_id IS NULL'] : ['NOT is_template', 'campaign_id IS NULL'];
     const params: unknown[] = [];
     if (query.data.clientId) {
       params.push(query.data.clientId);
@@ -131,7 +136,18 @@ export function registerProjectRoutes(app: FastifyInstance, { pool, config }: Ap
       return reply.code(400).send({ error: 'invalid_request', message: body.error.issues[0]?.message ?? 'Dados inválidos.' });
     }
     const { formatId, width, height, media } = body.data;
-    if (media === 'divulgacao') {
+    if (body.data.isTemplate) {
+      // Aqui só nasce template avulso (um banner de qualquer tamanho). O de divulgação nasce em pacote, em /api/template-packs.
+      if (!can(request.user!.role, 'templates:write')) {
+        return reply.code(403).send({ error: 'forbidden', message: 'Seu perfil não cria templates.' });
+      }
+      if (media !== 'avulsa') {
+        return reply.code(400).send({ error: 'invalid_request', message: 'O template de divulgação é criado em pacote, com os 3 formatos.' });
+      }
+      if (body.data.subject || body.data.clientId || body.data.client) {
+        return reply.code(400).send({ error: 'invalid_request', message: 'Templates são genéricos: cliente e assunto entram só na hora de criar o banner.' });
+      }
+    } else if (media === 'divulgacao') {
       if (!(DIVULGACAO_FORMAT_IDS as readonly string[]).includes(formatId)) {
         return reply.code(400).send({ error: 'invalid_request', message: 'A mídia de divulgação usa Billboard, Retângulo Médio ou Mobile.' });
       }
@@ -148,15 +164,6 @@ export function registerProjectRoutes(app: FastifyInstance, { pool, config }: Ap
       return reply.code(400).send({ error: 'invalid_request', message: 'Informe largura e altura para dimensões livres.' });
     }
 
-    if (body.data.isTemplate) {
-      if (!can(request.user!.role, 'templates:write')) {
-        return reply.code(403).send({ error: 'forbidden', message: 'Seu perfil não cria templates.' });
-      }
-      if (media !== 'divulgacao') {
-        return reply.code(400).send({ error: 'invalid_request', message: 'Templates são só de mídia de divulgação.' });
-      }
-    }
-
     let clientId: string | null = null;
     let clientName = body.data.client?.trim() || null;
     if (body.data.clientId) {
@@ -170,9 +177,10 @@ export function registerProjectRoutes(app: FastifyInstance, { pool, config }: Ap
     }
 
     const doc = createEmptyProject({ kind: body.data.kind, formatId, width, height });
+    const templateInfo = body.data.isTemplate ? await computeTemplateInfo(pool, config, doc) : null;
     const { rows } = await pool.query<ProjectRow>(
-      `INSERT INTO projects (name, client, client_id, is_template, subject, media, kind, format_id, width, height, schema_version, data, created_by, updated_by)
-       VALUES ($1, $2, $12, $13, $3, $11, $4, $5, $6, $7, $8, $9, $10, $10)
+      `INSERT INTO projects (name, client, client_id, is_template, subject, media, kind, format_id, width, height, schema_version, data, created_by, updated_by, template_info)
+       VALUES ($1, $2, $12, $13, $3, $11, $4, $5, $6, $7, $8, $9, $10, $10, $14)
        RETURNING ${SUMMARY_COLUMNS}`,
       [
         body.data.name,
@@ -188,6 +196,7 @@ export function registerProjectRoutes(app: FastifyInstance, { pool, config }: Ap
         media,
         clientId,
         body.data.isTemplate,
+        templateInfo ? JSON.stringify(templateInfo) : null,
       ],
     );
     await audit(pool, request.user!.id, 'project_created', 'project', rows[0]!.id, { kind: doc.kind, formatId });
@@ -230,7 +239,7 @@ export function registerProjectRoutes(app: FastifyInstance, { pool, config }: Ap
     }
 
     // O formato e o tamanho do canvas não mudam depois de criado.
-    const { rows: existing } = await pool.query<ProjectRow>('SELECT kind, format_id, width, height FROM projects WHERE id = $1', [
+    const { rows: existing } = await pool.query<ProjectRow>('SELECT kind, format_id, width, height, is_template FROM projects WHERE id = $1', [
       request.params.id,
     ]);
     const current = existing[0];
@@ -247,9 +256,12 @@ export function registerProjectRoutes(app: FastifyInstance, { pool, config }: Ap
       });
     }
 
+    // Template: confere ao salvar (campos obrigatórios, chamada de 80 caracteres e botão de 20 cabendo).
+    const templateInfo = current.is_template ? await computeTemplateInfo(pool, config, document) : null;
     const { rows } = await pool.query<ProjectRow>(
       `UPDATE projects
           SET name = coalesce($3, name),
+              template_info = CASE WHEN $11::jsonb IS NULL THEN template_info ELSE $11::jsonb END,
               client = CASE WHEN $4::boolean THEN $5 ELSE client END,
               subject = CASE WHEN $6::boolean THEN $7 ELSE subject END,
               data = $8, schema_version = $9, version = version + 1,
@@ -267,6 +279,7 @@ export function registerProjectRoutes(app: FastifyInstance, { pool, config }: Ap
         JSON.stringify(document),
         PROJECT_SCHEMA_VERSION,
         request.user!.id,
+        templateInfo ? JSON.stringify(templateInfo) : null,
       ],
     );
     if (!rows[0]) {
@@ -275,6 +288,8 @@ export function registerProjectRoutes(app: FastifyInstance, { pool, config }: Ap
         message: 'Este projeto foi alterado por outra pessoa. Recarregue antes de salvar.',
       });
     }
+    // Um template do pacote mexeu: o pacote também foi atualizado.
+    if (rows[0].pack_id) await pool.query('UPDATE template_packs SET updated_at = now() WHERE id = $1', [rows[0].pack_id]);
     return { project: summary(rows[0]), issues };
   });
 

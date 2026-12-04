@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
-import { logoUrl, type ClientItem } from './Clients';
 import { useCrumbs } from '../Breadcrumb';
+import { CreativeForm, type EditTarget } from './CreativeForm';
 
 interface Report {
   ok: boolean;
@@ -20,9 +20,20 @@ interface Detail {
   campaign: {
     id: string;
     name: string;
+    media: 'divulgacao' | 'avulsa';
+    subject: string | null;
     clientId: string | null;
     clientName: string;
-    fields: { headline: string | null; ctaText: string | null; logo: { logoId: string } | null; hero: { assetId: string; fileName: string } | null };
+    packId: string | null;
+    templateId: string | null;
+    templateName: string | null;
+    fields: {
+      headline: string | null;
+      ctaText: string | null;
+      logo: { logoId: string } | null;
+      hero: { assetId: string; fileName: string; width: number; height: number } | null;
+      framing: Record<string, { x: number; y: number; zoom: number }>;
+    };
     createdAt: string;
     updatedAt: string;
   };
@@ -36,12 +47,11 @@ export function CampaignDetail() {
   const { can } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const initial = (location.state ?? {}) as { warnings?: string[]; missingFormats?: string[] };
+  const initial = (location.state ?? {}) as { warnings?: string[] };
   const [data, setData] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notes, setNotes] = useState<string[]>(initial.warnings ?? []);
-  const [missing] = useState<string[]>(initial.missingFormats ?? []);
-  useCrumbs([{ label: 'Criativos', to: '/criativos' }, { label: data?.campaign.name ?? 'Campanha' }]);
+  useCrumbs([{ label: 'Criativos Rápidos', to: '/criativos-rapidos' }, { label: data?.campaign.name ?? 'Campanha' }]);
 
   const load = useCallback(async () => {
     try {
@@ -57,7 +67,7 @@ export function CampaignDetail() {
     if (!data || !confirm(`Excluir a campanha "${data.campaign.name}" e os banners dela? Esta ação não pode ser desfeita.`)) return;
     try {
       await api('DELETE', `/api/campaigns/${id}`);
-      navigate('/criativos');
+      navigate('/criativos-rapidos');
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -72,15 +82,16 @@ export function CampaignDetail() {
     <>
       <div className="row">
         <h1>{campaign.name}</h1>
-        <span className="muted">{campaign.clientName}</span>
+        <span className="muted">{campaign.clientName}{campaign.subject ? ` · ${campaign.subject}` : ''}</span>
+        <span className="badge">{campaign.media === 'avulsa' ? 'Mídia avulsa' : 'Mídia de divulgação'}</span>
         <div className="spacer" />
-        {downloadable > 0 && <a href={`/api/campaigns/${campaign.id}/package`}><button className="primary">Baixar os {downloadable} ZIPs</button></a>}
+        {downloadable > 0 && (
+          <a href={`/api/campaigns/${campaign.id}/package`}><button className="primary">{downloadable > 1 ? `Baixar os ${downloadable} ZIPs` : 'Baixar ZIP'}</button></a>
+        )}
         {can('projects:delete') && <button className="danger" onClick={() => void remove()}>Excluir campanha</button>}
       </div>
       {error && <p className="error">{error}</p>}
-      {missing.length > 0 && (
-        <p className="notice">Sem template para: {missing.join(', ')}. Peça a um Designer para criar (menu Templates) e crie a campanha de novo, ou monte esse formato à parte.</p>
-      )}
+      <p className="muted small">Template: {campaign.templateName ?? 'excluído (os banners continuam valendo)'}</p>
       {notes.length > 0 && (
         <ul className="ed-warn">{notes.map((n, i) => <li key={i}>⚠ {n}</li>)}</ul>
       )}
@@ -106,7 +117,7 @@ export function CampaignDetail() {
         ))}
       </div>
 
-      {can('pieces:create') && <EditFields detail={data} onSaved={(d, w) => { setData(d); setNotes(w); }} onError={setError} />}
+      {can('pieces:create') && <EditFields detail={data} onSaved={(d, w) => { setData(d); setNotes(w); }} />}
     </>
   );
 }
@@ -142,63 +153,64 @@ function ReportView({ report }: { report: Report }) {
   );
 }
 
-function EditFields({ detail, onSaved, onError }: { detail: Detail; onSaved(d: Detail, warnings: string[]): void; onError(m: string | null): void }) {
-  const { campaign } = detail;
-  const [clients, setClients] = useState<ClientItem[]>([]);
-  const [headline, setHeadline] = useState(campaign.fields.headline ?? '');
-  const [ctaText, setCtaText] = useState(campaign.fields.ctaText ?? '');
-  const [logoId, setLogoId] = useState(campaign.fields.logo?.logoId ?? '');
-  const [busy, setBusy] = useState(false);
-  const heroRef = useRef<HTMLInputElement>(null);
+function EditFields({ detail, onSaved }: { detail: Detail; onSaved(d: Detail, warnings: string[]): void }) {
+  const { campaign, creatives } = detail;
+  const [templateSources, setTemplateSources] = useState<EditTarget['templateSources'] | null>(null);
 
+  // Os formatos do template de origem (se ainda existir) dão o enquadramento padrão ao trocar a foto.
   useEffect(() => {
-    api<{ clients: ClientItem[] }>('GET', '/api/clients').then((r) => setClients(r.clients)).catch(() => undefined);
-  }, []);
-  const logos = clients.find((c) => c.id === campaign.clientId)?.logos ?? [];
+    let cancelled = false;
+    (async () => {
+      try {
+        if (campaign.packId) {
+          const r = await api<{ pack: { formats: { projectId: string; formatId: string; label: string }[] } }>('GET', `/api/template-packs/${campaign.packId}`);
+          if (!cancelled) setTemplateSources(r.pack.formats.map((f) => ({ formatId: f.formatId, label: f.label, projectId: f.projectId })));
+        } else if (campaign.templateId && creatives[0]) {
+          if (!cancelled) setTemplateSources([{ formatId: creatives[0].formatId, label: creatives[0].formatLabel, projectId: campaign.templateId }]);
+        } else if (!cancelled) setTemplateSources([]);
+      } catch {
+        if (!cancelled) setTemplateSources([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [campaign.packId, campaign.templateId, creatives]);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    onError(null);
-    setBusy(true);
-    try {
-      const form = new FormData();
-      form.set('payload', JSON.stringify({ headline, ctaText, ...(logoId ? { logoId } : {}) }));
-      const hero = heroRef.current?.files?.[0];
-      if (hero) form.set('hero', hero);
-      const r = await api<Detail & { warnings: string[] }>('PUT', `/api/campaigns/${campaign.id}`, form);
-      if (heroRef.current) heroRef.current.value = '';
-      onSaved({ campaign: r.campaign, creatives: r.creatives }, r.warnings);
-    } catch (err) {
-      onError(errorMessage(err));
-    } finally {
-      setBusy(false);
-    }
+  if (!campaign.fields.hero || !campaign.clientId || !campaign.fields.logo || templateSources === null) return null;
+  const target: EditTarget = {
+    campaignId: campaign.id,
+    media: campaign.media,
+    name: campaign.name,
+    subject: campaign.subject,
+    clientId: campaign.clientId,
+    headline: campaign.fields.headline ?? '',
+    ctaText: campaign.fields.ctaText ?? '',
+    logoId: campaign.fields.logo.logoId,
+    framing: campaign.fields.framing,
+    hero: campaign.fields.hero,
+    creatives: creatives.map((c) => ({ formatId: c.formatId, label: c.formatLabel, projectId: c.id })),
+    templateSources,
+  };
+
+  async function submit(form: FormData) {
+    const r = await api<Detail & { warnings: string[] }>('PUT', `/api/campaigns/${campaign.id}`, form);
+    onSaved({ campaign: r.campaign, creatives: r.creatives }, r.warnings);
   }
 
   return (
-    <form className="card grid" onSubmit={submit}>
-      <h3 style={{ margin: 0 }}>Campos da campanha</h3>
-      <p className="muted small" style={{ margin: 0 }}>Ao atualizar, os três banners recebem os novos textos e imagens. Ajustes de posição e animação feitos no editor continuam.</p>
-      <label>Chamada<textarea value={headline} onChange={(e) => setHeadline(e.target.value)} rows={3} maxLength={400} /></label>
-      <label>Texto do botão<input value={ctaText} onChange={(e) => setCtaText(e.target.value)} maxLength={80} /></label>
-      {logos.length > 0 && (
-        <label>
-          Logotipo
-          <span className="logo-choice">
-            <select value={logoId} onChange={(e) => setLogoId(e.target.value)}>
-              {!campaign.fields.logo && <option value="">Do template</option>}
-              {logos.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
-            </select>
-            {logoId && <img src={logoUrl(logoId)} alt="" className="logo-pick" />}
-          </span>
-        </label>
-      )}
-      <label>
-        Imagem principal
-        <input type="file" accept="image/png,image/jpeg,image/webp" ref={heroRef} />
-        {campaign.fields.hero && <span className="muted small">Atual: {campaign.fields.hero.fileName}. Envie outra para trocar.</span>}
-      </label>
-      <div><button className="primary" disabled={busy}>{busy ? 'Atualizando…' : 'Atualizar os banners'}</button></div>
-    </form>
+    <>
+      <h2 style={{ marginTop: '1.5rem' }}>Editar campos</h2>
+      <p className="muted small" style={{ marginTop: 0 }}>
+        Ao atualizar, os banners recebem os novos textos e imagens. Ajustes de posição e animação feitos no editor continuam. Trocar a imagem principal reinicia o enquadramento.
+      </p>
+      <CreativeForm
+        key={`${campaign.id}:${campaign.updatedAt}`}
+        mode="edit"
+        edit={target}
+        onSubmit={submit}
+        submitLabel={(n) => (n > 1 ? `Atualizar os ${n} banners` : 'Atualizar o banner')}
+      />
+    </>
   );
 }

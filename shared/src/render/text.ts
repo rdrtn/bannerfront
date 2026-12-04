@@ -197,3 +197,8 @@ export function textPathData(font: OutlineFont, layout: TextLayout, style: TextS
   return parts.join('');
 }
 
+
+/** Largura, em px, de um texto numa linha só (sem quebra), com o mesmo kerning do desenho do texto. */
+export function measureLineWidth(font: OutlineFont, text: string, style: Pick<TextStyle, 'fontSize' | 'letterSpacing'>): number {
+  return new Measurer(font, { ...style, lineHeight: 1, align: 'left' }).width(text);
+}

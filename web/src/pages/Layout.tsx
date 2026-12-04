@@ -5,7 +5,7 @@ import { useAuth } from '../auth';
 
 const LINKS: { to: string; label: string; permission?: Permission }[] = [
   { to: '/projetos', label: 'Projetos', permission: 'projects:read' },
-  { to: '/criativos', label: 'Criativos', permission: 'creatives:read' },
+  { to: '/criativos-rapidos', label: 'Criativos Rápidos', permission: 'creatives:read' },
   { to: '/templates', label: 'Templates', permission: 'templates:write' },
   { to: '/clientes', label: 'Clientes', permission: 'clients:read' },
   { to: '/sistema', label: 'Sistema' },

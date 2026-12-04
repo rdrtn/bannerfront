@@ -81,7 +81,7 @@ describe('applyCampaignFields', () => {
     expect((by('fixed') as { text: string }).text).toBe('Original');
     expect((by('cta') as { label: string }).label).toBe('Confira');
     expect(by('logo1')).toMatchObject({ assetId: 'n1', fit: 'contain' });
-    expect(by('hero')).toMatchObject({ assetId: 'n2', fit: 'cover', focus: { x: 0.5, y: 0.5 } });
+    expect(by('hero')).toMatchObject({ assetId: 'n2', fit: 'cover', focus: { x: 0, y: 1 } });
     expect(by('bg')).toMatchObject({ assetId: 'abg', fit: 'fill' });
     expect(r.applied).toEqual({ headline: 1, 'cta-text': 1, logo: 1, 'hero-image': 1 });
     expect(r.missing).toEqual([]);

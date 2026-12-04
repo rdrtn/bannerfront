@@ -50,16 +50,16 @@ const GROUPS: HomeGroup[] = [
   {
     title: 'Mídia de divulgação',
     cards: [
-      { title: 'Criar banner usando template', description: 'Os 3 banners da campanha a partir de um template.', icon: 'banner', to: '/criativos?novo=1', permission: 'pieces:create' },
-      { title: 'Criar novo template', description: 'Monte o template dos 3 formatos da divulgação.', icon: 'template', to: '/templates?novo=1', permission: 'templates:write' },
+      { title: 'Criar banner usando template', description: 'Os 3 banners da campanha a partir de um template.', icon: 'banner', to: '/criativos-rapidos/novo?midia=divulgacao', permission: 'pieces:create' },
+      { title: 'Criar novo template', description: 'Monte o template dos 3 formatos da divulgação.', icon: 'template', to: '/templates?novo=divulgacao', permission: 'templates:write' },
     ],
   },
   {
     title: 'Mídia avulsa',
     cards: [
       { title: 'Criar Animação', description: 'Banner de qualquer tamanho, do zero.', icon: 'play', to: '/projetos?novo=avulsa', permission: 'projects:write' },
-      { title: 'Criar template de animação', description: 'Template de um banner de formato livre.', icon: 'template', permission: 'templates:write' },
-      { title: 'Usar template', description: 'Banner avulso a partir de um template.', icon: 'banner', permission: 'pieces:create' },
+      { title: 'Criar template de animação', description: 'Template de um banner de formato livre.', icon: 'template', to: '/templates?novo=avulso', permission: 'templates:write' },
+      { title: 'Usar template', description: 'Banner avulso a partir de um template.', icon: 'banner', to: '/criativos-rapidos/novo?midia=avulsa', permission: 'pieces:create' },
       { title: 'Converter banner para vídeo', description: 'Transforma um banner animado em MP4.', icon: 'convert', permission: 'pieces:create' },
     ],
   },
@@ -83,7 +83,7 @@ const GROUPS: HomeGroup[] = [
     cards: [
       { title: 'Projetos', description: 'Seus projetos de animação.', icon: 'folder', to: '/projetos', permission: 'projects:read' },
       { title: 'Clientes', description: 'Clientes e logotipos.', icon: 'users', to: '/clientes', permission: 'clients:read' },
-      { title: 'Criativos', description: 'Campanhas e banners já criados.', icon: 'grid', to: '/criativos', permission: 'creatives:read' },
+      { title: 'Criativos Rápidos', description: 'Campanhas e banners já criados a partir de templates.', icon: 'grid', to: '/criativos-rapidos', permission: 'creatives:read' },
       { title: 'Opções do sistema', description: 'Fontes, preferências e administração.', icon: 'gear', to: '/sistema' },
     ],
   },

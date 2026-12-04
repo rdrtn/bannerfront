@@ -1,6 +1,6 @@
 import type { Permission } from '@bannerfront/shared';
 import type { ReactNode } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { useAuth } from './auth';
 import { Layout } from './pages/Layout';
 import { Login } from './pages/Login';
@@ -11,11 +11,17 @@ import { System, SystemLayout } from './pages/System';
 import { Home } from './pages/Home';
 import { Preferences } from './pages/Preferences';
 import { Account } from './pages/Account';
-import { Creatives } from './pages/Creatives';
+import { Creatives, NewCreative } from './pages/Creatives';
 import { CampaignDetail } from './pages/CampaignDetail';
 import { Templates } from './pages/Templates';
 import { Clients } from './pages/Clients';
 import { Editor } from './editor/Editor';
+
+/** Os endereços antigos (/criativos) agora são /criativos-rapidos. */
+function RedirectCreative() {
+  const { id } = useParams();
+  return <Navigate to={id ? `/criativos-rapidos/${id}` : '/criativos-rapidos'} replace />;
+}
 
 function Guard({ permission, children }: { permission: Permission; children: ReactNode }) {
   const { can } = useAuth();
@@ -33,8 +39,11 @@ export function App() {
       <Route element={<Layout />}>
         <Route index element={<Home />} />
         <Route path="projetos" element={<Guard permission="projects:read"><Projects /></Guard>} />
-        <Route path="criativos" element={<Guard permission="creatives:read"><Creatives /></Guard>} />
-        <Route path="criativos/:id" element={<Guard permission="creatives:read"><CampaignDetail /></Guard>} />
+        <Route path="criativos-rapidos" element={<Guard permission="creatives:read"><Creatives /></Guard>} />
+        <Route path="criativos-rapidos/novo" element={<Guard permission="pieces:create"><NewCreative /></Guard>} />
+        <Route path="criativos-rapidos/:id" element={<Guard permission="creatives:read"><CampaignDetail /></Guard>} />
+        <Route path="criativos" element={<RedirectCreative />} />
+        <Route path="criativos/:id" element={<RedirectCreative />} />
         <Route path="templates" element={<Guard permission="templates:write"><Templates /></Guard>} />
         <Route path="clientes" element={<Guard permission="clients:read"><Clients /></Guard>} />
         <Route path="fontes" element={<Navigate to="/sistema/fontes" replace />} />

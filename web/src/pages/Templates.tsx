@@ -1,42 +1,50 @@
-import { DIVULGACAO_FORMAT_IDS, DISPLAY_FORMATS, dimensionsLabel } from '@bannerfront/shared';
+import { CUSTOM_FORMAT_ID, CUSTOM_MAX_SIZE, CUSTOM_MIN_SIZE, DISPLAY_FORMATS } from '@bannerfront/shared';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
-import type { ClientItem } from './Clients';
 import { useCrumbs } from '../Breadcrumb';
 
-interface TemplateSummary {
+interface PackItem {
   id: string;
   name: string;
-  client: string | null;
-  clientId: string | null;
-  formatId: string;
+  updatedAt: string;
+  status: { complete: boolean; label: string };
+  formats: { projectId: string; formatId: string; label: string; complete: boolean }[];
+}
+
+interface AvulsoItem {
+  id: string;
+  name: string;
+  formatLabel: string;
   width: number;
   height: number;
+  complete: boolean;
+  label: string;
+  issues: string[];
   updatedAt: string;
 }
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-const formats = DISPLAY_FORMATS.filter((f) => (DIVULGACAO_FORMAT_IDS as readonly string[]).includes(f.id));
 
+function Status({ complete, label }: { complete: boolean; label: string }) {
+  return <span className={`badge${complete ? ' ok' : ''}`}>{label}</span>;
+}
+
+/** Onde o Designer monta os templates: pacotes de divulgação (3 formatos) e templates avulsos (um banner de qualquer tamanho). */
 export function Templates() {
   useCrumbs([{ label: 'Templates' }]);
   const [params] = useSearchParams();
   const { can } = useAuth();
-  const [templates, setTemplates] = useState<TemplateSummary[] | null>(null);
-  const [clients, setClients] = useState<ClientItem[]>([]);
+  const [data, setData] = useState<{ packs: PackItem[]; avulsos: AvulsoItem[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [creating, setCreating] = useState(params.get('novo') !== null);
+  // ?novo=divulgacao|avulso abre o formulário já no tipo certo (vem dos cards da Home)
+  const novo = params.get('novo');
+  const [creating, setCreating] = useState<'divulgacao' | 'avulso' | null>(novo === 'avulso' ? 'avulso' : novo !== null ? 'divulgacao' : null);
 
   const load = useCallback(async () => {
     try {
-      const [t, c] = await Promise.all([
-        api<{ projects: TemplateSummary[] }>('GET', '/api/projects?scope=templates'),
-        api<{ clients: ClientItem[] }>('GET', '/api/clients'),
-      ]);
-      setTemplates(t.projects);
-      setClients(c.clients);
+      setData(await api<{ packs: PackItem[]; avulsos: AvulsoItem[] }>('GET', '/api/templates'));
       setError(null);
     } catch (err) {
       setError(errorMessage(err));
@@ -44,8 +52,27 @@ export function Templates() {
   }, []);
   useEffect(() => void load(), [load]);
 
-  async function remove(t: TemplateSummary) {
-    if (!confirm(`Excluir o template "${t.name}"? As campanhas já criadas com ele não mudam.`)) return;
+  async function removePack(p: PackItem) {
+    if (!confirm(`Excluir o pacote "${p.name}" e os 3 formatos dele? Os banners já criados com ele não mudam.`)) return;
+    try {
+      await api('DELETE', `/api/template-packs/${p.id}`);
+      await load();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+  async function renamePack(p: PackItem) {
+    const name = prompt('Novo nome do pacote:', p.name)?.trim();
+    if (!name || name === p.name) return;
+    try {
+      await api('PUT', `/api/template-packs/${p.id}`, { name });
+      await load();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+  async function removeAvulso(t: AvulsoItem) {
+    if (!confirm(`Excluir o template "${t.name}"? Os banners já criados com ele não mudam.`)) return;
     try {
       await api('DELETE', `/api/projects/${t.id}`);
       await load();
@@ -54,82 +81,111 @@ export function Templates() {
     }
   }
 
-  // Agrupa por cliente (genéricos primeiro).
-  const groups = new Map<string, TemplateSummary[]>();
-  for (const t of templates ?? []) {
-    const key = t.client ?? '';
-    groups.set(key, [...(groups.get(key) ?? []), t]);
-  }
-  const keys = [...groups.keys()].sort((a, b) => (a === '' ? -1 : b === '' ? 1 : a.localeCompare(b, 'pt-BR')));
-  const order = (id: string) => (DIVULGACAO_FORMAT_IDS as readonly string[]).indexOf(id);
-
+  const canWrite = can('templates:write');
   return (
     <>
       <div className="row">
         <h1>Templates</h1>
         <div className="spacer" />
-        {can('templates:write') && <button className="primary" onClick={() => setCreating((v) => !v)}>{creating ? 'Fechar' : 'Novo template'}</button>}
+        {canWrite && (
+          <>
+            <button className={creating === 'divulgacao' ? '' : 'primary'} onClick={() => setCreating(creating === 'divulgacao' ? null : 'divulgacao')}>
+              {creating === 'divulgacao' ? 'Fechar' : 'Novo template de divulgação'}
+            </button>
+            <button className={creating === 'avulso' ? '' : 'primary'} onClick={() => setCreating(creating === 'avulso' ? null : 'avulso')}>
+              {creating === 'avulso' ? 'Fechar' : 'Novo template avulso'}
+            </button>
+          </>
+        )}
       </div>
       <p className="muted">
-        Um template é o modelo de um formato (Billboard, Retângulo Médio ou Mobile). Na aba <strong>Camada</strong> do editor, marque
-        quais camadas a campanha preenche: logotipo, chamada, texto do botão e imagem principal. O restante (fundo, animações,
-        telas) vira o padrão de todos os banners criados com ele.
+        O <strong>template de divulgação</strong> é um pacote com os 3 formatos (Billboard, Retângulo Médio e Mobile); o <strong>template avulso</strong> é um
+        banner de qualquer tamanho. Cada um precisa de chamada, botão e logotipo (e a imagem principal), marcados com os botões do editor. Pacotes e
+        avulsos incompletos ficam aqui como rascunho e só aparecem no <strong>Criativos Rápidos</strong> quando ficam completos.
       </p>
 
-      {creating && <NewTemplate clients={clients} />}
+      {creating === 'divulgacao' && <NewPack />}
+      {creating === 'avulso' && <NewAvulso />}
       {error && <p className="error">{error}</p>}
 
-      {templates === null ? (
+      {!data ? (
         <p className="muted">Carregando…</p>
-      ) : templates.length === 0 ? (
-        <div className="card"><p className="muted">Nenhum template ainda.</p></div>
       ) : (
-        keys.map((key) => (
-          <div className="card" key={key}>
-            <h3 style={{ marginTop: 0 }}>{key || 'Genéricos (valem para qualquer cliente)'}</h3>
-            <table>
-              <thead><tr><th>Nome</th><th>Formato</th><th>Atualizado</th><th /></tr></thead>
-              <tbody>
-                {groups.get(key)!.sort((a, b) => order(a.formatId) - order(b.formatId)).map((t) => (
-                  <tr key={t.id}>
-                    <td><Link to={`/projetos/${t.id}`}>{t.name}</Link></td>
-                    <td>{dimensionsLabel(t.width, t.height)}</td>
-                    <td>{fmtDate(t.updatedAt)}</td>
-                    <td className="right">
-                      <Link to={`/projetos/${t.id}`}><button>Abrir no editor</button></Link>{' '}
-                      {can('templates:write') && <button className="danger" onClick={() => void remove(t)}>Excluir</button>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <>
+          <div className="card">
+            <h3 style={{ marginTop: 0 }}>Mídia de divulgação (pacotes de 3 formatos)</h3>
+            {data.packs.length === 0 ? (
+              <p className="muted">Nenhum pacote ainda.</p>
+            ) : (
+              <table>
+                <thead><tr><th>Nome</th><th>Situação</th><th>Formatos</th><th>Atualizado</th><th /></tr></thead>
+                <tbody>
+                  {data.packs.map((p) => (
+                    <tr key={p.id}>
+                      <td>{p.name}</td>
+                      <td><Status complete={p.status.complete} label={p.status.label} /></td>
+                      <td>
+                        {p.formats.map((f) => (
+                          <Link key={f.projectId} to={`/projetos/${f.projectId}`} className="fmt-link" title={f.complete ? 'Completo' : 'Incompleto'}>
+                            <span className={`dot${f.complete ? ' ok' : ''}`} aria-hidden="true" />
+                            {f.label}
+                          </Link>
+                        ))}
+                      </td>
+                      <td>{fmtDate(p.updatedAt)}</td>
+                      <td className="right">
+                        {p.formats[0] && <Link to={`/projetos/${p.formats[0].projectId}`}><button>Abrir no editor</button></Link>}{' '}
+                        {canWrite && <button onClick={() => void renamePack(p)}>Renomear</button>}{' '}
+                        {canWrite && <button className="danger" onClick={() => void removePack(p)}>Excluir</button>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
-        ))
+
+          <div className="card">
+            <h3 style={{ marginTop: 0 }}>Mídia avulsa (um banner, qualquer tamanho)</h3>
+            {data.avulsos.length === 0 ? (
+              <p className="muted">Nenhum template avulso ainda.</p>
+            ) : (
+              <table>
+                <thead><tr><th>Nome</th><th>Situação</th><th>Formato</th><th>Atualizado</th><th /></tr></thead>
+                <tbody>
+                  {data.avulsos.map((t) => (
+                    <tr key={t.id}>
+                      <td><Link to={`/projetos/${t.id}`}>{t.name}</Link></td>
+                      <td><Status complete={t.complete} label={t.label} /></td>
+                      <td>{t.width}x{t.height}</td>
+                      <td>{fmtDate(t.updatedAt)}</td>
+                      <td className="right">
+                        <Link to={`/projetos/${t.id}`}><button>Abrir no editor</button></Link>{' '}
+                        {canWrite && <button className="danger" onClick={() => void removeAvulso(t)}>Excluir</button>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </>
       )}
     </>
   );
 }
 
-function NewTemplate({ clients }: { clients: ClientItem[] }) {
+function NewPack() {
   const navigate = useNavigate();
   const [name, setName] = useState('');
-  const [clientId, setClientId] = useState('');
-  const [formatId, setFormatId] = useState<string>(formats[0]!.id);
   const [error, setError] = useState<string | null>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
     try {
-      const created = await api<{ project: { id: string } }>('POST', '/api/projects', {
-        name,
-        media: 'divulgacao',
-        isTemplate: true,
-        clientId: clientId || undefined,
-        kind: 'basic',
-        formatId,
-      });
-      navigate(`/projetos/${created.project.id}`);
+      const r = await api<{ pack: { formats: { projectId: string }[] } }>('POST', '/api/template-packs', { name });
+      navigate(`/projetos/${r.pack.formats[0]!.projectId}`);
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -137,20 +193,58 @@ function NewTemplate({ clients }: { clients: ClientItem[] }) {
 
   return (
     <form className="card grid" onSubmit={submit}>
-      <label>Nome do template<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={160} placeholder="Ex.: ACSO — Billboard" /></label>
-      <label>
-        Cliente
-        <select value={clientId} onChange={(e) => setClientId(e.target.value)}>
-          <option value="">Genérico (qualquer cliente)</option>
-          {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-      </label>
+      <p className="muted small" style={{ margin: 0 }}>Cria o pacote com os 3 formatos (Billboard, Retângulo Médio e Mobile) e abre o editor no Billboard, com abas para os outros.</p>
+      <label>Nome do template<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={160} placeholder="Ex.: Divulgação padrão" /></label>
+      {error && <p className="error">{error}</p>}
+      <div><button className="primary">Criar e abrir no editor</button></div>
+    </form>
+  );
+}
+
+function NewAvulso() {
+  const navigate = useNavigate();
+  const [name, setName] = useState('');
+  const [formatId, setFormatId] = useState<string>(DISPLAY_FORMATS[0]!.id);
+  const [width, setWidth] = useState(970);
+  const [height, setHeight] = useState(250);
+  const [error, setError] = useState<string | null>(null);
+  const custom = formatId === CUSTOM_FORMAT_ID;
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      const r = await api<{ project: { id: string } }>('POST', '/api/projects', {
+        name,
+        media: 'avulsa',
+        isTemplate: true,
+        kind: 'basic',
+        formatId,
+        ...(custom ? { width, height } : {}),
+      });
+      navigate(`/projetos/${r.project.id}`);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  return (
+    <form className="card grid" onSubmit={submit}>
+      <p className="muted small" style={{ margin: 0 }}>Template de um banner só, de qualquer tamanho. Ele precisa dos 4 campos: chamada, botão, logotipo e imagem principal.</p>
+      <label>Nome do template<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={160} placeholder="Ex.: Retângulo institucional" /></label>
       <label>
         Formato
         <select value={formatId} onChange={(e) => setFormatId(e.target.value)}>
-          {formats.map((f) => <option key={f.id} value={f.id}>{f.label} ({f.width}x{f.height})</option>)}
+          {DISPLAY_FORMATS.map((f) => <option key={f.id} value={f.id}>{f.label} ({f.width}x{f.height})</option>)}
+          <option value={CUSTOM_FORMAT_ID}>Dimensões livres</option>
         </select>
       </label>
+      {custom && (
+        <div className="row">
+          <label>Largura<input type="number" min={CUSTOM_MIN_SIZE} max={CUSTOM_MAX_SIZE} value={width} onChange={(e) => setWidth(Number(e.target.value))} /></label>
+          <label>Altura<input type="number" min={CUSTOM_MIN_SIZE} max={CUSTOM_MAX_SIZE} value={height} onChange={(e) => setHeight(Number(e.target.value))} /></label>
+        </div>
+      )}
       {error && <p className="error">{error}</p>}
       <div><button className="primary">Criar e abrir no editor</button></div>
     </form>

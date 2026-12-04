@@ -1,38 +1,45 @@
 import { DIVULGACAO_FORMAT_IDS, dimensionsLabel } from '@bannerfront/shared';
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
-import { logoUrl, type ClientItem } from './Clients';
 import { useCrumbs } from '../Breadcrumb';
+import { CreativeForm, type TemplateChoices } from './CreativeForm';
 
 export interface CampaignListItem {
   id: string;
   name: string;
+  media: 'divulgacao' | 'avulsa';
+  subject: string | null;
   clientName: string;
+  templateName: string | null;
   createdAt: string;
   formats: { id: string; formatId: string; label: string }[];
 }
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+const MEDIA_LABEL = { divulgacao: 'Mídia de divulgação', avulsa: 'Mídia avulsa' } as const;
 
+/** Criativos Rápidos: banners criados a partir de um template pronto. */
 export function Creatives() {
-  useCrumbs([{ label: 'Criativos' }]);
-  const [params] = useSearchParams();
+  useCrumbs([{ label: 'Criativos Rápidos' }]);
   const { can } = useAuth();
   const [campaigns, setCampaigns] = useState<CampaignListItem[] | null>(null);
   const [q, setQ] = useState('');
+  const [media, setMedia] = useState<'' | 'divulgacao' | 'avulsa'>('');
   const [error, setError] = useState<string | null>(null);
-  const [creating, setCreating] = useState(params.get('novo') !== null);
 
   const load = useCallback(async () => {
     try {
-      setCampaigns((await api<{ campaigns: CampaignListItem[] }>('GET', `/api/campaigns${q ? `?q=${encodeURIComponent(q)}` : ''}`)).campaigns);
+      const params = new URLSearchParams();
+      if (q) params.set('q', q);
+      if (media) params.set('media', media);
+      setCampaigns((await api<{ campaigns: CampaignListItem[] }>('GET', `/api/campaigns${params.size ? `?${params}` : ''}`)).campaigns);
       setError(null);
     } catch (err) {
       setError(errorMessage(err));
     }
-  }, [q]);
+  }, [q, media]);
   useEffect(() => {
     const t = setTimeout(() => void load(), 200);
     return () => clearTimeout(t);
@@ -41,26 +48,38 @@ export function Creatives() {
   return (
     <>
       <div className="row">
-        <h1>Criativos</h1>
+        <h1>Criativos Rápidos</h1>
         <div className="spacer" />
-        <input type="search" placeholder="Buscar por campanha ou cliente" value={q} onChange={(e) => setQ(e.target.value)} />
-        {can('pieces:create') && <button className="primary" onClick={() => setCreating((v) => !v)}>{creating ? 'Fechar' : 'Nova campanha'}</button>}
+        <input type="search" placeholder="Buscar por campanha, cliente ou assunto" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select value={media} onChange={(e) => setMedia(e.target.value as typeof media)} aria-label="Tipo de mídia">
+          <option value="">Todas as mídias</option>
+          <option value="divulgacao">Mídia de divulgação</option>
+          <option value="avulsa">Mídia avulsa</option>
+        </select>
+        {can('pieces:create') && (
+          <>
+            <Link to="/criativos-rapidos/novo?midia=divulgacao"><button className="primary">Novo de divulgação</button></Link>
+            <Link to="/criativos-rapidos/novo?midia=avulsa"><button className="primary">Novo avulso</button></Link>
+          </>
+        )}
       </div>
-      {creating && <NewCampaign />}
+      <p className="muted">Escolha um template já pronto, preencha os campos e os banners saem prontos para baixar.</p>
       {error && <p className="error">{error}</p>}
       <div className="card">
         {campaigns === null ? (
           <p className="muted">Carregando…</p>
         ) : campaigns.length === 0 ? (
-          <p className="muted">Nenhuma campanha ainda.</p>
+          <p className="muted">Nenhum criativo ainda.</p>
         ) : (
           <table>
-            <thead><tr><th>Campanha</th><th>Cliente</th><th>Formatos</th><th>Criada em</th></tr></thead>
+            <thead><tr><th>Campanha</th><th>Cliente</th><th>Mídia</th><th>Template</th><th>Formatos</th><th>Criada em</th></tr></thead>
             <tbody>
               {campaigns.map((c) => (
                 <tr key={c.id}>
-                  <td><Link to={`/criativos/${c.id}`}>{c.name}</Link></td>
+                  <td><Link to={`/criativos-rapidos/${c.id}`}>{c.name}</Link></td>
                   <td>{c.clientName}</td>
+                  <td>{MEDIA_LABEL[c.media]}{c.subject ? ` · ${c.subject}` : ''}</td>
+                  <td>{c.templateName ?? <span className="muted">(excluído)</span>}</td>
                   <td>{c.formats.map((f) => f.label).join(' · ')}</td>
                   <td>{fmtDate(c.createdAt)}</td>
                 </tr>
@@ -73,82 +92,41 @@ export function Creatives() {
   );
 }
 
-function NewCampaign() {
+/** Tela de criação: escolher o template, preencher e ver o banner mudando ao lado. */
+export function NewCreative() {
+  const [params] = useSearchParams();
+  const midia = params.get('midia');
+  const media = midia === 'divulgacao' || midia === 'avulsa' ? midia : null;
+  useCrumbs([{ label: 'Criativos Rápidos', to: '/criativos-rapidos' }, { label: media === 'avulsa' ? 'Novo criativo avulso' : media === 'divulgacao' ? 'Novo criativo de divulgação' : 'Novo criativo' }]);
   const navigate = useNavigate();
-  const [clients, setClients] = useState<ClientItem[]>([]);
-  const [name, setName] = useState('');
-  const [clientId, setClientId] = useState('');
-  const [logoId, setLogoId] = useState('');
-  const [headline, setHeadline] = useState('');
-  const [ctaText, setCtaText] = useState('');
+  const [choices, setChoices] = useState<TemplateChoices | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const heroRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    api<{ clients: ClientItem[] }>('GET', '/api/clients').then((r) => setClients(r.clients)).catch((err) => setError(errorMessage(err)));
+    api<TemplateChoices>('GET', '/api/templates?usable=1').then(setChoices).catch((err) => setError(errorMessage(err)));
   }, []);
-  const client = clients.find((c) => c.id === clientId);
 
-  function pickClient(id: string) {
-    setClientId(id);
-    setLogoId(clients.find((c) => c.id === id)?.logos[0]?.id ?? '');
-  }
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setBusy(true);
-    try {
-      const form = new FormData();
-      form.set('payload', JSON.stringify({ name, clientId, logoId: logoId || null, headline, ctaText }));
-      const hero = heroRef.current?.files?.[0];
-      if (hero) form.set('hero', hero);
-      const r = await api<{ campaign: { id: string }; warnings: string[]; missingFormats: string[] }>('POST', '/api/campaigns', form);
-      navigate(`/criativos/${r.campaign.id}`, { state: { warnings: r.warnings, missingFormats: r.missingFormats } });
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(false);
-    }
+  async function submit(form: FormData) {
+    const r = await api<{ campaign: { id: string }; warnings: string[] }>('POST', '/api/campaigns', form);
+    navigate(`/criativos-rapidos/${r.campaign.id}`, { state: { warnings: r.warnings } });
   }
 
   return (
-    <form className="card grid" onSubmit={submit}>
-      <p className="muted small" style={{ margin: 0 }}>
-        Os três banners (Billboard, Retângulo Médio e Mobile) são criados juntos, a partir dos templates do cliente.
-      </p>
-      <label>Nome da campanha<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={160} placeholder="Ex.: Prêmio Melhores do Ano" /></label>
-      <label>
-        Cliente
-        <select value={clientId} onChange={(e) => pickClient(e.target.value)} required>
-          <option value="">Escolha…</option>
-          {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-      </label>
-      {client && (
-        <label>
-          Logotipo
-          {client.logos.length === 0 ? (
-            <span className="muted small">Este cliente não tem logotipo cadastrado (menu Clientes). Os banners usam o logotipo do template.</span>
-          ) : (
-            <span className="logo-choice">
-              <select value={logoId} onChange={(e) => setLogoId(e.target.value)}>
-                <option value="">Manter o do template</option>
-                {client.logos.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
-              </select>
-              {logoId && <img src={logoUrl(logoId)} alt="" className="logo-pick" />}
-            </span>
-          )}
-        </label>
-      )}
-      <label>Chamada<textarea value={headline} onChange={(e) => setHeadline(e.target.value)} rows={3} maxLength={400} placeholder="Texto principal da animação" /></label>
-      <label>Texto do botão<input value={ctaText} onChange={(e) => setCtaText(e.target.value)} maxLength={80} placeholder="Ex.: Confira" /></label>
-      <label>Imagem principal<input type="file" accept="image/png,image/jpeg,image/webp" ref={heroRef} /></label>
-      <p className="muted small" style={{ margin: 0 }}>Campos em branco mantêm o que está no template.</p>
+    <>
+      <h1>{media === 'avulsa' ? 'Novo criativo avulso' : media === 'divulgacao' ? 'Novo criativo de divulgação' : 'Novo criativo'}</h1>
       {error && <p className="error">{error}</p>}
-      <div><button className="primary" disabled={busy}>{busy ? 'Criando…' : 'Criar os 3 banners'}</button></div>
-    </form>
+      {!choices ? (
+        <p className="muted">Carregando…</p>
+      ) : (
+        <CreativeForm
+          mode="new"
+          choices={choices}
+          media={media}
+          onSubmit={submit}
+          submitLabel={(n) => (n > 1 ? `Criar os ${n} banners` : 'Criar o banner')}
+        />
+      )}
+    </>
   );
 }
 

@@ -83,7 +83,7 @@ export const keyframeSchema = z.object({
   easing: easingSchema,
 });
 
-/** Posições dos slots de um template (Fase 2). */
+/** Campos de um template que uma campanha preenche (marcados em camadas do template). */
 export const TEMPLATE_SLOTS = ['logo', 'headline', 'cta-text', 'hero-image'] as const;
 
 const layerBase = z.object({
@@ -113,6 +113,8 @@ const imageLayer = layerBase.extend({
   fit: z.enum(['cover', 'contain', 'fill']),
   /** Ponto de foco do recorte, de 0 a 1 em cada eixo. */
   focus: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }),
+  /** Aproximação (1 a 5) em torno do foco, só com `fit: cover`. Ausente = 1. */
+  zoom: z.number().min(1).max(5).optional(),
 });
 
 const textLayer = layerBase.extend({
@@ -139,6 +141,10 @@ const buttonLayer = layerBase.extend({
   textColor: colorSchema,
   fill: colorSchema,
   radius: z.number().min(0),
+  /** A largura acompanha o texto (texto + `paddingX` de cada lado), crescendo para os dois lados a partir do centro. */
+  autoWidth: z.boolean().optional(),
+  /** Espaço lateral fixo entre a borda do botão e o texto, em px (padrão 16). */
+  paddingX: z.number().min(0).max(200).optional(),
 });
 
 const shapeLayer = layerBase.extend({

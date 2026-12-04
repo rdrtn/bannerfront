@@ -8,7 +8,7 @@ const opentype: typeof opentypeNs =
 
 const cache = new Map<string, Promise<OutlineFont | null>>();
 
-function loadFont(id: string): Promise<OutlineFont | null> {
+export function loadOutlineFont(id: string): Promise<OutlineFont | null> {
   let promise = cache.get(id);
   if (!promise) {
     promise = fetch(`/api/fonts/${id}/file`, { credentials: 'same-origin' })
@@ -41,7 +41,7 @@ export function useOutlineFonts(doc: ProjectDocument): Record<string, OutlineFon
     for (const id of ids) {
       if (requested.current.has(id)) continue;
       requested.current.add(id);
-      void loadFont(id).then((font) => {
+      void loadOutlineFont(id).then((font) => {
         if (cancelled) return;
         if (font) setFonts((current) => ({ ...current, [id]: font }));
         else requested.current.delete(id);

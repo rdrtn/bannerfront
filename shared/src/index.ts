@@ -7,4 +7,5 @@ export * from './render/index';
 export * from './layerOps';
 export * from './slideOps';
 export * from './slots';
+export * from './templates';
 export * from './version';

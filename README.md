@@ -92,28 +92,32 @@ Como o texto vira contorno SVG (sem fonte embutida), o texto não tem **ligadura
 
 O menu **Clientes** cadastra cada cliente e seus logotipos (PNG com fundo transparente é o ideal; SVG ainda não). O botão **+ Logotipo** do editor lista os clientes, pré-seleciona o do projeto e insere o logotipo escolhido como camada (marcada como campo `logo` do template). O arquivo é **copiado para o projeto**, então apagar ou trocar o logotipo do cliente depois não altera banners já feitos. Designer e Admin cadastram; Operacional só usa; só o Admin exclui cliente.
 
-## Templates e campanhas (Fase 2)
+## Templates e Criativos Rápidos (Fase 3, etapa 3)
 
-**Fluxo:** o Designer monta um template por formato; Operacional ou Designer cria a campanha preenchendo só os campos; os três banners saem prontos para baixar.
+**Fluxo:** o Designer monta o template uma vez; Operacional ou Designer escolhe o template em **Criativos Rápidos**, preenche só os campos e baixa os banners.
 
-1. **Templates** (menu Templates, Designer e Admin): crie um template de **Billboard**, **Retângulo Médio** e **Mobile** para o cliente, ou "Genérico" para valer para qualquer cliente. Ele abre no editor normal. Na aba **Camada**, em *Campo da campanha*, marque o que a campanha preenche: **Logotipo**, **Chamada**, **Texto do botão (CTA)** e **Imagem principal**. Tudo o que não for marcado (fundo, animações, telas) vira o padrão. Um campo pode aparecer em várias telas (o Mobile da ACSO usa o logotipo na tela 1, a chamada na 2 e só o botão na 3) e um template pode não usar algum campo.
-2. **Campanha** (menu Criativos > Nova campanha, Designer, Operacional e Admin): escolha o cliente, o logotipo (da lista de logotipos do cliente), a chamada, o texto do botão e a imagem principal. O sistema escolhe o template mais recente do cliente em cada formato (ou o genérico) e cria os três banners. Se faltar template de algum formato, ele avisa e cria os demais.
-3. **Chamada que não cabe:** a fonte da chamada diminui sozinha (até 60% do tamanho do template) para o texto caber na caixa; se ainda assim não couber, aparece um aviso para encurtar o texto.
-4. **Página da campanha** (Criativos > campanha): vê o banner animado de cada formato, o peso contra o limite, os avisos e baixa cada ZIP (`mdivul_<formato>_<cliente>_<ddmmaa>`) ou os três juntos ("Baixar os 3 ZIPs": um ZIP com os ZIPs de cada formato). O formulário **Campos da campanha** troca textos, logotipo ou imagem e reaplica nos três banners; ajustes de posição e animação feitos no editor continuam.
-5. **Ajustes finos:** o Designer abre qualquer banner da campanha no editor (botão *Editar no editor*) e altera o que quiser. O Operacional só vê. O Atendimento só consulta e baixa os ZIPs.
+### Templates (menu Templates, Designer e Admin)
 
-Os banners da campanha são **cópias independentes**: editar ou apagar o template depois não muda campanhas já criadas. Projetos soltos (mídia avulsa ou divulgação) continuam em **Projetos**, que agora escolhe o cliente na lista de Clientes.
+- **Template de divulgação** = pacote de 3 formatos (Billboard, Retângulo Médio e Mobile). Em *Novo template de divulgação* o editor abre com uma aba por formato; a lista mostra **Completo** ou, por exemplo, **Falta Mobile**.
+- **Template avulso** = um banner de qualquer tamanho (*Novo template avulso*).
+- Templates são **genéricos** (sem cliente): o cliente e o logotipo entram na hora de criar o criativo.
+- Pacote ou avulso incompleto fica na lista como rascunho e **não aparece** no seletor de Criativos Rápidos. Um template está completo quando tem chamada, botão e logotipo (e a imagem principal no avulso), a chamada de exemplo (80 caracteres) cabe na caixa e o botão com 20 caracteres cabe no banner.
+- **Botões do editor** (já marcam a camada como campo do template): *+ Chamada* (texto de exemplo de 80 caracteres), *+ Botão CTA* (exemplo de 20 caracteres; a largura acompanha o texto e cresce para os dois lados), *+ Logotipo* e *+ Imagem principal* (ambos com imagem de exemplo). Os exemplos são embutidos no sistema (`web/public/placeholders`) e **nunca vão para o ZIP**. A imagem de exemplo do logotipo é o arquivo como foi fornecido (mostra "DO / PO"); troque o arquivo para mudar.
+- Na aba **Camada**, em *Campo da campanha*, ainda dá para marcar manualmente qualquer camada.
+- Tudo o que não é campo (fundo, animações, telas) vira o padrão do template, e o Designer define o **enquadramento padrão** da imagem principal em cada formato.
 
-### Template de exemplo da ACSO
+### Criativos Rápidos (menu Criativos Rápidos; antigo "Criativos")
 
-O script `server/scripts/seed-acso.mjs` cria o cliente ACSO, o logotipo e os três templates a partir dos arquivos de design (`bill_*`, `rmd_*` e `mobile_*`). Os arquivos da ACSO **não ficam no repositório**: aponte a pasta onde você os guardou. Precisa de ao menos uma fonte cadastrada (usa a Poppins Bold se existir). Com o Framer rodando na porta 9001:
+1. Escolha *Mídia de divulgação* ou *Mídia avulsa* e o template cadastrado. O formulário mostra **só os campos que o template usa**.
+2. Obrigatórios: nome da campanha, cliente, chamada (até 80), texto do botão (até 20), logotipo do cliente e imagem principal. A mídia avulsa pede também o **assunto**; o ZIP sai como `mavul_<formato>_<cliente>_<assunto>_<ddmmaa>`.
+3. A **pré-visualização** atualiza enquanto você digita: imagem da última tela, com **Ver animação** para rodar; nos pacotes há uma aba por formato.
+4. **Imagem principal:** mínimo 424x237, qualquer proporção. É escalada proporcionalmente para cobrir o espaço do banner. Em cada formato dá para **arrastar** para reposicionar, usar a **aproximação** e **Centralizar**; aparece um aviso quando a ampliação passa do ponto em que perde qualidade. O enquadramento volta ao padrão do template quando a imagem é trocada. Na exportação o sistema **recorta a imagem na posição do banner** e reduz fotos muito grandes, para o ZIP não carregar pixels invisíveis. O logotipo do cliente entra inteiro, sem corte.
+5. **Chamada que não cabe:** a fonte diminui sozinha (até 60% do tamanho do template); se ainda assim não couber, aparece um aviso para encurtar.
+6. **Página do criativo:** banner animado de cada formato, peso contra o limite, avisos e download de cada ZIP ou de todos ("Baixar os 3 ZIPs"). O formulário *Editar campos* reaplica textos, logotipo e imagem; ajustes de posição e animação feitos no editor continuam. O Designer abre qualquer banner no editor (*Editar no editor*); o Operacional só vê; o Atendimento só consulta e baixa.
 
-```bash
-docker run --rm --network host -v "$PWD:/w:ro" -v "/caminho/da/pasta-acso:/acso:ro" node:22-slim \
-  node /w/server/scripts/seed-acso.mjs http://localhost:9001 SEU_EMAIL SUA_SENHA /acso
-```
+Os criativos são **cópias independentes**: editar ou apagar o template depois não muda criativos já criados. Projetos soltos continuam em **Projetos**. Os endereços antigos `/criativos` redirecionam para `/criativos-rapidos`.
 
-Rode de novo com `--refazer` no fim para recriar os templates (ele mantém os que já existem).
+> **Atualização da Fase 2:** a migração `006` apaga os dados de teste da ACSO criados na Fase 2 (templates, campanhas, criativos e as imagens deles). O script `seed-acso.mjs` foi removido; crie os templates novos pelo editor.
 
 ## Sistema
 
@@ -121,7 +125,7 @@ O menu **Sistema** tem abas por perfil: *Fontes* e *Preferências* para todos; *
 
 ## Navegação (Fase 3, etapa 2)
 
-- **Barra de caminho** no topo de todas as telas (inclusive acima do cabeçalho do editor), montada pelo tipo de página e não pelo histórico: `Home › Projetos › Nome`, `Home › Sistema › Fontes`, `Home › Templates › Nome`, `Home › Criativos › Campanha › Billboard`. Cada passo é clicável, e o botão **Voltar à Home** fica à esquerda dela em todas as telas, menos na própria Home. No editor, sair com alterações não salvas pergunta o que fazer, seja pelo caminho, pelo botão ou pelo Voltar do navegador.
+- **Barra de caminho** no topo de todas as telas (inclusive acima do cabeçalho do editor), montada pelo tipo de página e não pelo histórico: `Home › Projetos › Nome`, `Home › Sistema › Fontes`, `Home › Templates › Nome`, `Home › Criativos Rápidos › Campanha › Billboard`. Cada passo é clicável, e o botão **Voltar à Home** fica à esquerda dela em todas as telas, menos na própria Home. No editor, sair com alterações não salvas pergunta o que fazer, seja pelo caminho, pelo botão ou pelo Voltar do navegador.
 - **Home** (`/`): cards agrupados em *Mídia de divulgação*, *Mídia avulsa*, *Correção de material*, *Criação de vídeos* e *Gerenciador de conteúdo*, mais a faixa *Continuar de onde parou* com os últimos projetos. Cada perfil só vê os cards que pode usar; funções que ainda não existem aparecem apagadas, com a marca *Em breve*.
 
 ## Formatos, pesos e nomes de ZIP
@@ -179,6 +183,6 @@ web/      interface React + Vite (pt-BR)
 |---|---|
 | 1 | **Entregue e validado no Ad Manager:** Modo Básico (editor por telas/camadas) e exportação HTML5 em ZIP, com texto convertido em SVG e verificação de peso. |
 | 2 | **Entregue (em teste):** clientes ligados aos projetos, templates por formato, campanhas com os 3 banners, ZIPs e lista de criativos. |
-| 3 (ajustes) | **Em andamento:** etapa 1 (editor: painéis redimensionáveis, telas contíguas, fonte proporcional, Voltar à Home, salvamento automático) e etapa 2 (navegação: caminho clicável, Home de cards, Fontes dentro de Sistema). Próxima: templates de pacote/avulso com Criativos Rápidos. |
+| 3 (ajustes) | **Entregue (em teste):** etapa 1 (editor: painéis redimensionáveis, telas contíguas, fonte proporcional, Voltar à Home, salvamento automático) e etapa 2 (navegação: caminho clicável, Home de cards, Fontes dentro de Sistema). etapa 3 (templates de divulgação e avulsos, Criativos Rápidos com pré-visualização e enquadramento da imagem). |
 | 3 | Modo Avançado (linha do tempo e keyframes, animação de texto por letra/linha). |
 | 4 | Conversão para vídeo MP4 (Chromium + FFmpeg, 29,97 fps, uma faixa de áudio por projeto). |

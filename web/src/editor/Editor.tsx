@@ -1,7 +1,14 @@
 import {
   copyLayers,
+  CTA_SAMPLE,
   defaultHeadlineFontSize,
+  defaultSlotBox,
   findFormat,
+  fitButton,
+  HEADLINE_SAMPLE,
+  layoutText,
+  PLACEHOLDER_FILES,
+  templateStatus,
   isLayerActiveAt,
   moveLayersRelative,
   normalizeSlides,
@@ -18,7 +25,7 @@ import { Link, useBlocker, useParams } from 'react-router-dom';
 import { CrumbBar, useCrumbs } from '../Breadcrumb';
 import { ApiError, api, errorMessage } from '../api';
 import { useAuth } from '../auth';
-import { useOutlineFonts } from './fonts';
+import { loadOutlineFont, useOutlineFonts } from './fonts';
 import {
   addSlide,
   duplicateLayer,
@@ -33,6 +40,7 @@ import { LeaveDialog } from './LeaveDialog';
 import { LogoPicker } from './LogoPicker';
 import { ExportPanel, LayersPanel, MultiPanel, PlaybackBar, ProjectPanel, Timeline, type ExportReportView, type Meta } from './Panels';
 import { Properties, type FontOption } from './Properties';
+import { livePackStatus, PackTabs, TemplateStatusPanel, type PackView } from './TemplatePanel';
 import { Resizer, useStoredSize } from './Resizer';
 import { Stage, type Box } from './Stage';
 import type { ClientItem, ClientLogo } from '../pages/Clients';
@@ -48,6 +56,7 @@ interface ProjectInfo {
   formatId?: string;
   isTemplate?: boolean;
   campaignId?: string | null;
+  packId?: string | null;
   version: number;
 }
 
@@ -55,6 +64,8 @@ interface Loaded {
   project: ProjectInfo;
   document: ProjectDocument;
   fonts: FontOption[];
+  /** Pacote a que o template pertence (só templates de divulgação). */
+  pack: PackView | null;
 }
 
 export function Editor() {
@@ -69,7 +80,10 @@ export function Editor() {
       api<{ project: ProjectInfo; document: ProjectDocument }>('GET', `/api/projects/${id}`),
       api<{ fonts: FontOption[] }>('GET', '/api/fonts'),
     ])
-      .then(([p, f]) => !cancelled && setData({ project: p.project, document: normalizeSlides(p.document), fonts: f.fonts }))
+      .then(async ([p, f]) => {
+        const pack = p.project.packId ? (await api<{ pack: PackView }>('GET', `/api/template-packs/${p.project.packId}`)).pack : null;
+        if (!cancelled) setData({ project: p.project, document: normalizeSlides(p.document), fonts: f.fonts, pack });
+      })
       .catch((err) => !cancelled && setError(errorMessage(err)));
     return () => {
       cancelled = true;
@@ -100,7 +114,7 @@ export function Editor() {
   return <EditorInner key={data.project.id} {...data} />;
 }
 
-function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
+function EditorInner({ project, document: initial, fonts: fontList, pack }: Loaded) {
   const { can, preferences } = useAuth();
   const readOnly = !can('projects:write');
   const h = useHistory<ProjectDocument>(initial);
@@ -135,6 +149,10 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
   const right = rightW ?? 320;
 
   const outlineFonts = useOutlineFonts(doc);
+  const isTemplate = !!project.isTemplate;
+  // Situação do template ao vivo (o que está na tela, mesmo sem salvar): campos obrigatórios e se o texto de exemplo cabe.
+  const liveStatus = useMemo(() => (isTemplate ? templateStatus(doc, outlineFonts) : null), [isTemplate, doc, outlineFonts]);
+  const packLabel = pack && liveStatus ? livePackStatus(pack, project.id, liveStatus).label : null;
   const passMs = projectPassDurationMs(doc);
   const selectedLayers = doc.layers.filter((l) => selectedIds.includes(l.id));
   const selected = selectedLayers.length === 1 ? selectedLayers[0]! : null;
@@ -234,6 +252,112 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
       };
     }
     placeLayer(layer);
+  };
+
+  // ----- campos do template (cada botão já insere a camada marcada como campo) -----
+
+  /** Largura e posição de um botão que acompanha o texto, com a fonte já carregada. */
+  const fitButtonLayer = (layer: Extract<Layer, { type: 'button' }>, label: string, font = outlineFonts[layer.fontId]) =>
+    font ? fitButton(layer, font, label) : null;
+
+  /** Junta uma alteração ao botão e, se a largura acompanha o texto, refaz largura e posição. */
+  const withButtonFit = (layer: Layer, patch: Record<string, unknown>): Record<string, unknown> => {
+    if (layer.type !== 'button') return patch;
+    const next = { ...layer, ...patch } as Extract<Layer, { type: 'button' }>;
+    if (!next.autoWidth || !('label' in patch || 'fontSize' in patch || 'paddingX' in patch || 'fontId' in patch || 'autoWidth' in patch)) return patch;
+    const fit = fitButtonLayer(next, next.label);
+    return fit ? { ...patch, ...fit } : patch;
+  };
+
+  /** Envia ao projeto o placeholder embutido no sistema (uma vez só por template). */
+  async function placeholderAsset(which: 'logo' | 'hero-image'): Promise<{ assetId: string; asset: ProjectDocument['assets'][string] }> {
+    const file = PLACEHOLDER_FILES[which];
+    const existing = Object.entries(doc.assets).find(([, a]) => a.fileName === file.fileName);
+    if (existing) return { assetId: existing[0], asset: existing[1] };
+    const blob = await fetch(file.url).then((r) => (r.ok ? r.blob() : Promise.reject(new Error('Não foi possível carregar o placeholder.'))));
+    const form = new FormData();
+    form.append('file', new File([blob], file.fileName, { type: blob.type }));
+    const r = await api<{ assetId: string; asset: ProjectDocument['assets'][string] }>('POST', `/api/projects/${project.id}/assets`, form);
+    return r;
+  }
+
+  const addField = async (slot: 'headline' | 'cta-text' | 'logo' | 'hero-image') => {
+    setMessage(null);
+    const { width: cw, height: ch } = doc.canvas;
+    try {
+      if (slot === 'logo' || slot === 'hero-image') {
+        const ph = await placeholderAsset(slot);
+        const box = defaultSlotBox(slot, doc.canvas);
+        const base = newLayer(doc, { type: 'image', slideId: currentSlideId, assetId: ph.assetId, asset: ph.asset });
+        const layer = {
+          ...base,
+          ...box,
+          name: slot === 'logo' ? 'Logotipo' : 'Imagem principal',
+          fit: slot === 'logo' ? 'contain' : 'cover',
+          templateSlot: slot,
+        } as Layer;
+        edit((d) => ({ ...d, assets: { ...d.assets, [ph.assetId]: ph.asset } }));
+        placeLayer(layer);
+        return;
+      }
+      if (!needFont()) return;
+      const heavy = firstFont(true);
+      const fontId = heavy?.id ?? '';
+      const font = fontId ? await loadOutlineFont(fontId) : null;
+      if (slot === 'headline') {
+        // Caixa do tamanho certo para o texto de exemplo de 80 caracteres: se couber, qualquer chamada do formulário cabe.
+        const w = Math.min(cw - 20, Math.max(160, Math.round(cw * 0.5)));
+        let size = defaultHeadlineFontSize(ch);
+        let height = Math.min(ch - 10, Math.round(size * 1.2 * 2));
+        if (font) {
+          for (; size >= 6; size -= 1) {
+            height = Math.ceil(layoutText(font, HEADLINE_SAMPLE, w, { fontSize: size, lineHeight: 1.2, letterSpacing: 0, align: 'left' }).height);
+            if (height <= ch - 6) break;
+          }
+        }
+        const base = newLayer(doc, { type: 'text', slideId: currentSlideId, fontId });
+        placeLayer({
+          ...base,
+          name: 'Chamada',
+          text: HEADLINE_SAMPLE,
+          fontSize: size,
+          fontWeight: heavy?.weight ?? 700,
+          width: w,
+          height: Math.max(1, Math.min(ch - 6, height)),
+          x: Math.round((cw - w) / 2),
+          y: Math.max(0, Math.round((ch - height) / 2)),
+          templateSlot: 'headline',
+        } as Layer);
+        return;
+      }
+      // Botão CTA: largura acompanha o texto (cresce para os dois lados); o exemplo tem 20 caracteres.
+      const size = Math.max(10, Math.round(ch * 0.07));
+      const base = newLayer(doc, { type: 'button', slideId: currentSlideId, fontId });
+      let layer = {
+        ...base,
+        name: 'Botão CTA',
+        label: CTA_SAMPLE,
+        fontSize: size,
+        fontWeight: heavy?.weight ?? 700,
+        height: Math.round(size * 2.4),
+        y: Math.max(0, ch - Math.round(size * 2.4) - Math.round(ch * 0.08)),
+        autoWidth: true,
+        paddingX: 16,
+        templateSlot: 'cta-text',
+      } as Extract<Layer, { type: 'button' }>;
+      const fit = font ? fitButton(layer, font, CTA_SAMPLE) : null;
+      layer = { ...layer, x: Math.round(cw / 2 - layer.width / 2), ...(fit ?? {}) } as typeof layer;
+      if (fit) {
+        // centrado no banner (o Designer move depois); se passar da borda, o status do template avisa
+        layer = { ...layer, x: Math.round(cw / 2 - fit.width / 2) };
+        if (layer.x < 0 || layer.x + layer.width > cw) {
+          setMessage({ kind: 'error', text: `Com ${CTA_SAMPLE.length} caracteres o botão fica largo demais para este banner. Diminua a fonte ou o espaço lateral.` });
+        }
+      }
+      placeLayer(layer);
+    } catch (err) {
+      setMessage({ kind: 'error', text: errorMessage(err) });
+    }
   };
 
   async function uploadImage(file: File, replaceId?: string) {
@@ -353,7 +477,7 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
   const setText = (id: string, text: string) =>
     edit((d) => {
       const layer = d.layers.find((l) => l.id === id);
-      return layer ? updateLayer(d, id, layer.type === 'button' ? { label: text } : { text }) : d;
+      return layer ? updateLayer(d, id, layer.type === 'button' ? withButtonFit(layer, { label: text }) : { text }) : d;
     }, `text:${id}`);
 
   const openMenu = (id: string, x: number, y: number) => {
@@ -396,9 +520,11 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
   const formatLabel = findFormat(project.formatId)?.label ?? 'Criativo';
   useCrumbs(
     project.isTemplate
-      ? [{ label: 'Templates', to: '/templates' }, { label: meta.name }]
+      ? pack
+        ? [{ label: 'Templates', to: '/templates' }, { label: pack.name }, { label: formatLabel }]
+        : [{ label: 'Templates', to: '/templates' }, { label: meta.name }]
       : project.campaignId
-        ? [{ label: 'Criativos', to: '/criativos' }, { label: campaignName ?? 'Campanha', to: `/criativos/${project.campaignId}` }, { label: formatLabel }]
+        ? [{ label: 'Criativos Rápidos', to: '/criativos-rapidos' }, { label: campaignName ?? 'Campanha', to: `/criativos-rapidos/${project.campaignId}` }, { label: formatLabel }]
         : [{ label: 'Projetos', to: '/projetos' }, { label: meta.name }],
   );
 
@@ -421,9 +547,10 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
     };
     try {
       const r = await api<{ project: { version: number } }>('PUT', `/api/projects/${project.id}`, {
-        name: meta.name,
-        client: meta.client,
-        ...(project.media === 'avulsa' ? { subject: meta.subject } : {}),
+        // Nome de formato de pacote vem do pacote; cliente e assunto não existem em template.
+        ...(pack ? {} : { name: meta.name }),
+        ...(isTemplate ? {} : { client: meta.client }),
+        ...(project.media === 'avulsa' && !isTemplate ? { subject: meta.subject } : {}),
         version: saved.version,
         document: doc,
       });
@@ -447,7 +574,7 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
       savingRef.current = false;
       setSaving(false);
     }
-  }, [readOnly, project.id, project.media, meta, saved.version, doc]);
+  }, [readOnly, project.id, project.media, isTemplate, pack, meta, saved.version, doc]);
 
   // Salvamento automático: a cada N minutos (preferência do usuário; 0 desliga), só se houver o que salvar.
   const autosaveMinutes = readOnly ? 0 : preferences.autosaveMinutes;
@@ -594,6 +721,7 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
         </select>
         {!readOnly && <button className="primary" disabled={saving || !dirty} onClick={() => void save()} title="Salvar (Ctrl+S)">{saving ? 'Salvando…' : 'Salvar'}</button>}
       </header>
+      {pack && liveStatus && <PackTabs pack={pack} currentProjectId={project.id} live={liveStatus} packLabel={packLabel ?? ''} />}
 
       {message && (
         <div className={`ed-msg ${message.kind}`}>
@@ -607,12 +735,26 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
         <aside className="ed-left">
           {!readOnly && (
             <div className="add-bar">
-              <button className="accent" onClick={() => addLayer('headline')} title="Texto principal da animação (campo “Chamada” dos templates)">+ Chamada</button>
-              <button onClick={() => addLayer('text')}>+ Texto</button>
-              <button className="accent" onClick={() => setPickingLogo(true)} title="Insere o logotipo de um cliente cadastrado">+ Logotipo</button>
-              <button onClick={() => fileInput.current?.click()}>+ Imagem</button>
-              <button onClick={() => addLayer('button')}>+ Botão</button>
-              <button onClick={() => addLayer('shape')}>+ Forma</button>
+              {isTemplate ? (
+                <>
+                  <button className="accent" onClick={() => void addField('headline')} title="Texto da chamada, já marcado como campo (exemplo de 80 caracteres)">+ Chamada</button>
+                  <button className="accent" onClick={() => void addField('cta-text')} title="Botão com o texto do CTA, já marcado como campo (exemplo de 20 caracteres)">+ Botão CTA</button>
+                  <button className="accent" onClick={() => void addField('logo')} title="Placeholder do logotipo: o logotipo do cliente entra aqui">+ Logotipo</button>
+                  <button className="accent" onClick={() => void addField('hero-image')} title="Placeholder da imagem principal: a foto enviada na hora de criar o banner entra aqui">+ Imagem principal</button>
+                  <button onClick={() => addLayer('text')}>+ Texto fixo</button>
+                  <button onClick={() => fileInput.current?.click()}>+ Imagem fixa</button>
+                  <button onClick={() => addLayer('shape')}>+ Forma</button>
+                </>
+              ) : (
+                <>
+                  <button className="accent" onClick={() => addLayer('headline')} title="Texto principal da animação (campo “Chamada” dos templates)">+ Chamada</button>
+                  <button onClick={() => addLayer('text')}>+ Texto</button>
+                  <button className="accent" onClick={() => setPickingLogo(true)} title="Insere o logotipo de um cliente cadastrado">+ Logotipo</button>
+                  <button onClick={() => fileInput.current?.click()}>+ Imagem</button>
+                  <button onClick={() => addLayer('button')}>+ Botão</button>
+                  <button onClick={() => addLayer('shape')}>+ Forma</button>
+                </>
+              )}
               <input
                 ref={fileInput}
                 type="file"
@@ -722,18 +864,21 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
             <button className={tab === 'layer' ? 'on' : ''} onClick={() => setTab('layer')}>
               Camada{selectedIds.length > 1 ? ` (${selectedIds.length})` : ''}
             </button>
-            <button className={tab === 'export' ? 'on' : ''} onClick={() => setTab('export')}>Exportar</button>
+            {!isTemplate && <button className={tab === 'export' ? 'on' : ''} onClick={() => setTab('export')}>Exportar</button>}
           </div>
-          {tab === 'export' ? (
+          {tab === 'export' && !isTemplate ? (
             <ExportPanel projectId={project.id} dirty={dirty} report={report} busy={reportBusy} error={reportError} onCheck={() => void checkExport()} />
           ) : tab === 'project' ? (
             <ProjectPanel
               doc={doc}
               meta={meta}
               media={project.media}
+              isTemplate={isTemplate}
+              packFormat={!!pack}
               readOnly={readOnly}
               onMeta={(patch) => setMeta((m) => ({ ...m, ...patch }))}
               onDoc={edit}
+              extra={liveStatus ? <TemplateStatusPanel status={liveStatus} isPack={!!pack} packLabel={packLabel} /> : null}
             />
           ) : selected ? (
             <Properties
@@ -744,7 +889,7 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
               outlineFont={'fontId' in selected ? outlineFonts[selected.fontId] : undefined}
               readOnly={readOnly}
               canTemplate={can('templates:write')}
-              onChange={(patch, coalesce) => edit((d) => updateLayer(d, selected.id, patch), coalesce)}
+              onChange={(patch, coalesce) => edit((d) => updateLayer(d, selected.id, withButtonFit(selected, patch)), coalesce)}
               onUploadImage={(file) => void uploadImage(file, selected.id)}
             />
           ) : selectedLayers.length > 1 ? (

@@ -6,7 +6,7 @@ import {
   type Layer,
   type ProjectDocument,
 } from '@bannerfront/shared';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Resizer, useStoredSize } from './Resizer';
 import { ColorField, DraftInput, NumField, SelectField } from './fields';
 import { TYPE_LABEL, fmtSeconds } from './ops';
@@ -332,23 +332,35 @@ interface ProjectPanelProps {
   doc: ProjectDocument;
   meta: Meta;
   media: 'divulgacao' | 'avulsa';
+  /** Template: genérico, sem cliente nem assunto. */
+  isTemplate?: boolean;
+  /** Formato de um pacote de template: o nome é o do pacote. */
+  packFormat?: boolean;
   readOnly: boolean;
   onMeta(patch: Partial<Meta>): void;
   onDoc(patch: (doc: ProjectDocument) => ProjectDocument, coalesce?: string): void;
+  /** Conteúdo extra no topo (situação do template). */
+  extra?: ReactNode;
 }
 
-export function ProjectPanel({ doc, meta, media, readOnly, onMeta, onDoc }: ProjectPanelProps) {
+export function ProjectPanel({ doc, meta, media, isTemplate, packFormat, readOnly, onMeta, onDoc, extra }: ProjectPanelProps) {
   const total = projectTotalDurationMs(doc);
   const pass = projectPassDurationMs(doc);
   const issues = checkProject(doc);
   return (
     <fieldset className="props" disabled={readOnly}>
+      {extra}
       <section className="sec">
-        <h3>Projeto</h3>
+        <h3>{isTemplate ? 'Template' : 'Projeto'}</h3>
         <div className="fields">
-          <label className="f wide"><span>Nome</span><DraftInput value={meta.name} maxLength={160} onCommit={(v) => onMeta({ name: v })} /></label>
-          <label className="f wide"><span>Cliente</span><DraftInput value={meta.client} maxLength={120} onCommit={(v) => onMeta({ client: v })} /></label>
-          {media === 'avulsa' && (
+          {packFormat ? (
+            <p className="muted small wide">Nome: {meta.name}. Para renomear o pacote, use a lista de Templates.</p>
+          ) : (
+            <label className="f wide"><span>Nome</span><DraftInput value={meta.name} maxLength={160} onCommit={(v) => onMeta({ name: v })} /></label>
+          )}
+          {!isTemplate && <label className="f wide"><span>Cliente</span><DraftInput value={meta.client} maxLength={120} onCommit={(v) => onMeta({ client: v })} /></label>}
+          {isTemplate && <p className="muted small wide">Templates são genéricos: o cliente e o assunto entram na hora de criar o banner (Criativos Rápidos).</p>}
+          {media === 'avulsa' && !isTemplate && (
             <label className="f wide"><span>Assunto</span><DraftInput value={meta.subject} maxLength={120} onCommit={(v) => onMeta({ subject: v })} /></label>
           )}
           <p className="muted small wide">Tamanho: {dimensionsLabel(doc.canvas.width, doc.canvas.height)} (não muda depois de criado).</p>

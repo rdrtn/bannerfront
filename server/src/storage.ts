@@ -30,3 +30,28 @@ export async function findAsset(
 }
 
 export const MIME_BY_EXT = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' } as const;
+
+/**
+ * Apaga as pastas de imagens de projetos que não existem mais no banco (por exemplo, depois de uma
+ * migração que removeu projetos). Devolve quantas pastas foram removidas.
+ */
+export async function sweepOrphanAssetDirs(config: Config, projectExists: (ids: string[]) => Promise<Set<string>>): Promise<number> {
+  const root = path.join(config.dataDir, 'assets');
+  let names: string[];
+  try {
+    names = await fs.readdir(root);
+  } catch {
+    return 0;
+  }
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const candidates = names.filter((n) => uuid.test(n));
+  if (candidates.length === 0) return 0;
+  const alive = await projectExists(candidates);
+  let removed = 0;
+  for (const name of candidates) {
+    if (alive.has(name)) continue;
+    await fs.rm(path.join(root, name), { recursive: true, force: true });
+    removed += 1;
+  }
+  return removed;
+}

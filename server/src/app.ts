@@ -16,6 +16,7 @@ import { registerExportRoutes } from './routes/export.js';
 import { registerFontRoutes } from './routes/fonts.js';
 import { registerProjectRoutes } from './routes/projects.js';
 import { registerSystemRoutes } from './routes/system.js';
+import { registerTemplateRoutes } from './routes/templates.js';
 import { registerUserRoutes } from './routes/users.js';
 
 export interface AppContext {
@@ -92,6 +93,7 @@ export async function buildApp(ctx: AppContext, options: { logger?: boolean } = 
   registerFontRoutes(app, ctx);
   registerAssetRoutes(app, ctx);
   registerClientRoutes(app, ctx);
+  registerTemplateRoutes(app, ctx);
   registerCampaignRoutes(app, ctx);
   registerExportRoutes(app, ctx);
   registerSystemRoutes(app, ctx);

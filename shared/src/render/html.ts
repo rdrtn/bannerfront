@@ -80,7 +80,10 @@ function buttonMarkup(layer: Extract<Layer, { type: 'button' }>, font: OutlineFo
 
 function imageMarkup(layer: Extract<Layer, { type: 'image' }>, src: string): string {
   const position = `${num(layer.focus.x * 100)}% ${num(layer.focus.y * 100)}%`;
-  return `<img src="${escapeHtml(src)}" alt="" style="width:100%;height:100%;object-fit:${layer.fit};object-position:${position}">`;
+  const zoom = layer.fit === 'cover' ? (layer.zoom ?? 1) : 1;
+  const img = `<img src="${escapeHtml(src)}" alt="" style="width:100%;height:100%;object-fit:${layer.fit};object-position:${position}${zoom > 1 ? `;transform:scale(${num(zoom)});transform-origin:${position}` : ''}">`;
+  // Com aproximação, a imagem cresce em torno do foco e o que passa da caixa é cortado.
+  return zoom > 1 ? `<div style="width:100%;height:100%;overflow:hidden">${img}</div>` : img;
 }
 
 /**

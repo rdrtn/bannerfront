@@ -146,6 +146,11 @@ export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTempla
           <ColorField label="Cor do texto" value={layer.textColor} onChange={(v) => set('textColor', v)} />
           <ColorField label="Cor do botão" value={layer.fill} onChange={(v) => set('fill', v)} />
           <NumField label="Cantos" value={layer.radius} min={0} onChange={(v) => v >= 0 && set('radius', v)} unit="px" />
+          <label className="check small wide">
+            <input type="checkbox" checked={!!layer.autoWidth} onChange={(e) => set('autoWidth', e.target.checked)} />
+            Largura acompanha o texto (cresce para os dois lados)
+          </label>
+          {layer.autoWidth && <NumField label="Espaço lateral" value={layer.paddingX ?? 16} min={0} max={200} onChange={(v) => v >= 0 && set('paddingX', v)} unit="px" />}
           <p className="muted small wide">O botão é só visual: o clique em qualquer ponto do banner abre o link da campanha.</p>
         </Section>
       )}
@@ -203,6 +208,8 @@ export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTempla
             <>
               <NumField label="Foco horizontal" value={Math.round(layer.focus.x * 100)} min={0} max={100} onChange={(v) => set('focus', { ...layer.focus, x: Math.max(0, v) / 100 })} unit="%" />
               <NumField label="Foco vertical" value={Math.round(layer.focus.y * 100)} min={0} max={100} onChange={(v) => set('focus', { ...layer.focus, y: Math.max(0, v) / 100 })} unit="%" />
+              <NumField label="Aproximação" value={layer.zoom ?? 1} min={1} max={5} step={0.1} onChange={(v) => v >= 1 && set('zoom', Math.min(5, Math.round(v * 100) / 100))} unit="×" />
+              {layer.templateSlot === 'hero-image' && <p className="muted small wide">Foco e aproximação daqui são o enquadramento padrão da imagem principal nos banners criados com este template.</p>}
             </>
           )}
         </Section>

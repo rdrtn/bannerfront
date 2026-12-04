@@ -148,7 +148,7 @@ export async function buildExport(pool: Pool, config: Config, row: ExportRow): P
     if (!layer.visible || layer.type !== 'image') continue;
     const l = layer as ImageLayer;
     const list = usage.get(l.assetId) ?? [];
-    list.push({ width: l.width, height: l.height, fit: l.fit, focus: l.focus });
+    list.push({ width: l.width, height: l.height, fit: l.fit, focus: l.focus, zoom: l.zoom });
     usage.set(l.assetId, list);
   }
 
@@ -166,6 +166,7 @@ export async function buildExport(pool: Pool, config: Config, row: ExportRow): P
   for (const quality of ladder) {
     const files = new Map<string, Buffer>();
     const names = new Map<string, string>();
+    const cropped = new Set<string>();
     let n = 0;
     for (const [assetId, source] of sources) {
       const optimized = await optimizeImage(source, usage.get(assetId)!, quality ?? 88);
@@ -173,9 +174,14 @@ export async function buildExport(pool: Pool, config: Config, row: ExportRow): P
       const fileName = `${n}.${optimized.ext}`;
       files.set(fileName, optimized.data);
       names.set(assetId, fileName);
+      if (optimized.cropped) cropped.add(assetId);
     }
+    // Imagem já recortada no que aparece: o enquadramento está nos pixels e não vale de novo no HTML.
+    const renderDoc: ProjectDocument = cropped.size
+      ? { ...doc, layers: doc.layers.map((l) => (l.type === 'image' && cropped.has(l.assetId) ? { ...l, zoom: undefined, focus: { x: 0.5, y: 0.5 } } : l)) }
+      : doc;
     const built = buildBannerHtml({
-      doc,
+      doc: renderDoc,
       title: zipName.name!,
       assetSrc: (id) => names.get(id) ?? null,
       fonts,
