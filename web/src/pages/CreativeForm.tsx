@@ -6,6 +6,7 @@ import {
   HEADLINE_MAX,
   HERO_MIN,
   heroQuality,
+  heroScale,
   normalizeSlides,
   panHeroFocus,
   textFitters,
@@ -255,6 +256,13 @@ export function CreativeForm({ mode, choices, media, initialChoice, edit, onSubm
   const heroFraming = heroLayer ? framingOf(heroLayer) : null;
   const quality = heroLayer && heroDims && heroFraming ? heroQuality(heroDims, heroLayer, heroFraming.zoom) : null;
 
+  // Sem sobra em nenhum sentido a foto não tem para onde andar: o usuário precisa saber que é a aproximação que libera o arraste.
+  const canPan = (() => {
+    if (!heroLayer || !heroDims || !heroFraming) return true;
+    const sc = heroScale(heroDims, heroLayer, heroFraming.zoom);
+    return heroDims.width * sc - heroLayer.width > 0.5 || heroDims.height * sc - heroLayer.height > 0.5;
+  })();
+
   const setFramingFor = (formatId: string, f: Framing) => setFraming((cur) => ({ ...cur, [formatId]: f }));
 
   // Arrastar a imagem no preview: mexe no foco do formato aberto.
@@ -461,6 +469,7 @@ export function CreativeForm({ mode, choices, media, initialChoice, edit, onSubm
                       <input type="range" min={1} max={5} step={0.05} value={heroFraming.zoom} onChange={(e) => setFramingFor(current.source.formatId, { ...heroFraming, zoom: Number(e.target.value) })} />
                       <span className="small">{heroFraming.zoom.toFixed(2).replace('.', ',')}×</span>
                     </label>
+                    {!canPan && <p className="muted small" style={{ margin: '.1rem 0' }}>A foto já ocupa toda a área da imagem neste formato e não tem para onde andar. Aumente a aproximação para poder arrastar.</p>}
                     <button type="button" onClick={() => setFramingFor(current.source.formatId, { ...heroFraming, x: 0.5, y: 0.5 })}>Centralizar</button>
                     {quality?.warn && (
                       <p className="warn small" style={{ margin: '.4rem 0 0' }}>

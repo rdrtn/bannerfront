@@ -83,7 +83,7 @@ export function TemplateStatusPanel({ status, isPack, packLabel }: { status: Tem
       </p>
       <ul className="muted small tpl-rules">
         <li>Chamada: o texto de exemplo tem {HEADLINE_MAX} caracteres (o máximo do formulário) e precisa caber na caixa.</li>
-        <li>Botão: o texto de exemplo tem {CTA_MAX} caracteres; a largura do botão acompanha o texto e cresce para os dois lados.</li>
+        <li>Botão: o texto de exemplo tem {CTA_MAX} caracteres; a largura do botão acompanha o texto. Em “Fixar pela” (aba Camada) escolha se ele fica parado pelo centro, pela esquerda ou pela direita quando o texto for mais curto.</li>
         <li>Logotipo: a logo do cliente entra inteira e centralizada na caixa do placeholder.</li>
         <li>Imagem principal: mínimo de {HERO_MIN.width}x{HERO_MIN.height} px, proporção livre; o enquadramento padrão (foco e aproximação) vale quando o banner for criado.</li>
         <li>Os placeholders aparecem só aqui no editor: não vão para o banner.</li>

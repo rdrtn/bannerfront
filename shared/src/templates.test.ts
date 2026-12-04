@@ -182,9 +182,10 @@ describe('packStatus e avulsoStatus', () => {
 });
 
 describe('caixas padrão', () => {
-  it('imagem principal 16:9 encostada à direita, no máximo do banner', () => {
+  it('imagem principal: janela 16:9 à direita em banner largo; banner todo em banner quadrado', () => {
     expect(defaultSlotBox('hero-image', { width: 970, height: 250 })).toEqual({ x: 526, y: 0, width: 444, height: 250 });
-    expect(defaultSlotBox('hero-image', { width: 300, height: 250 })).toEqual({ x: 0, y: 0, width: 300, height: 169 });
+    expect(defaultSlotBox('hero-image', { width: 300, height: 250 })).toEqual({ x: 0, y: 0, width: 300, height: 250 });
+    expect(defaultSlotBox('hero-image', { width: 300, height: 600 })).toEqual({ x: 0, y: 0, width: 300, height: 600 });
     expect(defaultSlotBox('hero-image', { width: 320, height: 100 })).toEqual({ x: 142, y: 0, width: 178, height: 100 });
   });
   it('logotipo quadrado no canto', () => {
@@ -200,6 +201,18 @@ describe('botão que acompanha o texto', () => {
     expect(fit.width).toBe(104);
     expect(fit.x).toBe(150 - 52);
     expect(fitButton(layer, font, 'Saiba mais agora mesmo').width).toBeGreaterThan(fit.width);
+  });
+
+  it('âncora esquerda ou direita mantém essa borda parada quando o texto muda', () => {
+    const base = cta({ x: 100, y: 0, width: 200, height: 40 }, { paddingX: 10 }) as Extract<Layer, { type: 'button' }>;
+    const left = fitButton({ ...base, anchor: 'left' }, font, 'Saiba mais');
+    expect(left.x).toBe(100);
+    expect(left.width).toBe(104);
+    const right = fitButton({ ...base, anchor: 'right' }, font, 'Saiba mais');
+    expect(right.x + right.width).toBe(300);
+    const center = fitButton({ ...base, anchor: 'center' }, font, 'Saiba mais');
+    expect(center.x + center.width / 2).toBe(200);
+    expect(fitButton(base, font, 'Saiba mais')).toEqual(center);
   });
 
   it('com a largura do banner, empurra para dentro o botão que cabe e não mexe no que é maior que o banner', () => {

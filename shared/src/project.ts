@@ -141,8 +141,10 @@ const buttonLayer = layerBase.extend({
   textColor: colorSchema,
   fill: colorSchema,
   radius: z.number().min(0),
-  /** A largura acompanha o texto (texto + `paddingX` de cada lado), crescendo para os dois lados a partir do centro. */
+  /** A largura acompanha o texto (texto + `paddingX` de cada lado), crescendo a partir do ponto de ancoragem (`anchor`). */
   autoWidth: z.boolean().optional(),
+  /** Com `autoWidth`, o ponto do botão que fica parado quando o texto muda: o centro (padrão), a borda esquerda ou a direita. */
+  anchor: z.enum(['left', 'center', 'right']).optional(),
   /** Espaço lateral fixo entre a borda do botão e o texto, em px (padrão 16). */
   paddingX: z.number().min(0).max(200).optional(),
 });

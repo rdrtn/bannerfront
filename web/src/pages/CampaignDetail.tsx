@@ -78,6 +78,31 @@ export function CampaignDetail() {
   const { campaign, creatives } = data;
   const downloadable = creatives.filter((c) => c.report?.ok).length;
 
+  /** Um ZIP por formato: dispara um download de cada vez (o navegador pode pedir permissão uma vez). */
+  function downloadEach() {
+    creatives
+      .filter((c) => c.report?.ok)
+      .forEach((c, i) => {
+        window.setTimeout(() => {
+          const a = document.createElement('a');
+          a.href = `/api/campaigns/${campaign.id}/creatives/${c.id}/download`;
+          a.download = '';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        }, i * 500);
+      });
+  }
+
+  // Duas colunas: cada banner vai para a coluna mais baixa, para os previews ficarem juntos.
+  const columns: (typeof creatives)[] = [[], []];
+  const heights = [0, 0];
+  for (const c of creatives) {
+    const k = heights[0] <= heights[1] ? 0 : 1;
+    columns[k]!.push(c);
+    heights[k]! += Math.round(c.height * Math.min(1, 460 / c.width)) + 170;
+  }
+
   return (
     <>
       <div className="row">
@@ -85,8 +110,11 @@ export function CampaignDetail() {
         <span className="muted">{campaign.clientName}{campaign.subject ? ` · ${campaign.subject}` : ''}</span>
         <span className="badge">{campaign.media === 'avulsa' ? 'Mídia avulsa' : 'Mídia de divulgação'}</span>
         <div className="spacer" />
+        {downloadable > 1 && (
+          <button className="primary" onClick={downloadEach} title="Baixa um ZIP por formato, cada um com o nome oficial">Baixar os {downloadable} individualmente</button>
+        )}
         {downloadable > 0 && (
-          <a href={`/api/campaigns/${campaign.id}/package`}><button className="primary">{downloadable > 1 ? `Baixar os ${downloadable} ZIPs` : 'Baixar ZIP'}</button></a>
+          <a href={`/api/campaigns/${campaign.id}/package`}><button title={downloadable > 1 ? 'Um único ZIP com os ZIPs de cada formato dentro' : undefined}>{downloadable > 1 ? `Baixar os ${downloadable} em um ZIP` : 'Baixar ZIP'}</button></a>
         )}
         {can('projects:delete') && <button className="danger" onClick={() => void remove()}>Excluir campanha</button>}
       </div>
@@ -97,7 +125,9 @@ export function CampaignDetail() {
       )}
 
       <div className="creatives">
-        {creatives.map((c) => (
+        {columns.filter((col) => col.length > 0).map((col, ci) => (
+          <div className="creatives-col" key={ci}>
+        {col.map((c) => (
           <div className="card creative" key={c.id}>
             <div className="row" style={{ marginBottom: '.4rem' }}>
               <h3 style={{ margin: 0 }}>{c.formatLabel}</h3>
@@ -113,6 +143,8 @@ export function CampaignDetail() {
               )}
               {can('projects:read') && <Link to={`/projetos/${c.id}`}><button>{can('projects:write') ? 'Editar no editor' : 'Ver no editor'}</button></Link>}
             </div>
+          </div>
+        ))}
           </div>
         ))}
       </div>

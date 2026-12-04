@@ -148,8 +148,20 @@ export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTempla
           <NumField label="Cantos" value={layer.radius} min={0} onChange={(v) => v >= 0 && set('radius', v)} unit="px" />
           <label className="check small wide">
             <input type="checkbox" checked={!!layer.autoWidth} onChange={(e) => set('autoWidth', e.target.checked)} />
-            Largura acompanha o texto (cresce para os dois lados)
+            Largura acompanha o texto
           </label>
+          {layer.autoWidth && (
+            <SelectField
+              label="Fixar pela"
+              value={layer.anchor ?? 'center'}
+              options={[
+                { value: 'center', label: 'Centro (cresce para os dois lados)' },
+                { value: 'left', label: 'Esquerda (cresce para a direita)' },
+                { value: 'right', label: 'Direita (cresce para a esquerda)' },
+              ]}
+              onChange={(v) => set('anchor', v)}
+            />
+          )}
           {layer.autoWidth && <NumField label="Espaço lateral" value={layer.paddingX ?? 16} min={0} max={200} onChange={(v) => v >= 0 && set('paddingX', v)} unit="px" />}
           <p className="muted small wide">O botão é só visual: o clique em qualquer ponto do banner abre o link da campanha.</p>
         </Section>

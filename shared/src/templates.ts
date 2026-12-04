@@ -36,7 +36,8 @@ export const PLACEHOLDER_FILES = {
 // ---------------------------------------------------------------------------
 
 /**
- * Largura e posição do botão para o texto dado: texto + espaço lateral, mantendo o centro do botão.
+ * Largura e posição do botão para o texto dado: texto + espaço lateral, mantendo parado o ponto de
+ * ancoragem do botão (o centro, por padrão; ou a borda esquerda ou a direita).
  * Com `canvasWidth` (uso do editor), o botão que cabe no banner é empurrado para dentro se o centro
  * atual o faria passar da borda; o que é mais largo que o banner continua centrado (e o status avisa).
  */
@@ -44,8 +45,8 @@ export function fitButton(layer: ButtonLayer, font: OutlineFont, label: string, 
   const pad = layer.paddingX ?? DEFAULT_BUTTON_PADDING_X;
   const text = measureLineWidth(font, label, { fontSize: layer.fontSize, letterSpacing: 0 });
   const width = Math.max(1, Math.ceil(Math.round((text + pad * 2) * 10) / 10));
-  const center = layer.x + layer.width / 2;
-  let x = center - width / 2;
+  const anchor = layer.anchor ?? 'center';
+  let x = anchor === 'left' ? layer.x : anchor === 'right' ? layer.x + layer.width - width : layer.x + layer.width / 2 - width / 2;
   if (canvasWidth !== undefined && width <= canvasWidth) x = Math.min(Math.max(0, x), canvasWidth - width);
   return { x, width };
 }
@@ -107,7 +108,7 @@ export function templateStatus(doc: ProjectDocument, fonts: Fonts): TemplateStat
       }
       const fit = fitButton(layer, font, CTA_SAMPLE);
       if (fit.x < 0 || fit.x + fit.width > doc.canvas.width) {
-        issues.push(`Com ${CTA_MAX} caracteres, o botão “${layer.name}” passa da borda do banner. Diminua a fonte ou o espaço lateral, ou centralize o botão.`);
+        issues.push(`Com ${CTA_MAX} caracteres, o botão “${layer.name}” passa da borda do banner. Diminua a fonte ou o espaço lateral, ou mova o botão para dentro.`);
       }
     }
   }
@@ -160,9 +161,12 @@ export function defaultSlotBox(slot: 'logo' | 'hero-image', canvas: { width: num
     const size = Math.max(24, Math.round(canvas.height * 0.32));
     return { x: 10, y: 10, width: size, height: size };
   }
-  let height = canvas.height;
-  let width = Math.min(canvas.width, Math.round(height * (16 / 9)));
-  if (width === canvas.width) height = Math.min(canvas.height, Math.round(width * (9 / 16)));
+  // Banner mais "quadrado" que 16:9 (Retângulo Médio, Meia Página...): a foto ocupa o banner todo, sem faixa
+  // sobrando, e a foto (em geral 16:9) tem espaço para ser arrastada.
+  if (canvas.width / canvas.height <= 16 / 9) return { x: 0, y: 0, width: canvas.width, height: canvas.height };
+  // Banner mais largo (Billboard, Mobile...): janela 16:9 encostada à direita.
+  const height = canvas.height;
+  const width = Math.min(canvas.width, Math.round(height * (16 / 9)));
   return { x: canvas.width - width, y: 0, width, height };
 }
 

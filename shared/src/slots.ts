@@ -23,8 +23,8 @@ export interface CampaignFields {
 
 export interface ApplyOptions {
   /**
-   * Largura e posição de um botão com `autoWidth` para o texto novo (o botão cresce para os dois lados,
-   * mantendo o centro). Sem isso, o botão não muda de tamanho.
+   * Largura e posição de um botão com `autoWidth` para o texto novo (o botão cresce a partir do ponto
+   * de ancoragem: centro, esquerda ou direita). Sem isso, o botão não muda de tamanho.
    */
   fitButton?(layer: Extract<Layer, { type: 'button' }>, text: string): { x: number; width: number } | null;
   /**

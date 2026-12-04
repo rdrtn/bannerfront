@@ -269,7 +269,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
       const { width: _ignored, ...rest } = patch;
       return withButtonFit(layer, { ...rest, label: next.label });
     }
-    if (!next.autoWidth || !('label' in patch || 'fontSize' in patch || 'paddingX' in patch || 'fontId' in patch || 'autoWidth' in patch)) return patch;
+    if (!next.autoWidth || !('label' in patch || 'fontSize' in patch || 'paddingX' in patch || 'fontId' in patch || 'autoWidth' in patch || 'anchor' in patch)) return patch;
     const fit = fitButtonLayer(next, next.label);
     return fit ? { ...patch, ...fit } : patch;
   };
