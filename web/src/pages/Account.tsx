@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
+import { useCrumbs } from '../Breadcrumb';
 
 export function Account() {
+  useCrumbs([{ label: 'Minha conta' }]);
   const { user } = useAuth();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');

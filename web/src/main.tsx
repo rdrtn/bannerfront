@@ -4,6 +4,7 @@ import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import { App } from './App';
 import { AuthProvider } from './auth';
 import { BuildBadge } from './BuildBadge';
+import { CrumbsProvider } from './Breadcrumb';
 import './styles.css';
 
 // Roteador de dados: é ele que permite perguntar sobre alterações não salvas ao sair do editor
@@ -11,8 +12,10 @@ import './styles.css';
 function Root() {
   return (
     <AuthProvider>
-      <App />
-      <BuildBadge />
+      <CrumbsProvider>
+        <App />
+        <BuildBadge />
+      </CrumbsProvider>
     </AuthProvider>
   );
 }

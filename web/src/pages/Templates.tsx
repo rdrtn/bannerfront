@@ -1,9 +1,10 @@
 import { DIVULGACAO_FORMAT_IDS, DISPLAY_FORMATS, dimensionsLabel } from '@bannerfront/shared';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
 import type { ClientItem } from './Clients';
+import { useCrumbs } from '../Breadcrumb';
 
 interface TemplateSummary {
   id: string;
@@ -20,11 +21,13 @@ const fmtDate = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateSty
 const formats = DISPLAY_FORMATS.filter((f) => (DIVULGACAO_FORMAT_IDS as readonly string[]).includes(f.id));
 
 export function Templates() {
+  useCrumbs([{ label: 'Templates' }]);
+  const [params] = useSearchParams();
   const { can } = useAuth();
   const [templates, setTemplates] = useState<TemplateSummary[] | null>(null);
   const [clients, setClients] = useState<ClientItem[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(params.get('novo') !== null);
 
   const load = useCallback(async () => {
     try {

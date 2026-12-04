@@ -1,9 +1,10 @@
 import { DIVULGACAO_FORMAT_IDS, dimensionsLabel } from '@bannerfront/shared';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
 import { logoUrl, type ClientItem } from './Clients';
+import { useCrumbs } from '../Breadcrumb';
 
 export interface CampaignListItem {
   id: string;
@@ -16,11 +17,13 @@ export interface CampaignListItem {
 const fmtDate = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
 export function Creatives() {
+  useCrumbs([{ label: 'Criativos' }]);
+  const [params] = useSearchParams();
   const { can } = useAuth();
   const [campaigns, setCampaigns] = useState<CampaignListItem[] | null>(null);
   const [q, setQ] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(params.get('novo') !== null);
 
   const load = useCallback(async () => {
     try {

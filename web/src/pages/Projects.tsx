@@ -1,9 +1,10 @@
 import { CUSTOM_FORMAT_ID, CUSTOM_MAX_SIZE, CUSTOM_MIN_SIZE, DISPLAY_FORMATS, DIVULGACAO_FORMAT_IDS, dimensionsLabel } from '@bannerfront/shared';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
 import type { ClientItem } from './Clients';
+import { useCrumbs } from '../Breadcrumb';
 
 interface ProjectSummary {
   id: string;
@@ -25,10 +26,14 @@ const fmtDate = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateSty
 
 export function Projects() {
   const { can } = useAuth();
+  useCrumbs([{ label: 'Projetos' }]);
+  // ?novo=avulsa|divulgacao abre o formulário já com a mídia escolhida (vem dos cards da Home)
+  const [params] = useSearchParams();
+  const novo = params.get('novo');
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [q, setQ] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(novo !== null);
 
   const load = useCallback(async () => {
     try {
@@ -64,7 +69,7 @@ export function Projects() {
         {can('projects:write') && <button className="primary" onClick={() => setCreating((v) => !v)}>{creating ? 'Fechar' : 'Novo projeto'}</button>}
       </div>
 
-      {creating && <NewProject />}
+      {creating && <NewProject initialMedia={novo === 'divulgacao' ? 'divulgacao' : 'avulsa'} />}
       {error && <p className="error">{error}</p>}
 
       <div className="card">
@@ -99,13 +104,13 @@ export function Projects() {
   );
 }
 
-function NewProject() {
+function NewProject({ initialMedia }: { initialMedia: 'divulgacao' | 'avulsa' }) {
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [clients, setClients] = useState<ClientItem[] | null>(null);
   const [clientId, setClientId] = useState('');
   const [subject, setSubject] = useState('');
-  const [media, setMedia] = useState<'divulgacao' | 'avulsa'>('avulsa');
+  const [media, setMedia] = useState<'divulgacao' | 'avulsa'>(initialMedia);
   const [formatId, setFormatId] = useState<string>(DISPLAY_FORMATS[0]!.id);
   const [width, setWidth] = useState(970);
   const [height, setHeight] = useState(250);

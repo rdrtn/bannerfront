@@ -1,6 +1,7 @@
 import {
   copyLayers,
   defaultHeadlineFontSize,
+  findFormat,
   isLayerActiveAt,
   moveLayersRelative,
   normalizeSlides,
@@ -14,6 +15,7 @@ import {
 } from '@bannerfront/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useBlocker, useParams } from 'react-router-dom';
+import { CrumbBar, useCrumbs } from '../Breadcrumb';
 import { ApiError, api, errorMessage } from '../api';
 import { useAuth } from '../auth';
 import { useOutlineFonts } from './fonts';
@@ -43,6 +45,9 @@ interface ProjectInfo {
   subject: string | null;
   media: 'divulgacao' | 'avulsa';
   kind: 'basic' | 'advanced';
+  formatId?: string;
+  isTemplate?: boolean;
+  campaignId?: string | null;
   version: number;
 }
 
@@ -380,6 +385,23 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
     ];
   };
 
+  // Caminho de navegação pelo tipo do projeto: template, criativo de campanha ou projeto comum.
+  const [campaignName, setCampaignName] = useState<string | null>(null);
+  useEffect(() => {
+    if (!project.campaignId) return;
+    api<{ campaign: { name: string } }>('GET', `/api/campaigns/${project.campaignId}`)
+      .then((r) => setCampaignName(r.campaign.name))
+      .catch(() => setCampaignName(null));
+  }, [project.campaignId]);
+  const formatLabel = findFormat(project.formatId)?.label ?? 'Criativo';
+  useCrumbs(
+    project.isTemplate
+      ? [{ label: 'Templates', to: '/templates' }, { label: meta.name }]
+      : project.campaignId
+        ? [{ label: 'Criativos', to: '/criativos' }, { label: campaignName ?? 'Campanha', to: `/criativos/${project.campaignId}` }, { label: formatLabel }]
+        : [{ label: 'Projetos', to: '/projetos' }, { label: meta.name }],
+  );
+
   // ----- salvar -----
   const savingRef = useRef(false);
   const conflictRef = useRef(false);
@@ -542,11 +564,8 @@ function EditorInner({ project, document: initial, fonts: fontList }: Loaded) {
 
   return (
     <div className="editor">
+      <CrumbBar />
       <header className="ed-top">
-        <Link to="/" className="ed-home" title="Voltar à página inicial">
-          <img src="/framer-icon.png" alt="" height={18} />
-          <span>Voltar à Home</span>
-        </Link>
         <strong className="ed-title">{meta.name}</strong>
         <span
           className={`muted small status${dirty ? ' dirty' : ''}`}

@@ -51,7 +51,7 @@ export function Fonts() {
 
   return (
     <>
-      <h1>Fontes</h1>
+      <h2>Fontes</h2>
       {can('fonts:upload') && <Upload onUploaded={load} />}
       {error && <p className="error">{error}</p>}
 

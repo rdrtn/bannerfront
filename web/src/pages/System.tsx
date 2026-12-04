@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Navigate, NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { useCrumbs } from '../Breadcrumb';
 import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
 
@@ -17,26 +18,26 @@ interface AuditEntry {
 
 const mb = (b: number) => `${(b / 1_000_000).toFixed(1)} MB`;
 
-/** Moldura do menu Sistema: abas por perfil (Geral e Usuários só para o administrador; Preferências para todos). */
+const TAB_LABELS: Record<string, string> = { fontes: 'Fontes', usuarios: 'Usuários', geral: 'Geral', preferencias: 'Preferências' };
+
+/** Moldura do menu Sistema: abas por perfil (Fontes e Preferências para todos; Usuários e Geral só para o administrador). */
 export function SystemLayout() {
   const { can } = useAuth();
+  const { pathname } = useLocation();
+  const tab = TAB_LABELS[pathname.split('/')[2] ?? ''];
+  useCrumbs([{ label: 'Sistema', to: '/sistema' }, ...(tab ? [{ label: tab }] : [])]);
   return (
     <>
       <h1>Sistema</h1>
       <div className="subtabs">
-        {can('system:manage') && <NavLink to="/sistema" end>Geral</NavLink>}
+        {can('fonts:read') && <NavLink to="/sistema/fontes">Fontes</NavLink>}
         {can('users:manage') && <NavLink to="/sistema/usuarios">Usuários</NavLink>}
+        {can('system:manage') && <NavLink to="/sistema/geral">Geral</NavLink>}
         <NavLink to="/sistema/preferencias">Preferências</NavLink>
       </div>
       <Outlet />
     </>
   );
-}
-
-/** A primeira aba de /sistema: Geral para quem administra, Preferências para os demais. */
-export function SystemIndex() {
-  const { can } = useAuth();
-  return can('system:manage') ? <System /> : <Navigate to="/sistema/preferencias" replace />;
 }
 
 export function System() {

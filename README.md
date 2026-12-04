@@ -117,7 +117,12 @@ Rode de novo com `--refazer` no fim para recriar os templates (ele mantém os qu
 
 ## Sistema
 
-O menu **Sistema** tem abas por perfil: *Geral* (contagens, limpeza de temporários e registro de atividades) e *Usuários* só para o Admin, e *Preferências* para todos (por ora, o intervalo do salvamento automático do editor, guardado por usuário).
+O menu **Sistema** tem abas por perfil: *Fontes* e *Preferências* para todos; *Usuários* e *Geral* (contagens, limpeza de temporários e registro de atividades) só para o Admin. Em *Preferências* cada pessoa escolhe o intervalo do salvamento automático do editor (ou desliga). O endereço antigo `/fontes` redireciona para `/sistema/fontes`.
+
+## Navegação (Fase 3, etapa 2)
+
+- **Barra de caminho** no topo de todas as telas (inclusive acima do cabeçalho do editor), montada pelo tipo de página e não pelo histórico: `Home › Projetos › Nome`, `Home › Sistema › Fontes`, `Home › Templates › Nome`, `Home › Criativos › Campanha › Billboard`. Cada passo é clicável, e o botão **Voltar à Home** fica à esquerda dela em todas as telas, menos na própria Home. No editor, sair com alterações não salvas pergunta o que fazer, seja pelo caminho, pelo botão ou pelo Voltar do navegador.
+- **Home** (`/`): cards agrupados em *Mídia de divulgação*, *Mídia avulsa*, *Correção de material*, *Criação de vídeos* e *Gerenciador de conteúdo*, mais a faixa *Continuar de onde parou* com os últimos projetos. Cada perfil só vê os cards que pode usar; funções que ainda não existem aparecem apagadas, com a marca *Em breve*.
 
 ## Formatos, pesos e nomes de ZIP
 
@@ -174,6 +179,6 @@ web/      interface React + Vite (pt-BR)
 |---|---|
 | 1 | **Entregue e validado no Ad Manager:** Modo Básico (editor por telas/camadas) e exportação HTML5 em ZIP, com texto convertido em SVG e verificação de peso. |
 | 2 | **Entregue (em teste):** clientes ligados aos projetos, templates por formato, campanhas com os 3 banners, ZIPs e lista de criativos. |
-| 3 (ajustes) | **Em andamento:** etapa 1 (editor: painéis redimensionáveis, telas contíguas, fonte proporcional, Voltar à Home, salvamento automático). Próximas: navegação (breadcrumb e Home) e templates de pacote/avulso com Criativos Rápidos. |
+| 3 (ajustes) | **Em andamento:** etapa 1 (editor: painéis redimensionáveis, telas contíguas, fonte proporcional, Voltar à Home, salvamento automático) e etapa 2 (navegação: caminho clicável, Home de cards, Fontes dentro de Sistema). Próxima: templates de pacote/avulso com Criativos Rápidos. |
 | 3 | Modo Avançado (linha do tempo e keyframes, animação de texto por letra/linha). |
 | 4 | Conversão para vídeo MP4 (Chromium + FFmpeg, 29,97 fps, uma faixa de áudio por projeto). |

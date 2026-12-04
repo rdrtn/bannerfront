@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
 import { logoUrl, type ClientItem } from './Clients';
+import { useCrumbs } from '../Breadcrumb';
 
 interface Report {
   ok: boolean;
@@ -40,6 +41,7 @@ export function CampaignDetail() {
   const [error, setError] = useState<string | null>(null);
   const [notes, setNotes] = useState<string[]>(initial.warnings ?? []);
   const [missing] = useState<string[]>(initial.missingFormats ?? []);
+  useCrumbs([{ label: 'Criativos', to: '/criativos' }, { label: data?.campaign.name ?? 'Campanha' }]);
 
   const load = useCallback(async () => {
     try {
@@ -61,14 +63,13 @@ export function CampaignDetail() {
     }
   }
 
-  if (error && !data) return <><p className="error">{error}</p><Link to="/criativos">← Criativos</Link></>;
+  if (error && !data) return <p className="error">{error}</p>;
   if (!data) return <p className="muted">Carregando…</p>;
   const { campaign, creatives } = data;
   const downloadable = creatives.filter((c) => c.report?.ok).length;
 
   return (
     <>
-      <p className="small"><Link to="/criativos">← Criativos</Link></p>
       <div className="row">
         <h1>{campaign.name}</h1>
         <span className="muted">{campaign.clientName}</span>

@@ -7,7 +7,8 @@ import { Login } from './pages/Login';
 import { Projects } from './pages/Projects';
 import { Fonts } from './pages/Fonts';
 import { Users } from './pages/Users';
-import { SystemIndex, SystemLayout } from './pages/System';
+import { System, SystemLayout } from './pages/System';
+import { Home } from './pages/Home';
 import { Preferences } from './pages/Preferences';
 import { Account } from './pages/Account';
 import { Creatives } from './pages/Creatives';
@@ -19,11 +20,6 @@ import { Editor } from './editor/Editor';
 function Guard({ permission, children }: { permission: Permission; children: ReactNode }) {
   const { can } = useAuth();
   return can(permission) ? <>{children}</> : <Navigate to="/" replace />;
-}
-
-function Home() {
-  const { can } = useAuth();
-  return <Navigate to={can('projects:read') ? '/projetos' : '/criativos'} replace />;
 }
 
 export function App() {
@@ -41,10 +37,12 @@ export function App() {
         <Route path="criativos/:id" element={<Guard permission="creatives:read"><CampaignDetail /></Guard>} />
         <Route path="templates" element={<Guard permission="templates:write"><Templates /></Guard>} />
         <Route path="clientes" element={<Guard permission="clients:read"><Clients /></Guard>} />
-        <Route path="fontes" element={<Guard permission="fonts:read"><Fonts /></Guard>} />
+        <Route path="fontes" element={<Navigate to="/sistema/fontes" replace />} />
         <Route path="usuarios" element={<Navigate to="/sistema/usuarios" replace />} />
         <Route path="sistema" element={<SystemLayout />}>
-          <Route index element={<SystemIndex />} />
+          <Route index element={<Navigate to="/sistema/fontes" replace />} />
+          <Route path="fontes" element={<Guard permission="fonts:read"><Fonts /></Guard>} />
+          <Route path="geral" element={<Guard permission="system:manage"><System /></Guard>} />
           <Route path="usuarios" element={<Guard permission="users:manage"><Users /></Guard>} />
           <Route path="preferencias" element={<Preferences />} />
         </Route>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
+import { useCrumbs } from '../Breadcrumb';
 
 export interface ClientLogo {
   id: string;
@@ -22,6 +23,7 @@ export const logoUrl = (id: string) => `/api/logos/${id}/file`;
 
 export function Clients() {
   const { can } = useAuth();
+  useCrumbs([{ label: 'Clientes' }]);
   const [clients, setClients] = useState<ClientItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState('');
