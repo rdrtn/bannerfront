@@ -253,12 +253,25 @@ body.resizing-col iframe, body.resizing-row iframe { pointer-events: none; }
 .topbar a.brand:hover { background: transparent; }
 
 /* Home */
+.home { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 1.75rem; align-items: start; }
+main:has(> .home) { max-width: 1400px; }
 .home h1 { margin-bottom: .2rem; }
+.home-side { position: sticky; top: 1rem; margin-top: 0; padding: .9rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; border-top: 4px solid transparent; border-image: var(--gradient) 1 0 0 0; }
+.home-side h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 .7rem; }
+.home-side-all { display: block; margin-top: .75rem; font-size: .85rem; color: var(--accent); text-decoration: none; }
+.home-side-all:hover { text-decoration: underline; }
+@media (max-width: 1000px) { .home { grid-template-columns: minmax(0, 1fr); } .home-side { position: static; order: -1; } }
 .home-group { margin-top: 1.6rem; }
 .home-group h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 .6rem; }
 .home-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: .8rem; }
-.home-card { position: relative; display: flex; align-items: center; gap: .85rem; padding: .95rem 1rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; color: var(--text); text-decoration: none; transition: border-color .12s, box-shadow .12s, transform .12s; }
-a.home-card:hover { border-color: var(--accent); box-shadow: 0 4px 14px rgba(120, 40, 200, .14); transform: translateY(-1px); }
+.home-card { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; gap: .85rem; padding: .95rem 1rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; color: var(--text); text-decoration: none; transition: border-color .2s, box-shadow .2s, transform .2s, color .2s; }
+/* Degradê da marca que aparece ao passar o mouse (camada própria para poder suavizar a entrada). */
+a.home-card::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(100deg, #8c00ff, #ff7800 55%, #99c23b); background-size: 160% 100%; background-position: 0% 50%; opacity: 0; transition: opacity .25s ease, background-position .6s ease; }
+a.home-card:hover, a.home-card:focus-visible { border-color: transparent; color: #fff; box-shadow: 0 8px 22px rgba(140, 0, 255, .25); transform: translateY(-2px); }
+a.home-card:hover::before, a.home-card:focus-visible::before { opacity: 1; background-position: 100% 50%; }
+a.home-card .home-icon, a.home-card .muted { transition: background .2s, color .2s; }
+a.home-card:hover .home-icon, a.home-card:focus-visible .home-icon { background: rgba(255, 255, 255, .24); color: #fff; }
+a.home-card:hover .muted, a.home-card:focus-visible .muted { color: rgba(255, 255, 255, .92); }
 .home-card.disabled { opacity: .55; cursor: not-allowed; background: var(--bg); }
 .home-icon { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 10px; background: #f3e6ff; color: var(--accent); }
 .home-card.disabled .home-icon { background: #ececf2; color: var(--muted); }
@@ -307,3 +320,8 @@ a.home-card:hover { border-color: var(--accent); box-shadow: 0 4px 14px rgba(120
 .fmt-link { display: inline-flex; align-items: center; gap: .3rem; margin-right: .8rem; font-size: .88rem; }
 .fmt-link .dot { width: .5rem; height: .5rem; border-radius: 50%; background: #d9a400; }
 .fmt-link .dot.ok { background: var(--ok); }
+
+/* Splash de abertura */
+.splash { position: fixed; inset: 0; z-index: 10000; background: #8c00ff; opacity: 1; transition-property: opacity; transition-timing-function: ease; cursor: pointer; }
+.splash.out { opacity: 0; pointer-events: none; }
+.splash iframe { width: 100%; height: 100%; border: 0; display: block; }

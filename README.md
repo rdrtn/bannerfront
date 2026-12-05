@@ -126,7 +126,8 @@ O menu **Sistema** tem abas por perfil: *Fontes* e *Preferências* para todos; *
 ## Navegação (Fase 3, etapa 2)
 
 - **Barra de caminho** no topo de todas as telas (inclusive acima do cabeçalho do editor), montada pelo tipo de página e não pelo histórico: `Home › Projetos › Nome`, `Home › Sistema › Fontes`, `Home › Templates › Nome`, `Home › Criativos Rápidos › Campanha › Billboard`. Cada passo é clicável, e o botão **Voltar à Home** fica à esquerda dela em todas as telas, menos na própria Home. No editor, sair com alterações não salvas pergunta o que fazer, seja pelo caminho, pelo botão ou pelo Voltar do navegador.
-- **Home** (`/`): cards agrupados em *Mídia de divulgação*, *Mídia avulsa*, *Correção de material*, *Criação de vídeos* e *Gerenciador de conteúdo*, mais a faixa *Continuar de onde parou* com os últimos projetos. Cada perfil só vê os cards que pode usar; funções que ainda não existem aparecem apagadas, com a marca *Em breve*.
+- **Splash de abertura:** ao carregar a URL aparece o logotipo animado sobre o degradê da marca em movimento (cerca de 3,5 s; clique ou Esc pula; some sozinha para quem pede movimento reduzido no sistema). Os arquivos ficam em `web/public/splash` (`logo.js` exportado do Animate, CreateJS embutido para funcionar sem internet e `index.html` com o fundo animado). Para trocar a animação, substitua `logo.js` por uma nova exportação do Animate com o mesmo nome de composição, ou ajuste o `index.html`.
+- **Home** (`/`): cards agrupados em *Mídia de divulgação*, *Mídia avulsa*, *Correção de material*, *Criação de vídeos* e *Gerenciador de conteúdo*, com o degradê da marca ao passar o mouse, e a barra lateral *Continuar de onde parou* com os últimos projetos (no celular ou janela estreita ela vai para o topo). Cada perfil só vê os cards que pode usar; funções que ainda não existem aparecem apagadas, com a marca *Em breve*.
 
 ## Formatos, pesos e nomes de ZIP
 

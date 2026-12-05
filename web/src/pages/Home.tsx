@@ -138,11 +138,22 @@ export function Home() {
 
   return (
     <div className="home">
-      <h1>O que vamos criar hoje?</h1>
-      <p className="muted">Olá, {firstName}. Escolha por onde começar.</p>
+      <div className="home-main">
+        <h1>O que vamos criar hoje?</h1>
+        <p className="muted">Olá, {firstName}. Escolha por onde começar.</p>
+
+        {groups.map((g) => (
+          <section key={g.title} className="home-group">
+            <h2>{g.title}</h2>
+            <div className="home-cards">
+              {g.cards.map((c) => <CardView key={c.title} card={c} />)}
+            </div>
+          </section>
+        ))}
+      </div>
 
       {recent.length > 0 && (
-        <section className="home-group">
+        <aside className="home-side" aria-label="Continuar de onde parou">
           <h2>Continuar de onde parou</h2>
           <div className="recent">
             {recent.map((p) => (
@@ -153,17 +164,9 @@ export function Home() {
               </Link>
             ))}
           </div>
-        </section>
+          <Link to="/projetos" className="home-side-all">Ver todos os projetos →</Link>
+        </aside>
       )}
-
-      {groups.map((g) => (
-        <section key={g.title} className="home-group">
-          <h2>{g.title}</h2>
-          <div className="home-cards">
-            {g.cards.map((c) => <CardView key={c.title} card={c} />)}
-          </div>
-        </section>
-      ))}
     </div>
   );
 }

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Framer</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #8c00ff; }
+  /* Fundo: o degradê da marca (roxo, laranja, verde) com as cores trocando de lugar sem parar. */
+  #bg { position: fixed; inset: 0; background: #ff7800; overflow: hidden; }
+  #bg .blob { position: absolute; width: 90vmax; height: 90vmax; border-radius: 50%; filter: blur(8vmax); will-change: transform; }
+  #bg .b1 { opacity: .8; background: radial-gradient(circle at 50% 50%, #8c00ff 0%, rgba(140, 0, 255, 0) 68%); left: -35vmax; top: -30vmax; animation: m1 7s ease-in-out infinite alternate; }
+  #bg .b2 { background: radial-gradient(circle at 50% 50%, #ff7800 0%, rgba(255, 120, 0, 0) 68%); left: 20vw; top: -10vmax; animation: m2 8s ease-in-out infinite alternate; }
+  #bg .b3 { background: radial-gradient(circle at 50% 50%, #99c23b 0%, rgba(153, 194, 59, 0) 68%); right: -35vmax; bottom: -35vmax; animation: m3 6.5s ease-in-out infinite alternate; }
+  #bg .b4 { background: radial-gradient(circle at 50% 50%, #e0306e 0%, rgba(224, 48, 110, 0) 66%); left: 5vw; bottom: -45vmax; animation: m4 9s ease-in-out infinite alternate; opacity: .8; }
+  @keyframes m1 { from { transform: translate(0, 0) scale(1); } to { transform: translate(60vw, 25vh) scale(1.15); } }
+  @keyframes m2 { from { transform: translate(0, 0) scale(1.1); } to { transform: translate(-55vw, 45vh) scale(.9); } }
+  @keyframes m3 { from { transform: translate(0, 0) scale(1); } to { transform: translate(-65vw, -20vh) scale(1.2); } }
+  @keyframes m4 { from { transform: translate(0, 0) scale(.9); } to { transform: translate(55vw, -30vh) scale(1.1); } }
+  #wrap { position: fixed; inset: 0; display: grid; place-items: center; }
+  #animation_container { position: relative; }
+  #canvas { display: block; background: transparent !important; }
+  @media (prefers-reduced-motion: reduce) { #bg .blob { animation: none; } }
+</style>
+<script src="createjs.min.js"></script>
+<script src="logo.js"></script>
+<script>
+var canvas, stage, exportRoot, anim_container;
+function init() {
+  canvas = document.getElementById('canvas');
+  anim_container = document.getElementById('animation_container');
+  var comp = AdobeAn.getComposition('A5586F7A5BF6D84E8C080373A429128D');
+  var lib = comp.getLibrary();
+  exportRoot = new lib.logo();
+  stage = new lib.Stage(canvas);
+  // A animação é feita em 1920x1080; aqui ela é reduzida para caber na janela (nunca ampliada além disso).
+  AdobeAn.makeResponsive(true, 'both', true, 1, [canvas, anim_container, document.createElement('div')]);
+  AdobeAn.compositionLoaded(lib.properties.id);
+  stage.addChild(exportRoot);
+  createjs.Ticker.framerate = lib.properties.fps;
+  var told = false;
+  createjs.Ticker.addEventListener('tick', function (e) {
+    stage.update(e);
+    if (!told && exportRoot.currentFrame >= exportRoot.totalFrames - 1) {
+      told = true;
+      parent.postMessage({ framer: 'splash-end' }, '*');
+    }
+  });
+  parent.postMessage({ framer: 'splash-ready', ms: Math.round((exportRoot.totalFrames / lib.properties.fps) * 1000) }, '*');
+}
+</script>
+</head>
+<body onload="init();">
+  <div id="bg"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="blob b4"></span></div>
+  <div id="wrap"><div id="animation_container"><canvas id="canvas" width="1920" height="1080"></canvas></div></div>
+</body>
+</html>

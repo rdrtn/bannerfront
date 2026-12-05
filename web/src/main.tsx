@@ -5,6 +5,7 @@ import { App } from './App';
 import { AuthProvider } from './auth';
 import { BuildBadge } from './BuildBadge';
 import { CrumbsProvider } from './Breadcrumb';
+import { Splash } from './Splash';
 import './styles.css';
 
 // Roteador de dados: é ele que permite perguntar sobre alterações não salvas ao sair do editor
@@ -15,6 +16,7 @@ function Root() {
       <CrumbsProvider>
         <App />
         <BuildBadge />
+        <Splash />
       </CrumbsProvider>
     </AuthProvider>
   );
