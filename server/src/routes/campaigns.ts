@@ -58,6 +58,8 @@ interface StoredFields {
   hero?: (SlotImage & { original?: { width: number; height: number } }) | null;
   /** Enquadramento da imagem principal escolhido em cada formato (só os que foram mexidos). */
   framing?: Record<string, Framing>;
+  /** Ajuste fino da posição do botão em cada formato (pixels a partir de onde o template o deixou). */
+  ctaMove?: Record<string, { dx: number; dy: number }>;
 }
 
 interface CreativeRow {
@@ -94,6 +96,8 @@ const chars = (text: string) => Array.from(text).length;
 
 const framingSchema = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), zoom: z.number().min(1).max(5) });
 
+const moveSchema = z.object({ dx: z.number().int().min(-3000).max(3000), dy: z.number().int().min(-3000).max(3000) });
+
 const fieldSchemas = {
   headline: z
     .string()
@@ -107,6 +111,7 @@ const fieldSchemas = {
     .refine((v) => chars(v) <= CTA_MAX, `O texto do botão tem no máximo ${CTA_MAX} caracteres.`),
   subject: z.string().trim().min(1, 'Informe o assunto.').max(120),
   framing: z.record(z.string(), framingSchema),
+  ctaMove: z.record(z.string(), moveSchema),
 };
 
 const payloadSchema = z.object({
@@ -120,6 +125,7 @@ const payloadSchema = z.object({
   logoId: z.uuid('Escolha o logotipo do cliente.'),
   subject: fieldSchemas.subject.optional(),
   framing: fieldSchemas.framing.optional(),
+  ctaMove: fieldSchemas.ctaMove.optional(),
 });
 
 const updatePayloadSchema = z
@@ -130,6 +136,7 @@ const updatePayloadSchema = z
     logoId: z.uuid().nullable(),
     subject: fieldSchemas.subject,
     framing: fieldSchemas.framing,
+    ctaMove: fieldSchemas.ctaMove,
   })
   .partial();
 
@@ -278,6 +285,7 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
         ? { assetId: c.fields.hero.assetId, fileName: c.fields.hero.asset.fileName, width: c.fields.hero.asset.width, height: c.fields.hero.asset.height }
         : null,
       framing: c.fields.framing ?? {},
+      ctaMove: c.fields.ctaMove ?? {},
     },
     createdAt: c.created_at.toISOString(),
     updatedAt: c.updated_at.toISOString(),
@@ -392,6 +400,7 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
       logo: { logoId: l.id, assetId: newAssetId(), asset: toAsset(logoInfo, l.file_name, l.bytes) },
       hero: null,
       framing: {},
+      ctaMove: {},
     };
 
     // Imagem principal (obrigatória).
@@ -400,6 +409,7 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
     if (!hero.ok) return reply.code(hero.status).send(hero.body);
     fields.hero = hero.field;
     for (const [formatId, framing] of Object.entries(input.framing ?? {})) if (templates.has(formatId)) fields.framing![formatId] = framing;
+    for (const [formatId, move] of Object.entries(input.ctaMove ?? {})) if (templates.has(formatId) && (move.dx || move.dy)) fields.ctaMove![formatId] = move;
 
     const campaignId = randomUUID();
     const createdProjects: string[] = [];
@@ -475,7 +485,7 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
     if (!parsed.success) return reply.code(400).send(bad(parsed.error.issues[0]?.message ?? 'Dados inválidos.'));
     const input = parsed.data;
 
-    const next: StoredFields = { ...campaign.fields, framing: { ...(campaign.fields.framing ?? {}) } };
+    const next: StoredFields = { ...campaign.fields, framing: { ...(campaign.fields.framing ?? {}) }, ctaMove: { ...(campaign.fields.ctaMove ?? {}) } };
     const changed: CampaignFields = {};
     if (input.headline !== undefined) {
       next.headline = input.headline;
@@ -513,6 +523,15 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
     const creatives = await loadCreatives(campaign.id);
     const known = new Set(creatives.map((c) => c.format_id));
     for (const [formatId, framing] of Object.entries(input.framing ?? {})) if (known.has(formatId)) next.framing![formatId] = framing;
+    // O banner já carrega o deslocamento anterior: aplica-se só a diferença para o novo valor.
+    const moveDelta = new Map<string, { dx: number; dy: number }>();
+    for (const [formatId, move] of Object.entries(input.ctaMove ?? {})) {
+      if (!known.has(formatId)) continue;
+      const old = campaign.fields.ctaMove?.[formatId] ?? { dx: 0, dy: 0 };
+      moveDelta.set(formatId, { dx: move.dx - old.dx, dy: move.dy - old.dy });
+      if (move.dx || move.dy) next.ctaMove![formatId] = move;
+      else delete next.ctaMove![formatId];
+    }
 
     const warnings: string[] = [];
     for (const creative of creatives) {
@@ -532,7 +551,7 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
       // Enquadramento: o que foi escolhido neste formato; foto nova sem escolha volta ao padrão do template.
       const chosen = next.framing![creative.format_id];
       const heroFraming = chosen ?? (changed.hero ? templateFraming(base) : null);
-      const applied = applyCampaignFields(doc, { ...changed, heroFraming }, fitters);
+      const applied = applyCampaignFields(doc, { ...changed, heroFraming, ctaMove: moveDelta.get(creative.format_id) ?? null }, fitters);
       for (const slot of applied.missing.filter((m) => m !== 'hero-image')) warnings.push(`${label}: este banner não usa o campo “${SLOT_NAMES[slot]}”, então ele foi ignorado.`);
       warnings.push(...overflow);
       await pool.query(
@@ -547,7 +566,7 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
       JSON.stringify(next),
       subject,
     ]);
-    await audit(pool, request.user!.id, 'campaign_updated', 'campaign', campaign.id, { fields: [...Object.keys(changed), ...(input.framing ? ['framing'] : [])] });
+    await audit(pool, request.user!.id, 'campaign_updated', 'campaign', campaign.id, { fields: [...Object.keys(changed), ...(input.framing ? ['framing'] : []), ...(input.ctaMove ? ['ctaMove'] : [])] });
     return { ...(await detail((await loadCampaign(campaign.id))!, true)), warnings };
   });
 
@@ -645,5 +664,5 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
 }
 
 function toCampaignFields(f: StoredFields, formatId: string): CampaignFields {
-  return { headline: f.headline ?? null, ctaText: f.ctaText ?? null, logo: f.logo ?? null, hero: f.hero ?? null, heroFraming: f.framing?.[formatId] ?? null };
+  return { headline: f.headline ?? null, ctaText: f.ctaText ?? null, logo: f.logo ?? null, hero: f.hero ?? null, heroFraming: f.framing?.[formatId] ?? null, ctaMove: f.ctaMove?.[formatId] ?? null };
 }

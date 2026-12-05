@@ -35,17 +35,33 @@ export const PLACEHOLDER_FILES = {
 // Botão com largura acompanhando o texto
 // ---------------------------------------------------------------------------
 
+export type ButtonAnchor = 'left' | 'center' | 'right';
+
+/**
+ * Ponto do botão que fica parado quando o texto muda. Vale o escolhido no botão; sem escolha, o botão que
+ * está alinhado à chamada pela esquerda (ou pela direita) acompanha essa borda, e os demais ficam pelo centro.
+ */
+export function resolveAnchor(layer: ButtonLayer, layers: readonly Layer[]): ButtonAnchor {
+  if (layer.anchor) return layer.anchor;
+  const headline = layers.find((l): l is TextLayer => l.type === 'text' && l.templateSlot === 'headline' && l.visible);
+  if (headline) {
+    if (Math.abs(layer.x - headline.x) <= 3) return 'left';
+    if (Math.abs(layer.x + layer.width - (headline.x + headline.width)) <= 3) return 'right';
+  }
+  return 'center';
+}
+
 /**
  * Largura e posição do botão para o texto dado: texto + espaço lateral, mantendo parado o ponto de
  * ancoragem do botão (o centro, por padrão; ou a borda esquerda ou a direita).
  * Com `canvasWidth` (uso do editor), o botão que cabe no banner é empurrado para dentro se o centro
  * atual o faria passar da borda; o que é mais largo que o banner continua centrado (e o status avisa).
  */
-export function fitButton(layer: ButtonLayer, font: OutlineFont, label: string, canvasWidth?: number): { x: number; width: number } {
+export function fitButton(layer: ButtonLayer, font: OutlineFont, label: string, canvasWidth?: number, anchorOverride?: ButtonAnchor): { x: number; width: number } {
   const pad = layer.paddingX ?? DEFAULT_BUTTON_PADDING_X;
   const text = measureLineWidth(font, label, { fontSize: layer.fontSize, letterSpacing: 0 });
   const width = Math.max(1, Math.ceil(Math.round((text + pad * 2) * 10) / 10));
-  const anchor = layer.anchor ?? 'center';
+  const anchor = anchorOverride ?? layer.anchor ?? 'center';
   let x = anchor === 'left' ? layer.x : anchor === 'right' ? layer.x + layer.width - width : layer.x + layer.width / 2 - width / 2;
   if (canvasWidth !== undefined && width <= canvasWidth) x = Math.min(Math.max(0, x), canvasWidth - width);
   return { x, width };
@@ -106,7 +122,7 @@ export function templateStatus(doc: ProjectDocument, fonts: Fonts): TemplateStat
         issues.push(`A fonte do botão “${layer.name}” não está disponível.`);
         continue;
       }
-      const fit = fitButton(layer, font, CTA_SAMPLE);
+      const fit = fitButton(layer, font, CTA_SAMPLE, undefined, resolveAnchor(layer, doc.layers));
       if (fit.x < 0 || fit.x + fit.width > doc.canvas.width) {
         issues.push(`Com ${CTA_MAX} caracteres, o botão “${layer.name}” passa da borda do banner. Diminua a fonte ou o espaço lateral, ou mova o botão para dentro.`);
       }
@@ -251,9 +267,11 @@ export function textFitters(doc: ProjectDocument, base: ProjectDocument | null, 
   const fitButtonFor = (layer: ButtonLayer, text: string) => {
     const font = fonts[layer.fontId];
     if (!font) return null;
-    const fit = fitButton(layer, font, text);
+    const anchor = resolveAnchor(layer, doc.layers);
+    const fit = fitButton(layer, font, text, undefined, anchor);
     if (fit.x < 0 || fit.x + fit.width > doc.canvas.width) overflow.push(`${label}: com esse texto o botão passa da borda do banner. Encurte o texto do botão.`);
-    return fit;
+    // A âncora fica gravada no banner: edições futuras seguem a mesma regra mesmo se a posição mudar.
+    return { ...fit, anchor };
   };
   return { fitText, fitButton: fitButtonFor };
 }

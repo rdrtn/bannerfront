@@ -103,6 +103,23 @@ describe('applyCampaignFields', () => {
     expect(r.missing).toEqual([]);
   });
 
+  it('desloca o botão com ctaMove sem tirá-lo do banner', () => {
+    const t = template();
+    const cta = t.layers.find((l) => l.id === 'cta')!;
+    Object.assign(cta, { x: 50, y: 50, width: 40, height: 20 });
+    const moved = applyCampaignFields(t, { ctaMove: { dx: 10, dy: -4 } });
+    const c = moved.doc.layers.find((l) => l.id === 'cta')!;
+    expect(c).toMatchObject({ x: cta.x + 10, y: cta.y - 4 });
+    expect(moved.applied['cta-text']).toBe(1);
+    expect(moved.missing).toEqual([]);
+    // além da borda: fica preso dentro do banner
+    const far = applyCampaignFields(t, { ctaMove: { dx: 5000, dy: 5000 } }).doc.layers.find((l) => l.id === 'cta')!;
+    expect(far.x + far.width).toBe(t.canvas.width);
+    expect(far.y + far.height).toBe(t.canvas.height);
+    // sem ajuste (0, 0) e sem texto: nada muda
+    expect(applyCampaignFields(t, { ctaMove: { dx: 0, dy: 0 } }).applied['cta-text']).toBe(0);
+  });
+
   it('avisa quando o template não tem o campo', () => {
     const t = template();
     t.layers = t.layers.filter((l) => l.id !== 'hero' && l.id !== 'cta');

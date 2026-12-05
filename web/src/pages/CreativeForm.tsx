@@ -64,6 +64,8 @@ export interface EditTarget {
   ctaText: string;
   logoId: string;
   framing: Record<string, Framing>;
+  /** Ajuste do botão já aplicado aos banners (o formulário só aplica a diferença). */
+  ctaMove: Record<string, { dx: number; dy: number }>;
   hero: { assetId: string; fileName: string; width: number; height: number };
   /** Os banners já criados (um por formato). */
   creatives: FormatSource[];
@@ -142,6 +144,7 @@ export function CreativeForm({ mode, choices, media, initialChoice, edit, onSubm
   const [hero, setHero] = useState<HeroPick>(null);
   const [heroError, setHeroError] = useState<string | null>(null);
   const [framing, setFraming] = useState<Record<string, Framing>>(edit?.framing ?? {});
+  const [move, setMove] = useState<Record<string, { dx: number; dy: number }>>(edit?.ctaMove ?? {});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<string>('');
@@ -240,6 +243,12 @@ export function CreativeForm({ mode, choices, media, initialChoice, edit, onSubm
         logo: mode === 'edit' && logo?.id === edit!.logoId ? null : logoSlot,
         hero: heroSlot,
         heroFraming,
+        // No preview de uma edição o banner já tem o ajuste anterior: aplica-se só a diferença.
+        ctaMove: (() => {
+          const now = move[source.formatId] ?? { dx: 0, dy: 0 };
+          const before = (mode === 'edit' ? edit!.ctaMove[source.formatId] : null) ?? { dx: 0, dy: 0 };
+          return { dx: now.dx - before.dx, dy: now.dy - before.dy };
+        })(),
       };
       const fit = textFitters(doc, doc, fonts, [], source.label);
       const applied = applyCampaignFields(doc, fields, fit);
@@ -249,7 +258,7 @@ export function CreativeForm({ mode, choices, media, initialChoice, edit, onSubm
       const assetSrc = (id: string) => localAssets[id] ?? (id in doc.assets ? assetUrl(source.projectId, id) : null);
       return { source, doc: applied.doc, assetSrc, usesHero: applied.applied['hero-image'] > 0 || doc.layers.some((l) => l.visible && l.templateSlot === 'hero-image') };
     });
-  }, [baseDocs, templateDocs, fonts, headline, ctaText, logo, hero, framing, mode, edit]);
+  }, [baseDocs, templateDocs, fonts, headline, ctaText, logo, hero, framing, move, mode, edit]);
 
   const current = previews?.find((p) => p.source.formatId === tab) ?? null;
   const heroLayer = current?.doc.layers.find((l): l is Extract<Layer, { type: 'image' }> => l.type === 'image' && l.visible && l.templateSlot === 'hero-image') ?? null;
@@ -262,6 +271,10 @@ export function CreativeForm({ mode, choices, media, initialChoice, edit, onSubm
     const sc = heroScale(heroDims, heroLayer, heroFraming.zoom);
     return heroDims.width * sc - heroLayer.width > 0.5 || heroDims.height * sc - heroLayer.height > 0.5;
   })();
+
+  const ctaLayer = current?.doc.layers.find((l) => l.type === 'button' && l.templateSlot === 'cta-text') ?? null;
+  const ctaMoveNow = (current && move[current.source.formatId]) || { dx: 0, dy: 0 };
+  const setMoveFor = (formatId: string, m: { dx: number; dy: number }) => setMove((cur) => ({ ...cur, [formatId]: m }));
 
   const setFramingFor = (formatId: string, f: Framing) => setFraming((cur) => ({ ...cur, [formatId]: f }));
 
@@ -314,6 +327,7 @@ export function CreativeForm({ mode, choices, media, initialChoice, edit, onSubm
               ctaText: ctaText.trim(),
               logoId,
               framing,
+              ctaMove: move,
             }
           : {
               name,
@@ -322,6 +336,7 @@ export function CreativeForm({ mode, choices, media, initialChoice, edit, onSubm
               ctaText: ctaText.trim(),
               logoId,
               framing,
+              ctaMove: move,
             };
       form.set('payload', JSON.stringify(payload));
       if (hero) form.set('hero', hero.file);
@@ -460,6 +475,39 @@ export function CreativeForm({ mode, choices, media, initialChoice, edit, onSubm
                   <button type="button" onClick={() => setPlaying((p) => !p)}>{playing ? 'Parar animação' : 'Ver animação'}</button>
                   <span className="muted small">{playing ? 'Tocando a animação.' : 'Imagem da última tela.'}</span>
                 </div>
+                {ctaLayer && (
+                  <div className="framing">
+                    <strong className="small">Posição do botão ({current.source.label})</strong>
+                    <p className="muted small" style={{ margin: '.1rem 0 .4rem' }}>
+                      O botão já segue o alinhamento do template quando o texto muda. Use os ajustes só se precisar acertar a posição neste formato.
+                    </p>
+                    <label className="f-inline">
+                      Horizontal
+                      <input
+                        type="range"
+                        min={-Math.round(current.doc.canvas.width / 2)}
+                        max={Math.round(current.doc.canvas.width / 2)}
+                        step={1}
+                        value={ctaMoveNow.dx}
+                        onChange={(e) => setMoveFor(current.source.formatId, { ...ctaMoveNow, dx: Number(e.target.value) })}
+                      />
+                      <span className="small">{ctaMoveNow.dx > 0 ? '+' : ''}{ctaMoveNow.dx} px</span>
+                    </label>
+                    <label className="f-inline">
+                      Vertical
+                      <input
+                        type="range"
+                        min={-Math.round(current.doc.canvas.height / 2)}
+                        max={Math.round(current.doc.canvas.height / 2)}
+                        step={1}
+                        value={ctaMoveNow.dy}
+                        onChange={(e) => setMoveFor(current.source.formatId, { ...ctaMoveNow, dy: Number(e.target.value) })}
+                      />
+                      <span className="small">{ctaMoveNow.dy > 0 ? '+' : ''}{ctaMoveNow.dy} px</span>
+                    </label>
+                    <button type="button" onClick={() => setMoveFor(current.source.formatId, { dx: 0, dy: 0 })} disabled={!ctaMoveNow.dx && !ctaMoveNow.dy}>Voltar à posição do template</button>
+                  </div>
+                )}
                 {heroLayer && heroFraming && heroDims ? (
                   <div className="framing">
                     <strong className="small">Enquadramento da imagem principal ({current.source.label})</strong>

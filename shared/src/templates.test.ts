@@ -7,6 +7,7 @@ import {
   CTA_MAX,
   CTA_SAMPLE,
   defaultSlotBox,
+  resolveAnchor,
   fitButton,
   HEADLINE_MAX,
   HEADLINE_SAMPLE,
@@ -213,6 +214,16 @@ describe('botão que acompanha o texto', () => {
     const center = fitButton({ ...base, anchor: 'center' }, font, 'Saiba mais');
     expect(center.x + center.width / 2).toBe(200);
     expect(fitButton(base, font, 'Saiba mais')).toEqual(center);
+  });
+
+  it('sem âncora escolhida, o botão alinhado à chamada acompanha essa borda', () => {
+    const headline = { ...(cta({ x: 40, y: 0, width: 120, height: 30 }) as object), type: 'text', templateSlot: 'headline', visible: true } as unknown as Layer;
+    const btn = (x: number, width: number) => cta({ x, y: 50, width, height: 30 }) as Extract<Layer, { type: 'button' }>;
+    expect(resolveAnchor(btn(40, 80), [headline])).toBe('left');
+    expect(resolveAnchor(btn(80, 80), [headline])).toBe('right'); // 80 + 80 = 160 = borda direita da chamada (40 + 120)
+    expect(resolveAnchor(btn(55, 50), [headline])).toBe('center');
+    expect(resolveAnchor(btn(55, 50), [])).toBe('center');
+    expect(resolveAnchor({ ...btn(40, 80), anchor: 'right' }, [headline])).toBe('right');
   });
 
   it('com a largura do banner, empurra para dentro o botão que cabe e não mexe no que é maior que o banner', () => {

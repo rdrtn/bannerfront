@@ -9,6 +9,7 @@ import {
   layoutText,
   PLACEHOLDER_FILES,
   templateStatus,
+  resolveAnchor,
   isLayerActiveAt,
   moveLayersRelative,
   normalizeSlides,
@@ -258,7 +259,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
 
   /** Largura e posição de um botão que acompanha o texto, com a fonte já carregada. */
   const fitButtonLayer = (layer: Extract<Layer, { type: 'button' }>, label: string, font = outlineFonts[layer.fontId]) =>
-    font ? fitButton(layer, font, label, doc.canvas.width) : null;
+    font ? fitButton(layer, font, label, doc.canvas.width, resolveAnchor(layer, doc.layers)) : null;
 
   /** Junta uma alteração ao botão e, se a largura acompanha o texto, refaz largura e posição. */
   const withButtonFit = (layer: Layer, patch: Record<string, unknown>): Record<string, unknown> => {
@@ -335,7 +336,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
         } as Layer);
         return;
       }
-      // Botão CTA: largura acompanha o texto (cresce para os dois lados); o exemplo tem 20 caracteres.
+      // Botão CTA: largura acompanha o texto, presa à borda da chamada; o exemplo tem 20 caracteres.
       const size = Math.max(10, Math.round(ch * 0.07));
       const base = newLayer(doc, { type: 'button', slideId: currentSlideId, fontId });
       let layer = {
@@ -350,14 +351,19 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
         paddingX: 16,
         templateSlot: 'cta-text',
       } as Extract<Layer, { type: 'button' }>;
+      // Posição inicial: no mesmo X da chamada do formato (se houver); sem chamada, centrado no banner.
+      const headline = doc.layers.find((l) => l.type === 'text' && l.templateSlot === 'headline' && l.visible);
+      const align = headline?.type === 'text' ? headline.align : 'left';
+      const where: 'left' | 'center' | 'right' = !headline ? 'center' : align === 'center' ? 'center' : align === 'right' ? 'right' : 'left';
       const fit = font ? fitButton(layer, font, CTA_SAMPLE) : null;
-      layer = { ...layer, x: Math.round(cw / 2 - layer.width / 2), ...(fit ?? {}) } as typeof layer;
-      if (fit) {
-        // centrado no banner (o Designer move depois); se passar da borda, o status do template avisa
-        layer = { ...layer, x: Math.round(cw / 2 - fit.width / 2) };
-        if (layer.x < 0 || layer.x + layer.width > cw) {
-          setMessage({ kind: 'error', text: `Com ${CTA_SAMPLE.length} caracteres o botão fica largo demais para este banner. Diminua a fonte ou o espaço lateral.` });
-        }
+      const bw = fit?.width ?? layer.width;
+      let bx = Math.round(cw / 2 - bw / 2);
+      if (headline && where === 'left') bx = Math.round(headline.x);
+      else if (headline && where === 'right') bx = Math.round(headline.x + headline.width - bw);
+      else if (headline) bx = Math.round(headline.x + headline.width / 2 - bw / 2);
+      layer = { ...layer, ...(fit ?? {}), x: bx, anchor: where } as typeof layer;
+      if (fit && (layer.x < 0 || layer.x + layer.width > cw)) {
+        setMessage({ kind: 'error', text: `Com ${CTA_SAMPLE.length} caracteres o botão fica largo demais para este banner. Diminua a fonte ou o espaço lateral.` });
       }
       placeLayer(layer);
     } catch (err) {

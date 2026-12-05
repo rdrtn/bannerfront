@@ -33,6 +33,7 @@ interface Detail {
       logo: { logoId: string } | null;
       hero: { assetId: string; fileName: string; width: number; height: number } | null;
       framing: Record<string, { x: number; y: number; zoom: number }>;
+      ctaMove?: Record<string, { dx: number; dy: number }>;
     };
     createdAt: string;
     updatedAt: string;
@@ -220,6 +221,7 @@ function EditFields({ detail, onSaved }: { detail: Detail; onSaved(d: Detail, wa
     ctaText: campaign.fields.ctaText ?? '',
     logoId: campaign.fields.logo.logoId,
     framing: campaign.fields.framing,
+    ctaMove: campaign.fields.ctaMove ?? {},
     hero: campaign.fields.hero,
     creatives: creatives.map((c) => ({ formatId: c.formatId, label: c.formatLabel, projectId: c.id })),
     templateSources,

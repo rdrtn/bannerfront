@@ -423,6 +423,21 @@ describe.skipIf(!TEST_DATABASE_URL)('templates e campanhas (precisa de TEST_DATA
       expect(byId(await docOf(designer, text.json().creatives[1].id)).foto).toMatchObject({ focus: { x: 1, y: 0 }, zoom: 3 });
       expect(text.json().campaign.fields.framing).toEqual({ billboard: { x: 0.1, y: 0.9, zoom: 2 }, 'retangulo-medio': { x: 1, y: 0, zoom: 3 } });
 
+      // Ajuste fino do botão: aplicado na criação e, na edição, só a diferença para o novo valor.
+      const mv = (await newCampaign(operacional, clientId, logoId, { packId }, { ctaMove: { billboard: { dx: 10, dy: -4 } } })).json();
+      const mvBill = mv.creatives[0];
+      const ref = (await newCampaign(operacional, clientId, logoId, { packId })).json();
+      const plain = byId(await docOf(designer, ref.creatives[0].id)).cta; // mesmo texto, sem ajuste
+      expect(mv.campaign.fields.ctaMove).toEqual({ billboard: { dx: 10, dy: -4 } });
+      expect(byId(await docOf(designer, mvBill.id)).cta).toMatchObject({ x: plain.x + 10, y: plain.y - 4 });
+      const mv2 = await upload(operacional, 'PUT', `/api/campaigns/${mv.campaign.id}`, { payload: JSON.stringify({ ctaMove: { billboard: { dx: 30, dy: -4 } } }) });
+      expect(mv2.statusCode).toBe(200);
+      expect(byId(await docOf(designer, mvBill.id)).cta).toMatchObject({ x: plain.x + 30, y: plain.y - 4 });
+      const mv3 = await upload(operacional, 'PUT', `/api/campaigns/${mv.campaign.id}`, { payload: JSON.stringify({ ctaMove: { billboard: { dx: 0, dy: 0 } }, ctaText: 'AAA' }) });
+      expect(mv3.statusCode).toBe(200);
+      expect(mv3.json().campaign.fields.ctaMove).toEqual({});
+      expect(byId(await docOf(designer, mvBill.id)).cta).toMatchObject({ label: 'AAA', y: plain.y });
+
       // Foto nova: todo enquadramento volta ao padrão do template.
       const photo = await upload(operacional, 'PUT', `/api/campaigns/${id}`, { payload: JSON.stringify({}) }, { name: 'nova.jpg', data: await jpg(640, 320), field: 'hero' });
       expect(photo.statusCode).toBe(200);

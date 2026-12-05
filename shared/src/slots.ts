@@ -19,6 +19,8 @@ export interface CampaignFields {
   hero?: SlotImage | null;
   /** Enquadramento da imagem principal neste formato (foco e aproximação). Sem isso vale o do template. */
   heroFraming?: Framing | null;
+  /** Deslocamento do botão em pixels do banner, a partir de onde o template o deixou (ajuste fino por formato). */
+  ctaMove?: { dx: number; dy: number } | null;
 }
 
 export interface ApplyOptions {
@@ -26,7 +28,7 @@ export interface ApplyOptions {
    * Largura e posição de um botão com `autoWidth` para o texto novo (o botão cresce a partir do ponto
    * de ancoragem: centro, esquerda ou direita). Sem isso, o botão não muda de tamanho.
    */
-  fitButton?(layer: Extract<Layer, { type: 'button' }>, text: string): { x: number; width: number } | null;
+  fitButton?(layer: Extract<Layer, { type: 'button' }>, text: string): { x: number; width: number; anchor?: 'left' | 'center' | 'right' } | null;
   /**
    * Tamanho de fonte para a chamada caber na caixa. Recebe a camada e o texto novo e devolve o
    * tamanho (menor ou igual ao original do template). Sem isso, o tamanho da fonte não muda.
@@ -71,10 +73,26 @@ export function applyCampaignFields(doc: ProjectDocument, fields: CampaignFields
         return { ...layer, text: headline, fontSize };
       }
       case 'cta-text': {
-        if (ctaText === null || layer.type !== 'button') return layer;
+        const move = fields.ctaMove && (fields.ctaMove.dx || fields.ctaMove.dy) ? fields.ctaMove : null;
+        if (layer.type !== 'button' || (ctaText === null && !move)) return layer;
         applied['cta-text'] += 1;
-        const fit = layer.autoWidth && options.fitButton ? options.fitButton(layer, ctaText) : null;
-        return { ...layer, label: ctaText, ...(fit ?? {}) };
+        let next = layer;
+        if (ctaText !== null) {
+          const fit = layer.autoWidth && options.fitButton ? options.fitButton(layer, ctaText) : null;
+          next = { ...layer, label: ctaText, ...(fit ?? {}) };
+        }
+        if (move) {
+          // O botão nunca sai do banner por causa do ajuste (se for mais largo que o banner, só acompanha o deslocamento).
+          const { width: cw, height: ch } = doc.canvas;
+          const x = next.x + move.dx;
+          const y = next.y + move.dy;
+          next = {
+            ...next,
+            x: next.width <= cw ? Math.min(Math.max(0, x), cw - next.width) : x,
+            y: next.height <= ch ? Math.min(Math.max(0, y), ch - next.height) : y,
+          };
+        }
+        return next;
       }
       case 'logo': {
         if (!fields.logo || layer.type !== 'image') return layer;
@@ -108,7 +126,7 @@ export function applyCampaignFields(doc: ProjectDocument, fields: CampaignFields
 
   const wanted: [TemplateSlot, boolean][] = [
     ['headline', headline !== null],
-    ['cta-text', ctaText !== null],
+    ['cta-text', ctaText !== null || !!(fields.ctaMove && (fields.ctaMove.dx || fields.ctaMove.dy))],
     ['logo', !!fields.logo],
     ['hero-image', !!fields.hero || !!fields.heroFraming],
   ];

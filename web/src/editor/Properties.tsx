@@ -1,4 +1,4 @@
-import { EASINGS, ENTER_PRESETS, EXIT_PRESETS, TEMPLATE_SLOTS, layoutText, type Layer, type OutlineFont, type ProjectDocument } from '@bannerfront/shared';
+import { EASINGS, ENTER_PRESETS, EXIT_PRESETS, TEMPLATE_SLOTS, layoutText, resolveAnchor, type Layer, type OutlineFont, type ProjectDocument } from '@bannerfront/shared';
 import { useRef } from 'react';
 import { ColorField, DraftInput, NumField, Section, SelectField } from './fields';
 import { fmtSeconds } from './ops';
@@ -153,7 +153,7 @@ export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTempla
           {layer.autoWidth && (
             <SelectField
               label="Fixar pela"
-              value={layer.anchor ?? 'center'}
+              value={resolveAnchor(layer, doc.layers)}
               options={[
                 { value: 'center', label: 'Centro (cresce para os dois lados)' },
                 { value: 'left', label: 'Esquerda (cresce para a direita)' },
