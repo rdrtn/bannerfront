@@ -16,7 +16,7 @@ import {
   type ProjectDocument,
   type SlotImage,
 } from '@bannerfront/shared';
-import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { api, errorMessage } from '../api';
 import { assetUrl } from '../editor/Stage';
 import { BannerFrame, useFontsFor } from './BannerFrame';
@@ -298,6 +298,34 @@ export function CreativeForm({ mode, choices, media, initialChoice, edit, onSubm
     drag.current = null;
   };
 
+  // Arrastar o botão no preview: o ajuste é calculado a partir da posição já limitada ao banner (não "acumula" além da borda).
+  const ctaDrag = useRef<{ x: number; y: number; layerX: number; layerY: number; dx: number; dy: number } | null>(null);
+  const onCtaDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!ctaLayer) return;
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    ctaDrag.current = { x: e.clientX, y: e.clientY, layerX: ctaLayer.x, layerY: ctaLayer.y, dx: ctaMoveNow.dx, dy: ctaMoveNow.dy };
+  };
+  const clampInto = (v: number, size: number, max: number) => (size <= max ? Math.min(Math.max(0, v), max - size) : v);
+  const onCtaMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = ctaDrag.current;
+    if (!d || !ctaLayer || !current) return;
+    const { width: cw, height: ch } = current.doc.canvas;
+    const x = clampInto(d.layerX + (e.clientX - d.x) / scale, ctaLayer.width, cw);
+    const y = clampInto(d.layerY + (e.clientY - d.y) / scale, ctaLayer.height, ch);
+    setMoveFor(current.source.formatId, { dx: Math.round(d.dx + x - d.layerX), dy: Math.round(d.dy + y - d.layerY) });
+  };
+  const onCtaUp = () => {
+    ctaDrag.current = null;
+  };
+  const onCtaKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const step = e.shiftKey ? 10 : 1;
+    const d = e.key === 'ArrowLeft' ? [-step, 0] : e.key === 'ArrowRight' ? [step, 0] : e.key === 'ArrowUp' ? [0, -step] : e.key === 'ArrowDown' ? [0, step] : null;
+    if (!d || !current) return;
+    e.preventDefault();
+    setMoveFor(current.source.formatId, { dx: ctaMoveNow.dx + d[0]!, dy: ctaMoveNow.dy + d[1]! });
+  };
+
   // ----- envio -----
   const missing: string[] = [];
   if (mode === 'new' && !choice) missing.push('o template');
@@ -470,6 +498,21 @@ export function CreativeForm({ mode, choices, media, initialChoice, edit, onSubm
                       onPointerCancel={onUp}
                     />
                   )}
+                  {ctaLayer && !playing && (
+                    <div
+                      className="cta-drag"
+                      title="Arraste para ajustar a posição do botão (ou use as setas do teclado)"
+                      tabIndex={0}
+                      role="slider"
+                      aria-label="Posição do botão"
+                      style={{ left: ctaLayer.x * scale, top: ctaLayer.y * scale, width: ctaLayer.width * scale, height: ctaLayer.height * scale }}
+                      onPointerDown={onCtaDown}
+                      onPointerMove={onCtaMove}
+                      onPointerUp={onCtaUp}
+                      onPointerCancel={onCtaUp}
+                      onKeyDown={onCtaKey}
+                    />
+                  )}
                 </div>
                 <div className="row" style={{ marginTop: '.5rem' }}>
                   <button type="button" onClick={() => setPlaying((p) => !p)}>{playing ? 'Parar animação' : 'Ver animação'}</button>
@@ -479,14 +522,14 @@ export function CreativeForm({ mode, choices, media, initialChoice, edit, onSubm
                   <div className="framing">
                     <strong className="small">Posição do botão ({current.source.label})</strong>
                     <p className="muted small" style={{ margin: '.1rem 0 .4rem' }}>
-                      O botão já segue o alinhamento do template quando o texto muda. Use os ajustes só se precisar acertar a posição neste formato.
+                      O botão já segue o alinhamento do template quando o texto muda. Para acertar a posição neste formato, arraste o botão no banner (ou use as setas do teclado) ou use os ajustes abaixo.
                     </p>
                     <label className="f-inline">
                       Horizontal
                       <input
                         type="range"
-                        min={-Math.round(current.doc.canvas.width / 2)}
-                        max={Math.round(current.doc.canvas.width / 2)}
+                        min={Math.min(-Math.round(current.doc.canvas.width / 2), ctaMoveNow.dx)}
+                        max={Math.max(Math.round(current.doc.canvas.width / 2), ctaMoveNow.dx)}
                         step={1}
                         value={ctaMoveNow.dx}
                         onChange={(e) => setMoveFor(current.source.formatId, { ...ctaMoveNow, dx: Number(e.target.value) })}
@@ -497,8 +540,8 @@ export function CreativeForm({ mode, choices, media, initialChoice, edit, onSubm
                       Vertical
                       <input
                         type="range"
-                        min={-Math.round(current.doc.canvas.height / 2)}
-                        max={Math.round(current.doc.canvas.height / 2)}
+                        min={Math.min(-Math.round(current.doc.canvas.height / 2), ctaMoveNow.dy)}
+                        max={Math.max(Math.round(current.doc.canvas.height / 2), ctaMoveNow.dy)}
                         step={1}
                         value={ctaMoveNow.dy}
                         onChange={(e) => setMoveFor(current.source.formatId, { ...ctaMoveNow, dy: Number(e.target.value) })}
