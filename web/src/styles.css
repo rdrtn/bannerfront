@@ -403,14 +403,14 @@ a.home-card:hover .muted, a.home-card:focus-visible .muted { color: rgba(255, 25
   --err-bg: #3b1a1a;
   --stage-a: #1a1d25;
   --stage-b: #20232d;
-  --checker-a: #2a2e39;
-  --checker-b: #20232d;
   --badge-overlay: rgba(29, 32, 41, .85);
   --badge-text: #9aa3b5;
   --on-dark-bg: #3a3f4b;
   color-scheme: dark;
 }
+:root[data-theme='dark'] .topbar .brand img { filter: invert(1) hue-rotate(180deg); }
 :root[data-theme='dark'] .modal-back { background: rgba(0, 0, 0, .6); }
 :root[data-theme='dark'] .ctx-menu { box-shadow: 0 8px 28px rgba(0, 0, 0, .6); }
 /* O banner em si é sempre claro: o tema vale para a ferramenta, não para a arte. */
 .theme-toggle { padding: .3rem .6rem; font-size: 1rem; line-height: 1; }
+.variant .tiny { font-size: .72rem; line-height: 1; }

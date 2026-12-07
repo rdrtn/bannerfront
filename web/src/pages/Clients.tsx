@@ -306,10 +306,8 @@ function VariantSlot({ client, logo, variant, canWrite, onChanged, onError }: { 
       <div className={`logo-thumb ${variant}`}>
         {info ? <img src={logoUrl(logo.id, variant, info.bytes)} alt={`${logo.label} ${VARIANT_LABEL[variant].toLowerCase()}`} /> : <span className="muted small">sem versão</span>}
       </div>
-      <span className="small">
-        {VARIANT_LABEL[variant]}
-        {info && <span className="muted"> · {info.auto ? 'automático' : 'enviado'}</span>}
-      </span>
+      <span className="small">{VARIANT_LABEL[variant]}</span>
+      {info && <span className="muted tiny">{info.auto ? 'automático' : 'enviado'}</span>}
       {canWrite && (
         <div className="variant-actions">
           <button className="mini" onClick={() => void run(() => api('POST', `${base}/generate`))} title="Gera a partir do logotipo colorido (PNG com fundo transparente)">

@@ -68,7 +68,7 @@ export function Banners() {
           <option value="criativo">Criativos Rápidos</option>
           <option value="animacao">Animações</option>
         </select>
-        <input type="search" placeholder="Buscar por nome, cliente, assunto, campanha ou autor" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} aria-label="Buscar banners" />
+        <input type="search" placeholder="Buscar por nome, cliente ou campanha" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} aria-label="Buscar banners" />
       </div>
       <p className="muted small">Todos os banners criados no sistema, do mais recente para o mais antigo (templates não entram). Visível só para o administrador.</p>
       {error && <p className="error">{error}</p>}

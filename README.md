@@ -75,7 +75,7 @@ Todo projeto é um documento JSON validado por `zod` em `shared/src/project.ts`,
 
 ## Editor do Modo Básico (Fase 1)
 
-Em **Projetos**, crie um projeto (mídia avulsa ou de divulgação, cliente obrigatório, assunto só na avulsa) e clique no nome para abrir o editor:
+Em **Animações** (antes chamado *Projetos*; o endereço antigo `/projetos` redireciona para `/animacoes`), crie uma animação (mídia avulsa ou de divulgação, **cliente opcional** porque pode haver banner sem logotipo de cliente, assunto só na avulsa) e clique no nome para abrir o editor. Sem cliente, o trecho do cliente simplesmente some do nome do ZIP (`mdivul_bill_091126`, `mavul_bill_<assunto>_091126`):
 
 - **Camadas**: chamada (texto principal, marcada como campo `headline` do template), texto, logotipo (escolhido na lista de clientes), imagem (PNG, JPG ou WebP), botão e forma (retângulo ou elipse). Clique duas vezes num texto ou botão para escrever direto na caixa; o texto acompanha ao vivo enquanto você digita ou redimensiona. Arraste no palco para mover, use as alças para redimensionar (Shift nos cantos mantém a proporção), setas do teclado movem 1 px (Shift: 10 px). Ao criar o projeto você vai direto para o editor. A barra de reprodução fica no topo do palco e a barra de telas (+ Tela, nome, duração) fica acima da linha do tempo. A chamada nasce com fonte proporcional à altura do formato (6,4%, mínimo de 10 px: 16 px no Billboard e no Retângulo Médio, 10 px no Mobile). Uma **tela nova herda as camadas da anterior**, já em cena e sem animação de entrada ou saída; para tirar um elemento, apague-o na nova tela. Shift+clique seleciona várias camadas (no palco, na lista ou na linha do tempo) e elas se movem juntas. Botão direito abre o menu (ordem, copiar, colar, duplicar, ocultar, travar, excluir). Arraste as camadas na lista ou na linha do tempo para mudar a ordem. Ctrl+C / Ctrl+V copiam e colam na tela escolhida mantendo o tempo; Ctrl+Shift+V cola a partir do ponto vermelho. Outros atalhos: Ctrl+Z / Ctrl+Y, Ctrl+S, Ctrl+D (duplicar), Ctrl+A, Enter (editar texto), Delete.
 - **Telas**: janelas de tempo, **sempre contíguas** (sem buracos): a primeira começa em 0 e cada uma começa onde a anterior termina, por isso não há campo de início. Mudar a duração de uma tela desloca as seguintes (com as camadas delas); ao encurtar, as camadas da própria tela que passariam do novo fim são cortadas nele. Excluir uma tela fecha o espaço dela. Projetos antigos com buracos são ajustados ao abrir.
@@ -90,13 +90,17 @@ Como o texto vira contorno SVG (sem fonte embutida), o texto não tem **ligadura
 
 ## Clientes e logotipos
 
-O menu **Clientes** cadastra cada cliente e seus logotipos (PNG com fundo transparente é o ideal; SVG ainda não). O botão **+ Logotipo** do editor lista os clientes, pré-seleciona o do projeto e insere o logotipo escolhido como camada (marcada como campo `logo` do template). O arquivo é **copiado para o projeto**, então apagar ou trocar o logotipo do cliente depois não altera banners já feitos. Designer e Admin cadastram; Operacional só usa; só o Admin exclui cliente.
+O menu **Clientes** tem busca pelo nome, lista enxuta (uma linha por cliente, com os logotipos abrindo sob demanda) e paginação de 20 em 20, pensada para 100+ clientes. Cada cliente cadastra seus logotipos coloridos (PNG com fundo transparente é o ideal; SVG ainda não).
+
+**Versões preta e branca:** cada logotipo colorido tem mais dois campos, *Preto* e *Branco*. Ao enviar um PNG/WebP **com fundo transparente**, o sistema gera as duas sozinho, pintando toda a silhueta (o canal de transparência) de preto e de branco, com a mesma dimensão. Se a imagem não tem fundo transparente (JPG ou PNG opaco) a geração automática não acontece, porque o resultado seria um retângulo chapado: nesse caso envie a versão pronta com *Enviar* em cada campo. Cada versão ainda pode ser regerada (*Regerar*), trocada por upload (*Enviar*) ou removida; a lista mostra se ela é *automática* ou *enviada*. Quem escolhe a versão é o Criativos Rápidos (e o botão *+ Logotipo* do editor, que mostra as três opções). Migração `007`. O botão **+ Logotipo** do editor lista os clientes, pré-seleciona o do projeto e insere o logotipo escolhido como camada (marcada como campo `logo` do template). O arquivo é **copiado para o projeto**, então apagar ou trocar o logotipo do cliente depois não altera banners já feitos. Designer e Admin cadastram; Operacional só usa; só o Admin exclui cliente.
 
 ## Templates e Criativos Rápidos (Fase 3, etapa 3)
 
 **Fluxo:** o Designer monta o template uma vez; Operacional ou Designer escolhe o template em **Criativos Rápidos**, preenche só os campos e baixa os banners.
 
 ### Templates (menu Templates, Designer e Admin)
+
+- **Duplicar template:** cada pacote e cada avulso tem o botão *Duplicar template*, que pergunta o nome da cópia (sugere “<nome> (cópia)”) e cria um template novo e independente, com documento e imagens copiados. Apagar ou editar um deles não afeta o outro.
 
 - **Template de divulgação** = pacote de 3 formatos (Billboard, Retângulo Médio e Mobile). Em *Novo template de divulgação* o editor abre com uma aba por formato; a lista mostra **Completo** ou, por exemplo, **Falta Mobile**.
 - **Template avulso** = um banner de qualquer tamanho (*Novo template avulso*).
@@ -109,24 +113,26 @@ O menu **Clientes** cadastra cada cliente e seus logotipos (PNG com fundo transp
 ### Criativos Rápidos (menu Criativos Rápidos; antigo "Criativos")
 
 1. Escolha *Mídia de divulgação* ou *Mídia avulsa* e o template cadastrado. O formulário mostra **só os campos que o template usa**.
-2. Obrigatórios: nome da campanha, cliente, chamada (até 80), texto do botão (até 20), logotipo do cliente e imagem principal. A mídia avulsa pede também o **assunto**; o ZIP sai como `mavul_<formato>_<cliente>_<assunto>_<ddmmaa>`.
+2. Obrigatórios: nome da campanha, cliente, chamada (até 80), texto do botão (até 20), logotipo do cliente e imagem principal. Ao lado do logotipo há o seletor **Versão do logotipo** (colorido, preto ou branco; só ficam disponíveis as versões que o logotipo tem — veja *Clientes e logotipos*). A mídia avulsa pede também o **assunto**; o ZIP sai como `mavul_<formato>_<cliente>_<assunto>_<ddmmaa>`.
 3. A **pré-visualização** atualiza enquanto você digita: imagem da última tela, com **Ver animação** para rodar; nos pacotes há uma aba por formato.
 4. **Imagem principal:** mínimo 424x237, qualquer proporção. É escalada proporcionalmente para cobrir o espaço do banner. Em cada formato dá para **arrastar** para reposicionar, usar a **aproximação** e **Centralizar**; aparece um aviso quando a ampliação passa do ponto em que perde qualidade. O enquadramento volta ao padrão do template quando a imagem é trocada. Na exportação o sistema **recorta a imagem na posição do banner** e reduz fotos muito grandes, para o ZIP não carregar pixels invisíveis. O logotipo do cliente entra inteiro, sem corte.
 5. **Posição do botão:** para acertar o botão neste criativo quando o texto o tira do lugar, **arraste o botão no banner do preview** (as setas do teclado movem 1 px, com Shift 10 px) ou use os dois ajustes de *Posição do botão* (horizontal e vertical, em pixels); *Voltar à posição do template* zera. O botão nunca sai do banner por causa do ajuste, e ele vale também ao editar o criativo depois.
 6. **Chamada que não cabe:** a fonte diminui sozinha (até 60% do tamanho do template); se ainda assim não couber, aparece um aviso para encurtar.
-7. **Página do criativo:** banner animado de cada formato, peso contra o limite, avisos e download de cada ZIP ou de todos ("Baixar os 3 ZIPs"). O formulário *Editar campos* reaplica textos, logotipo e imagem; ajustes de posição e animação feitos no editor continuam. O Designer abre qualquer banner no editor (*Editar no editor*); o Operacional só vê; o Atendimento só consulta e baixa.
+7. **Página do criativo:** banner animado de cada formato, peso contra o limite, avisos e download de cada ZIP ou de todos ("Baixar os 3 ZIPs"). A tela não tem mais formulário de edição: para mudar algo, use o botão **Editar banner** (abre o banner no editor). O Designer abre qualquer banner no editor; o Operacional só vê; o Atendimento só consulta e baixa.
 
-Os criativos são **cópias independentes**: editar ou apagar o template depois não muda criativos já criados. Projetos soltos continuam em **Projetos**. Os endereços antigos `/criativos` redirecionam para `/criativos-rapidos`.
+Os criativos são **cópias independentes**: editar ou apagar o template depois não muda criativos já criados. Animações soltas continuam em **Animações**. Os endereços antigos `/criativos` redirecionam para `/criativos-rapidos`.
 
 > **Atualização da Fase 2:** a migração `006` apaga os dados de teste da ACSO criados na Fase 2 (templates, campanhas, criativos e as imagens deles). O script `seed-acso.mjs` foi removido; crie os templates novos pelo editor.
 
 ## Sistema
 
-O menu **Sistema** tem abas por perfil: *Fontes* e *Preferências* para todos; *Usuários* e *Geral* (contagens, limpeza de temporários e registro de atividades) só para o Admin. Em *Preferências* cada pessoa escolhe o intervalo do salvamento automático do editor (ou desliga). O endereço antigo `/fontes` redireciona para `/sistema/fontes`.
+O menu **Sistema** tem abas por perfil: *Fontes* e *Preferências* para todos; *Usuários*, *Banners* e *Geral* (contagens, limpeza de temporários e registro de atividades) só para o Admin. Em *Preferências* cada pessoa escolhe o **tema** da ferramenta (Automático, que segue o sistema operacional, Claro ou Escuro; o botão ☾/☀ no topo troca rápido, e a escolha fica salva no navegador) e o intervalo do salvamento automático do editor (ou desliga). Os banners e as pré-visualizações mantêm as cores reais da arte nos dois temas.
+
+**Banners (só Admin):** listagem corrida de todos os banners do sistema, do mais recente para o mais antigo (criativos do Criativos Rápidos e animações; templates não entram), com origem, cliente, mídia, formato, quem criou, busca, filtro por origem, paginação e download do ZIP de cada um. O endereço antigo `/fontes` redireciona para `/sistema/fontes`.
 
 ## Navegação (Fase 3, etapa 2)
 
-- **Barra de caminho** no topo de todas as telas (inclusive acima do cabeçalho do editor), montada pelo tipo de página e não pelo histórico: `Home › Projetos › Nome`, `Home › Sistema › Fontes`, `Home › Templates › Nome`, `Home › Criativos Rápidos › Campanha › Billboard`. Cada passo é clicável, e o botão **Voltar à Home** fica à esquerda dela em todas as telas, menos na própria Home. No editor, sair com alterações não salvas pergunta o que fazer, seja pelo caminho, pelo botão ou pelo Voltar do navegador.
+- **Barra de caminho** no topo de todas as telas (inclusive acima do cabeçalho do editor), montada pelo tipo de página e não pelo histórico: `Home › Animações › Nome`, `Home › Sistema › Fontes`, `Home › Templates › Nome`, `Home › Criativos Rápidos › Campanha › Billboard`. Cada passo é clicável, e o botão **Voltar à Home** fica à esquerda dela em todas as telas, menos na própria Home. No editor, sair com alterações não salvas pergunta o que fazer, seja pelo caminho, pelo botão ou pelo Voltar do navegador.
 - **Splash de abertura:** ao carregar a URL aparece o logotipo animado sobre o degradê da marca em movimento (cerca de 3,5 s; clique ou Esc pula; some sozinha para quem pede movimento reduzido no sistema). Os arquivos ficam em `web/public/splash` (`logo.js` exportado do Animate, CreateJS embutido para funcionar sem internet e `index.html` com o fundo animado). Para trocar a animação, substitua `logo.js` por uma nova exportação do Animate com o mesmo nome de composição, ou ajuste o `index.html`.
 - **Home** (`/`): cards agrupados em *Mídia de divulgação*, *Mídia avulsa*, *Correção de material*, *Criação de vídeos* e *Gerenciador de conteúdo*, com o degradê da marca ao passar o mouse, e a barra lateral *Continuar de onde parou* com os últimos projetos (no celular ou janela estreita ela vai para o topo). Cada perfil só vê os cards que pode usar; funções que ainda não existem aparecem apagadas, com a marca *Em breve*.
 
@@ -186,5 +192,6 @@ web/      interface React + Vite (pt-BR)
 | 1 | **Entregue e validado no Ad Manager:** Modo Básico (editor por telas/camadas) e exportação HTML5 em ZIP, com texto convertido em SVG e verificação de peso. |
 | 2 | **Entregue (em teste):** clientes ligados aos projetos, templates por formato, campanhas com os 3 banners, ZIPs e lista de criativos. |
 | 3 (ajustes) | **Entregue (em teste):** etapa 1 (editor: painéis redimensionáveis, telas contíguas, fonte proporcional, Voltar à Home, salvamento automático) e etapa 2 (navegação: caminho clicável, Home de cards, Fontes dentro de Sistema). etapa 3 (templates de divulgação e avulsos, Criativos Rápidos com pré-visualização e enquadramento da imagem). |
+| 3 (melhorias) | **Entregue (em teste):** Projetos virou Animações (cliente opcional), Clientes com busca, paginação e logotipos preto/branco, versão do logotipo nos Criativos Rápidos, Duplicar template, tema claro/escuro e lista de banners do Admin. |
 | 3 | Modo Avançado (linha do tempo e keyframes, animação de texto por letra/linha). |
 | 4 | Conversão para vídeo MP4 (Chromium + FFmpeg, 29,97 fps, uma faixa de áudio por projeto). |
