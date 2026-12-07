@@ -23,6 +23,12 @@ function RedirectCreative() {
   return <Navigate to={id ? `/criativos-rapidos/${id}` : '/criativos-rapidos'} replace />;
 }
 
+/** Os endereços antigos (/projetos) agora são /animacoes. */
+function RedirectAnimation() {
+  const { id } = useParams();
+  return <Navigate to={id ? `/animacoes/${id}` : '/animacoes'} replace />;
+}
+
 function Guard({ permission, children }: { permission: Permission; children: ReactNode }) {
   const { can } = useAuth();
   return can(permission) ? <>{children}</> : <Navigate to="/" replace />;
@@ -35,10 +41,12 @@ export function App() {
 
   return (
     <Routes>
-      <Route path="projetos/:id" element={<Guard permission="projects:read"><Editor /></Guard>} />
+      <Route path="animacoes/:id" element={<Guard permission="projects:read"><Editor /></Guard>} />
+      <Route path="projetos/:id" element={<RedirectAnimation />} />
       <Route element={<Layout />}>
         <Route index element={<Home />} />
-        <Route path="projetos" element={<Guard permission="projects:read"><Projects /></Guard>} />
+        <Route path="animacoes" element={<Guard permission="projects:read"><Projects /></Guard>} />
+        <Route path="projetos" element={<RedirectAnimation />} />
         <Route path="criativos-rapidos" element={<Guard permission="creatives:read"><Creatives /></Guard>} />
         <Route path="criativos-rapidos/novo" element={<Guard permission="pieces:create"><NewCreative /></Guard>} />
         <Route path="criativos-rapidos/:id" element={<Guard permission="creatives:read"><CampaignDetail /></Guard>} />

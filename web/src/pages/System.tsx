@@ -71,7 +71,7 @@ export function System() {
       {info && (
         <div className="card">
           <p>
-            {info.counts.users} usuários · {info.counts.projects} projetos · {info.counts.fonts} fontes · {info.counts.activeSessions} sessões ativas
+            {info.counts.users} usuários · {info.counts.projects} animações e templates · {info.counts.fonts} fontes · {info.counts.activeSessions} sessões ativas
           </p>
           <p className="muted">Fontes em disco: {mb(info.disk.fontsBytes)} · Arquivos temporários: {mb(info.disk.tempBytes)}</p>
           <button onClick={() => void clearTemp()}>Limpar temporários</button>

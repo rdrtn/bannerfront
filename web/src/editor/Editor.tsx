@@ -96,7 +96,7 @@ export function Editor() {
       <div className="center">
         <div className="card">
           <p className="error">{error}</p>
-          <Link to="/projetos">← Voltar aos projetos</Link>
+          <Link to="/animacoes">← Voltar às animações</Link>
         </div>
       </div>
     );
@@ -107,7 +107,7 @@ export function Editor() {
       <div className="center">
         <div className="card">
           <p>O editor do Modo Avançado ainda não existe.</p>
-          <Link to="/projetos">← Voltar aos projetos</Link>
+          <Link to="/animacoes">← Voltar às animações</Link>
         </div>
       </div>
     );
@@ -552,7 +552,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
         : [{ label: 'Templates', to: '/templates' }, { label: meta.name }]
       : project.campaignId
         ? [{ label: 'Criativos Rápidos', to: '/criativos-rapidos' }, { label: campaignName ?? 'Campanha', to: `/criativos-rapidos/${project.campaignId}` }, { label: formatLabel }]
-        : [{ label: 'Projetos', to: '/projetos' }, { label: meta.name }],
+        : [{ label: 'Animações', to: '/animacoes' }, { label: meta.name }],
   );
 
   // ----- salvar -----

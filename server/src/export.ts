@@ -67,8 +67,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function zipNameFor(row: ExportRow, doc: ProjectDocument): { name: string | null; error?: string } {
   const format = findFormat(doc.formatId);
-  const client = row.client?.trim();
-  if (!client) return { name: null, error: 'Informe o cliente do projeto: ele faz parte do nome do ZIP.' };
+  const client = row.client?.trim() || null;
 
   try {
     if (row.media === 'divulgacao') {

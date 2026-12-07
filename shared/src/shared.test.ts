@@ -67,6 +67,13 @@ describe('nomes de ZIP', () => {
     );
   });
 
+  it('sem cliente, o trecho do cliente some do nome', () => {
+    const createdAt = new Date('2026-11-09T15:00:00Z');
+    expect(zipNameDivulgacao({ formatAbbr: 'bill', createdAt })).toBe('mdivul_bill_091126');
+    expect(zipNameAvulsa({ formato: 'bill', client: null, subject: 'Black Friday', createdAt })).toBe('mavul_bill_black-friday_091126');
+    expect(zipNameAvulsa({ formato: 'bill', client: '  ', subject: 'Black Friday', createdAt })).toBe('mavul_bill_black-friday_091126');
+  });
+
   it('usa a data no fuso de São Paulo', () => {
     // 02:00 UTC de 10/11 ainda é 23:00 de 09/11 em São Paulo.
     expect(formatDayMonthYear(new Date('2026-11-10T02:00:00Z'))).toBe('091126');

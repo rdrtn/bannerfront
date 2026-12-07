@@ -142,7 +142,7 @@ export function CampaignDetail() {
               ) : (
                 <button disabled>Baixar ZIP</button>
               )}
-              {can('projects:read') && <Link to={`/projetos/${c.id}`}><button>{can('projects:write') ? 'Editar no editor' : 'Ver no editor'}</button></Link>}
+              {can('projects:read') && <Link to={`/animacoes/${c.id}`}><button>{can('projects:write') ? 'Editar no editor' : 'Ver no editor'}</button></Link>}
             </div>
           </div>
         ))}

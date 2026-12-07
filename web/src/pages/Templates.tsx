@@ -126,7 +126,7 @@ export function Templates() {
                       <td><Status complete={p.status.complete} label={p.status.label} /></td>
                       <td>
                         {p.formats.map((f) => (
-                          <Link key={f.projectId} to={`/projetos/${f.projectId}`} className="fmt-link" title={f.complete ? 'Completo' : 'Incompleto'}>
+                          <Link key={f.projectId} to={`/animacoes/${f.projectId}`} className="fmt-link" title={f.complete ? 'Completo' : 'Incompleto'}>
                             <span className={`dot${f.complete ? ' ok' : ''}`} aria-hidden="true" />
                             {f.label}
                           </Link>
@@ -134,7 +134,7 @@ export function Templates() {
                       </td>
                       <td>{fmtDate(p.updatedAt)}</td>
                       <td className="right">
-                        {p.formats[0] && <Link to={`/projetos/${p.formats[0].projectId}`}><button>Abrir no editor</button></Link>}{' '}
+                        {p.formats[0] && <Link to={`/animacoes/${p.formats[0].projectId}`}><button>Abrir no editor</button></Link>}{' '}
                         {canWrite && <button onClick={() => void renamePack(p)}>Renomear</button>}{' '}
                         {canWrite && <button className="danger" onClick={() => void removePack(p)}>Excluir</button>}
                       </td>
@@ -155,12 +155,12 @@ export function Templates() {
                 <tbody>
                   {data.avulsos.map((t) => (
                     <tr key={t.id}>
-                      <td><Link to={`/projetos/${t.id}`}>{t.name}</Link></td>
+                      <td><Link to={`/animacoes/${t.id}`}>{t.name}</Link></td>
                       <td><Status complete={t.complete} label={t.label} /></td>
                       <td>{t.width}x{t.height}</td>
                       <td>{fmtDate(t.updatedAt)}</td>
                       <td className="right">
-                        <Link to={`/projetos/${t.id}`}><button>Abrir no editor</button></Link>{' '}
+                        <Link to={`/animacoes/${t.id}`}><button>Abrir no editor</button></Link>{' '}
                         {canWrite && <button className="danger" onClick={() => void removeAvulso(t)}>Excluir</button>}
                       </td>
                     </tr>
@@ -185,7 +185,7 @@ function NewPack() {
     setError(null);
     try {
       const r = await api<{ pack: { formats: { projectId: string }[] } }>('POST', '/api/template-packs', { name });
-      navigate(`/projetos/${r.pack.formats[0]!.projectId}`);
+      navigate(`/animacoes/${r.pack.formats[0]!.projectId}`);
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -222,7 +222,7 @@ function NewAvulso() {
         formatId,
         ...(custom ? { width, height } : {}),
       });
-      navigate(`/projetos/${r.project.id}`);
+      navigate(`/animacoes/${r.project.id}`);
     } catch (err) {
       setError(errorMessage(err));
     }

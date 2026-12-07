@@ -8,6 +8,9 @@
  *   Em dimensões livres, o formato é largura x altura (`970x250`); nos vídeos,
  *   é a abreviação do tipo (`pre15`, `dai60`...).
  *
+ * O cliente é opcional (banners sem logotipo de cliente): sem ele, o trecho sai do nome
+ * (`mdivul_bill_091126`, `mavul_bill_premio-melhores-do-ano_091126`).
+ *
  * A data é a de criação, no fuso de São Paulo. Os textos saem em minúsculas,
  * sem acentos, com espaços trocados por hífen.
  */
@@ -44,10 +47,17 @@ function requireSlug(label: string, value: string): string {
   return slug;
 }
 
+/** Trecho do cliente no nome: vazio quando o banner não tem cliente. */
+function clientPart(client: string | null | undefined): string[] {
+  const slug = client ? slugify(client) : '';
+  return slug ? [slug] : [];
+}
+
 export interface DivulgacaoNameInput {
   /** Abreviação do formato: `bill`, `rmd` ou `mobile`. */
   formatAbbr: string;
-  client: string;
+  /** Opcional. */
+  client?: string | null;
   createdAt: Date;
 }
 
@@ -55,7 +65,7 @@ export function zipNameDivulgacao(input: DivulgacaoNameInput): string {
   return [
     'mdivul',
     requireSlug('Formato', input.formatAbbr),
-    requireSlug('Cliente', input.client),
+    ...clientPart(input.client),
     formatDayMonthYear(input.createdAt),
   ].join('_');
 }
@@ -63,7 +73,8 @@ export function zipNameDivulgacao(input: DivulgacaoNameInput): string {
 export interface AvulsaNameInput {
   /** Abreviação do formato, tipo de vídeo ou dimensões (`970x250`). */
   formato: string;
-  client: string;
+  /** Opcional. */
+  client?: string | null;
   subject: string;
   createdAt: Date;
 }
@@ -72,7 +83,7 @@ export function zipNameAvulsa(input: AvulsaNameInput): string {
   return [
     'mavul',
     requireSlug('Formato', input.formato),
-    requireSlug('Cliente', input.client),
+    ...clientPart(input.client),
     requireSlug('Assunto', input.subject),
     formatDayMonthYear(input.createdAt),
   ].join('_');

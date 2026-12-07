@@ -226,7 +226,8 @@ describe.skipIf(!TEST_DATABASE_URL)('API (precisa de TEST_DATABASE_URL)', () => 
       expect(bill.json().project).toMatchObject({ formatId: 'billboard', width: 970, height: 250, version: 1, media: 'avulsa' });
 
       expect((await newProject(designer, { formatId: 'nao-existe' })).statusCode).toBe(400);
-      expect((await newProject(designer, { client: '' })).statusCode).toBe(400);
+      // cliente é opcional: vazio vira "sem cliente"
+      expect((await newProject(designer, { client: '' })).statusCode).toBe(201);
       expect((await newProject(designer, { subject: undefined })).statusCode).toBe(400);
       expect((await newProject(designer, { formatId: 'custom' })).statusCode).toBe(400);
       expect((await newProject(designer, { formatId: 'custom', width: 8, height: 8 })).statusCode).toBe(400);

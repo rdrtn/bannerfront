@@ -26,7 +26,7 @@ const fmtDate = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateSty
 
 export function Projects() {
   const { can } = useAuth();
-  useCrumbs([{ label: 'Projetos' }]);
+  useCrumbs([{ label: 'Animações' }]);
   // ?novo=avulsa|divulgacao abre o formulário já com a mídia escolhida (vem dos cards da Home)
   const [params] = useSearchParams();
   const novo = params.get('novo');
@@ -51,7 +51,7 @@ export function Projects() {
   }, [load]);
 
   async function remove(p: ProjectSummary) {
-    if (!confirm(`Excluir o projeto "${p.name}"? Esta ação não pode ser desfeita.`)) return;
+    if (!confirm(`Excluir a animação "${p.name}"? Esta ação não pode ser desfeita.`)) return;
     try {
       await api('DELETE', `/api/projects/${p.id}`);
       await load();
@@ -63,10 +63,10 @@ export function Projects() {
   return (
     <>
       <div className="row">
-        <h1>Projetos</h1>
+        <h1>Animações</h1>
         <div className="spacer" />
         <input type="search" placeholder="Buscar por nome, cliente ou assunto" value={q} onChange={(e) => setQ(e.target.value)} />
-        {can('projects:write') && <button className="primary" onClick={() => setCreating((v) => !v)}>{creating ? 'Fechar' : 'Novo projeto'}</button>}
+        {can('projects:write') && <button className="primary" onClick={() => setCreating((v) => !v)}>{creating ? 'Fechar' : 'Nova animação'}</button>}
       </div>
 
       {creating && <NewProject initialMedia={novo === 'divulgacao' ? 'divulgacao' : 'avulsa'} />}
@@ -76,7 +76,7 @@ export function Projects() {
         {projects === null ? (
           <p className="muted">Carregando…</p>
         ) : projects.length === 0 ? (
-          <p className="muted">Nenhum projeto ainda.</p>
+          <p className="muted">Nenhuma animação ainda.</p>
         ) : (
           <table>
             <thead>
@@ -86,10 +86,10 @@ export function Projects() {
               {projects.map((p) => (
                 <tr key={p.id}>
                   <td>
-                    {p.kind === 'basic' ? <Link to={`/projetos/${p.id}`}>{p.name}</Link> : p.name}
+                    {p.kind === 'basic' ? <Link to={`/animacoes/${p.id}`}>{p.name}</Link> : p.name}
                     {p.subject && <div className="muted small">{p.subject}</div>}
                   </td>
-                  <td>{p.client ?? '—'}</td>
+                  <td>{p.client ?? 'Sem cliente'}</td>
                   <td>{MEDIA_LABEL[p.media]}<div className="muted small">{KIND_LABEL[p.kind]}</div></td>
                   <td>{dimensionsLabel(p.width, p.height)}</td>
                   <td>{fmtDate(p.updatedAt)}</td>
@@ -132,14 +132,14 @@ function NewProject({ initialMedia }: { initialMedia: 'divulgacao' | 'avulsa' })
     try {
       const created = await api<{ project: { id: string } }>('POST', '/api/projects', {
         name,
-        clientId,
+        ...(clientId ? { clientId } : {}),
         subject: media === 'avulsa' ? subject : undefined,
         media,
         kind: 'basic',
         formatId,
         ...(custom ? { width, height } : {}),
       });
-      navigate(`/projetos/${created.project.id}`);
+      navigate(`/animacoes/${created.project.id}`);
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -147,7 +147,7 @@ function NewProject({ initialMedia }: { initialMedia: 'divulgacao' | 'avulsa' })
 
   return (
     <form className="card grid" onSubmit={submit}>
-      <label>Nome do projeto<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={160} /></label>
+      <label>Nome da animação<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={160} /></label>
       <label>
         Tipo de mídia
         <select value={media} onChange={(e) => changeMedia(e.target.value as 'divulgacao' | 'avulsa')}>
@@ -156,9 +156,9 @@ function NewProject({ initialMedia }: { initialMedia: 'divulgacao' | 'avulsa' })
         </select>
       </label>
       <label>
-        Cliente
-        <select value={clientId} onChange={(e) => setClientId(e.target.value)} required>
-          <option value="">Escolha…</option>
+        Cliente <span className="muted small">(opcional)</span>
+        <select value={clientId} onChange={(e) => setClientId(e.target.value)}>
+          <option value="">Sem cliente</option>
           {(clients ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
         {clients && clients.length === 0 && <span className="muted small">Nenhum cliente cadastrado. Cadastre no menu <Link to="/clientes">Clientes</Link>.</span>}
@@ -182,8 +182,8 @@ function NewProject({ initialMedia }: { initialMedia: 'divulgacao' | 'avulsa' })
         </div>
       )}
       {error && <p className="error">{error}</p>}
-      <p className="muted small">O projeto é criado no Modo Básico. O Modo Avançado chega numa fase posterior.</p>
-      <div><button className="primary">Criar projeto</button></div>
+      <p className="muted small">A animação é criada no Modo Básico. O Modo Avançado chega numa fase posterior.</p>
+      <div><button className="primary">Criar animação</button></div>
     </form>
   );
 }

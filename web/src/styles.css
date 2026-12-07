@@ -51,6 +51,8 @@ label.check input { margin-top: .2rem; }
 input, select, button { font: inherit; }
 input:not([type='checkbox']):not([type='file']), select { padding: .5rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
 input:focus, select:focus { outline: 2px solid #d9b3ff; border-color: var(--accent); }
+/* Caixas de busca: largas o bastante para o placeholder aparecer por inteiro */
+input[type='search'] { width: 26rem; max-width: 100%; min-width: 16rem; text-overflow: ellipsis; }
 button { padding: .45rem .9rem; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
 button:hover { background: var(--bg); }
 button:disabled { opacity: .6; cursor: default; }

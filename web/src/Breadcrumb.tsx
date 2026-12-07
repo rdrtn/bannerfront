@@ -22,7 +22,7 @@ export function CrumbsProvider({ children }: { children: ReactNode }) {
 
 /**
  * Cada página declara o próprio caminho a partir da Home (que sempre abre a trilha), montado pelo tipo
- * de página e não pelo histórico do navegador. Ex.: `useCrumbs([{ label: 'Projetos', to: '/projetos' }, { label: nome }])`.
+ * de página e não pelo histórico do navegador. Ex.: `useCrumbs([{ label: 'Animações', to: '/animacoes' }, { label: nome }])`.
  */
 export function useCrumbs(trail: Crumb[]) {
   const { setCrumbs } = useContext(Ctx);

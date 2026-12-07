@@ -48,7 +48,7 @@ export function PackTabs({ pack, currentProjectId, live, packLabel }: { pack: Pa
         return (
           <Link
             key={f.projectId}
-            to={`/projetos/${f.projectId}`}
+            to={`/animacoes/${f.projectId}`}
             role="tab"
             aria-selected={current}
             className={`pack-tab${current ? ' on' : ''}${ok ? ' ok' : ''}`}

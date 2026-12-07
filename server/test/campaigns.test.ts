@@ -144,9 +144,11 @@ describe.skipIf(!TEST_DATABASE_URL)('templates e campanhas (precisa de TEST_DATA
       expect(list.json().projects[0].client).toBe('ACSO Brasil');
     });
 
-    it('sem cliente (nem texto) é recusado, exceto template; template é genérico', async () => {
+    it('cliente é opcional; cliente inexistente é recusado; template é genérico', async () => {
       const { designer, clientId } = await setup();
-      expect((await call('POST', '/api/projects', designer, { name: 'P', subject: 'X', kind: 'basic', formatId: 'billboard' })).statusCode).toBe(400);
+      const semCliente = await call('POST', '/api/projects', designer, { name: 'P', subject: 'X', kind: 'basic', formatId: 'billboard' });
+      expect(semCliente.statusCode).toBe(201);
+      expect(semCliente.json().project).toMatchObject({ client: null, clientId: null });
       expect((await call('POST', '/api/projects', designer, { name: 'P', clientId: '00000000-0000-4000-8000-000000000000', subject: 'X', kind: 'basic', formatId: 'billboard' })).statusCode).toBe(400);
       const t = await call('POST', '/api/projects', designer, { name: 'T', media: 'avulsa', isTemplate: true, kind: 'basic', formatId: 'billboard' });
       expect(t.statusCode).toBe(201);

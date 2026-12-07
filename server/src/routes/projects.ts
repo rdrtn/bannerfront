@@ -172,9 +172,6 @@ export function registerProjectRoutes(app: FastifyInstance, { pool, config }: Ap
       clientId = body.data.clientId;
       clientName = found.rows[0].name;
     }
-    if (!clientName && !body.data.isTemplate) {
-      return reply.code(400).send({ error: 'invalid_request', message: 'Informe o cliente.' });
-    }
 
     const doc = createEmptyProject({ kind: body.data.kind, formatId, width, height });
     const templateInfo = body.data.isTemplate ? await computeTemplateInfo(pool, config, doc) : null;

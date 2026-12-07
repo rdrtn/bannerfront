@@ -57,7 +57,7 @@ const GROUPS: HomeGroup[] = [
   {
     title: 'Mídia avulsa',
     cards: [
-      { title: 'Criar Animação', description: 'Banner de qualquer tamanho, do zero.', icon: 'play', to: '/projetos?novo=avulsa', permission: 'projects:write' },
+      { title: 'Criar Animação', description: 'Banner de qualquer tamanho, do zero.', icon: 'play', to: '/animacoes?novo=avulsa', permission: 'projects:write' },
       { title: 'Criar template de animação', description: 'Template de um banner de formato livre.', icon: 'template', to: '/templates?novo=avulso', permission: 'templates:write' },
       { title: 'Usar template', description: 'Banner avulso a partir de um template.', icon: 'banner', to: '/criativos-rapidos/novo?midia=avulsa', permission: 'pieces:create' },
       { title: 'Converter banner para vídeo', description: 'Transforma um banner animado em MP4.', icon: 'convert', permission: 'pieces:create' },
@@ -81,7 +81,7 @@ const GROUPS: HomeGroup[] = [
   {
     title: 'Gerenciador de conteúdo',
     cards: [
-      { title: 'Projetos', description: 'Seus projetos de animação.', icon: 'folder', to: '/projetos', permission: 'projects:read' },
+      { title: 'Animações', description: 'Seus banners e animações.', icon: 'folder', to: '/animacoes', permission: 'projects:read' },
       { title: 'Clientes', description: 'Clientes e logotipos.', icon: 'users', to: '/clientes', permission: 'clients:read' },
       { title: 'Criativos Rápidos', description: 'Campanhas e banners já criados a partir de templates.', icon: 'grid', to: '/criativos-rapidos', permission: 'creatives:read' },
       { title: 'Opções do sistema', description: 'Fontes, preferências e administração.', icon: 'gear', to: '/sistema' },
@@ -119,7 +119,7 @@ function CardView({ card }: { card: HomeCard }) {
   );
 }
 
-/** Página inicial: cards do que o perfil logado pode fazer, mais os projetos mexidos por último. */
+/** Página inicial: cards do que o perfil logado pode fazer, mais os projetos mexidos por último (animações). */
 export function Home() {
   const { user, can } = useAuth();
   useCrumbs([]);
@@ -157,14 +157,14 @@ export function Home() {
           <h2>Continuar de onde parou</h2>
           <div className="recent">
             {recent.map((p) => (
-              <Link key={p.id} to={p.kind === 'basic' ? `/projetos/${p.id}` : '/projetos'} className="recent-item">
+              <Link key={p.id} to={p.kind === 'basic' ? `/animacoes/${p.id}` : '/animacoes'} className="recent-item">
                 <strong>{p.name}</strong>
                 <span className="muted small">{p.client ?? 'Sem cliente'} · {dimensionsLabel(p.width, p.height)}</span>
                 <span className="muted small">{fmtDate(p.updatedAt)}</span>
               </Link>
             ))}
           </div>
-          <Link to="/projetos" className="home-side-all">Ver todos os projetos →</Link>
+          <Link to="/animacoes" className="home-side-all">Ver todas as animações →</Link>
         </aside>
       )}
     </div>
