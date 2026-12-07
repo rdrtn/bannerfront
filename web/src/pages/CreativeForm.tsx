@@ -20,7 +20,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEven
 import { api, errorMessage } from '../api';
 import { assetUrl } from '../editor/Stage';
 import { BannerFrame, useFontsFor } from './BannerFrame';
-import { logoUrl, type ClientItem } from './Clients';
+import { availableVariants, logoUrl, VARIANT_LABEL, type ClientItem, type LogoVariant } from './Clients';
 
 // ---------------------------------------------------------------------------
 // Modelos de resposta da API
@@ -47,30 +47,11 @@ export interface TemplateChoices {
   avulsos: AvulsoChoice[];
 }
 
-/** Onde buscar o documento de cada formato (o template, ou o banner já criado quando se edita). */
+/** Onde buscar o documento de cada formato (o template). */
 interface FormatSource {
   formatId: string;
   label: string;
   projectId: string;
-}
-
-export interface EditTarget {
-  campaignId: string;
-  media: 'divulgacao' | 'avulsa';
-  name: string;
-  subject: string | null;
-  clientId: string;
-  headline: string;
-  ctaText: string;
-  logoId: string;
-  framing: Record<string, Framing>;
-  /** Ajuste do botão já aplicado aos banners (o formulário só aplica a diferença). */
-  ctaMove: Record<string, { dx: number; dy: number }>;
-  hero: { assetId: string; fileName: string; width: number; height: number };
-  /** Os banners já criados (um por formato). */
-  creatives: FormatSource[];
-  /** Template de origem, quando ainda existe: dá o enquadramento padrão ao trocar a foto. */
-  templateSources: FormatSource[];
 }
 
 interface Loaded {
@@ -122,29 +103,28 @@ function readImage(file: File): Promise<{ url: string; width: number; height: nu
 // ---------------------------------------------------------------------------
 
 interface Props {
-  mode: 'new' | 'edit';
-  /** Só no modo novo: os templates completos para escolher e o filtro de mídia. */
+  /** Os templates completos para escolher e o filtro de mídia. */
   choices?: TemplateChoices;
   media?: 'divulgacao' | 'avulsa' | null;
   initialChoice?: string;
-  edit?: EditTarget;
   onSubmit(form: FormData): Promise<void>;
   submitLabel: (formats: number) => string;
 }
 
-export function CreativeForm({ mode, choices, media, initialChoice, edit, onSubmit, submitLabel }: Props) {
+export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLabel }: Props) {
   const [clients, setClients] = useState<ClientItem[]>([]);
   const [choice, setChoice] = useState<string>(initialChoice ?? '');
-  const [name, setName] = useState(edit?.name ?? '');
-  const [clientId, setClientId] = useState(edit?.clientId ?? '');
-  const [logoId, setLogoId] = useState(edit?.logoId ?? '');
-  const [subject, setSubject] = useState(edit?.subject ?? '');
-  const [headline, setHeadline] = useState(edit?.headline ?? '');
-  const [ctaText, setCtaText] = useState(edit?.ctaText ?? '');
+  const [name, setName] = useState('');
+  const [clientId, setClientId] = useState('');
+  const [logoId, setLogoId] = useState('');
+  const [logoVariant, setLogoVariant] = useState<LogoVariant>('color');
+  const [subject, setSubject] = useState('');
+  const [headline, setHeadline] = useState('');
+  const [ctaText, setCtaText] = useState('');
   const [hero, setHero] = useState<HeroPick>(null);
   const [heroError, setHeroError] = useState<string | null>(null);
-  const [framing, setFraming] = useState<Record<string, Framing>>(edit?.framing ?? {});
-  const [move, setMove] = useState<Record<string, { dx: number; dy: number }>>(edit?.ctaMove ?? {});
+  const [framing, setFraming] = useState<Record<string, Framing>>({});
+  const [move, setMove] = useState<Record<string, { dx: number; dy: number }>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<string>('');
@@ -169,27 +149,24 @@ export function CreativeForm({ mode, choices, media, initialChoice, edit, onSubm
     return list;
   }, [choices, media]);
   useEffect(() => {
-    if (mode === 'new' && !choice && options.length === 1) setChoice(options[0]!.value);
-  }, [mode, choice, options]);
+    if (!choice && options.length === 1) setChoice(options[0]!.value);
+  }, [choice, options]);
 
-  const chosenPack = mode === 'new' && choice.startsWith('pack:') ? choices?.packs.find((p) => p.id === choice.slice(5)) : undefined;
-  const chosenAvulso = mode === 'new' && choice.startsWith('avulso:') ? choices?.avulsos.find((a) => a.id === choice.slice(7)) : undefined;
-  const isAvulsa = mode === 'edit' ? edit!.media === 'avulsa' : !!chosenAvulso;
+  const chosenPack = choice.startsWith('pack:') ? choices?.packs.find((p) => p.id === choice.slice(5)) : undefined;
+  const chosenAvulso = choice.startsWith('avulso:') ? choices?.avulsos.find((a) => a.id === choice.slice(7)) : undefined;
+  const isAvulsa = !!chosenAvulso;
 
   const sources: FormatSource[] = useMemo(() => {
-    if (mode === 'edit') return edit!.creatives;
     if (chosenPack) return chosenPack.formats.map((f) => ({ formatId: f.formatId, label: f.label, projectId: f.projectId }));
     if (chosenAvulso) return [{ formatId: chosenAvulso.formatId, label: chosenAvulso.formatLabel, projectId: chosenAvulso.id }];
     return [];
-  }, [mode, edit, chosenPack, chosenAvulso]);
+  }, [chosenPack, chosenAvulso]);
   const baseDocs = useFormatDocs(sources);
-  const templateDocs = useFormatDocs(mode === 'edit' ? edit!.templateSources : []);
-  const fonts = useFontsFor(useMemo(() => [...(baseDocs ?? []).map((d) => d.doc), ...(templateDocs ?? []).map((d) => d.doc)], [baseDocs, templateDocs]));
+  const fonts = useFontsFor(useMemo(() => (baseDocs ?? []).map((d) => d.doc), [baseDocs]));
 
   const usedSlots = useMemo(() => {
-    if (mode === 'edit') return ['headline', 'cta-text', 'logo', 'hero-image'];
     return chosenPack ? [...new Set(chosenPack.formats.flatMap((f) => f.slots))] : (chosenAvulso?.slots ?? []);
-  }, [mode, chosenPack, chosenAvulso]);
+  }, [chosenPack, chosenAvulso]);
 
   useEffect(() => {
     if (!tab || !sources.some((s) => s.formatId === tab)) setTab(sources[0]?.formatId ?? '');
@@ -199,8 +176,14 @@ export function CreativeForm({ mode, choices, media, initialChoice, edit, onSubm
   const logo = client?.logos.find((l) => l.id === logoId);
   useEffect(() => {
     // Ao trocar de cliente, o logotipo passa a ser o primeiro dele.
-    if (mode === 'new' && client && !client.logos.some((l) => l.id === logoId)) setLogoId(client.logos[0]?.id ?? '');
-  }, [mode, client, logoId]);
+    if (client && !client.logos.some((l) => l.id === logoId)) setLogoId(client.logos[0]?.id ?? '');
+  }, [client, logoId]);
+  // A versão escolhida precisa existir no logotipo; senão volta ao colorido.
+  useEffect(() => {
+    if (logo && !availableVariants(logo).includes(logoVariant)) setLogoVariant('color');
+  }, [logo, logoVariant]);
+  /** Dados da imagem do logotipo na versão escolhida. */
+  const logoFile = logo ? (logoVariant === 'color' ? logo : (logo.variants[logoVariant as 'black' | 'white'] ?? logo)) : null;
 
   // ----- imagem principal -----
   async function pickHero(file: File | undefined) {
@@ -221,15 +204,15 @@ export function CreativeForm({ mode, choices, media, initialChoice, edit, onSubm
       setHeroError(errorMessage(err));
     }
   }
-  const heroDims = hero ?? (mode === 'edit' ? edit!.hero : null);
+  const heroDims = hero;
 
   // ----- documentos do preview (os mesmos campos e ajustes que o servidor aplica) -----
   const previews = useMemo(() => {
     if (!baseDocs) return null;
     return baseDocs.map(({ source, doc }) => {
-      const tpl = templateDocs?.find((t) => t.source.formatId === source.formatId)?.doc ?? null;
-      const logoSlot: (SlotImage & { logoId: string }) | null = logo
-        ? { logoId: logo.id, assetId: 'logo-local', asset: { kind: 'image', fileName: logo.fileName, mimeType: 'image/png', width: logo.width, height: logo.height, bytes: logo.bytes } }
+      const tpl = doc;
+      const logoSlot: (SlotImage & { logoId: string }) | null = logo && logoFile
+        ? { logoId: logo.id, assetId: 'logo-local', asset: { kind: 'image', fileName: logoFile.fileName, mimeType: 'image/png', width: logoFile.width, height: logoFile.height, bytes: logoFile.bytes } }
         : null;
       const heroSlot: SlotImage | null = hero
         ? { assetId: 'hero-local', asset: { kind: 'image', fileName: hero.file.name, mimeType: hero.file.type === 'image/jpeg' ? 'image/jpeg' : hero.file.type === 'image/webp' ? 'image/webp' : 'image/png', width: hero.width, height: hero.height, bytes: hero.file.size } }
@@ -240,25 +223,20 @@ export function CreativeForm({ mode, choices, media, initialChoice, edit, onSubm
       const fields: CampaignFields = {
         headline: headline.trim() || null,
         ctaText: ctaText.trim() || null,
-        logo: mode === 'edit' && logo?.id === edit!.logoId ? null : logoSlot,
+        logo: logoSlot,
         hero: heroSlot,
         heroFraming,
-        // No preview de uma edição o banner já tem o ajuste anterior: aplica-se só a diferença.
-        ctaMove: (() => {
-          const now = move[source.formatId] ?? { dx: 0, dy: 0 };
-          const before = (mode === 'edit' ? edit!.ctaMove[source.formatId] : null) ?? { dx: 0, dy: 0 };
-          return { dx: now.dx - before.dx, dy: now.dy - before.dy };
-        })(),
+        ctaMove: move[source.formatId] ?? { dx: 0, dy: 0 },
       };
       const fit = textFitters(doc, doc, fonts, [], source.label);
       const applied = applyCampaignFields(doc, fields, fit);
       const localAssets: Record<string, string> = {};
       if (hero) localAssets['hero-local'] = hero.url;
-      if (logo) localAssets['logo-local'] = logoUrl(logo.id);
+      if (logo) localAssets['logo-local'] = logoUrl(logo.id, logoVariant, logoFile?.bytes);
       const assetSrc = (id: string) => localAssets[id] ?? (id in doc.assets ? assetUrl(source.projectId, id) : null);
       return { source, doc: applied.doc, assetSrc, usesHero: applied.applied['hero-image'] > 0 || doc.layers.some((l) => l.visible && l.templateSlot === 'hero-image') };
     });
-  }, [baseDocs, templateDocs, fonts, headline, ctaText, logo, hero, framing, move, mode, edit]);
+  }, [baseDocs, fonts, headline, ctaText, logo, logoFile, logoVariant, hero, framing, move]);
 
   const current = previews?.find((p) => p.source.formatId === tab) ?? null;
   const heroLayer = current?.doc.layers.find((l): l is Extract<Layer, { type: 'image' }> => l.type === 'image' && l.visible && l.templateSlot === 'hero-image') ?? null;
@@ -328,14 +306,14 @@ export function CreativeForm({ mode, choices, media, initialChoice, edit, onSubm
 
   // ----- envio -----
   const missing: string[] = [];
-  if (mode === 'new' && !choice) missing.push('o template');
+  if (!choice) missing.push('o template');
   if (!name.trim()) missing.push('o nome da campanha');
   if (!clientId) missing.push('o cliente');
   if (isAvulsa && !subject.trim()) missing.push('o assunto');
   if (clientId && !logoId) missing.push('o logotipo do cliente');
   if (SLOT_USED(usedSlots, 'headline') && !headline.trim()) missing.push('a chamada');
   if (SLOT_USED(usedSlots, 'cta-text') && !ctaText.trim()) missing.push('o texto do botão');
-  if (mode === 'new' && !hero) missing.push('a imagem principal');
+  if (!hero) missing.push('a imagem principal');
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -344,35 +322,21 @@ export function CreativeForm({ mode, choices, media, initialChoice, edit, onSubm
     setBusy(true);
     try {
       const form = new FormData();
-      const payload: Record<string, unknown> =
-        mode === 'new'
-          ? {
-              name,
-              clientId,
-              ...(chosenPack ? { packId: chosenPack.id } : { templateId: chosenAvulso!.id }),
-              ...(isAvulsa ? { subject } : {}),
-              headline: headline.trim(),
-              ctaText: ctaText.trim(),
-              logoId,
-              framing,
-              ctaMove: move,
-            }
-          : {
-              name,
-              ...(isAvulsa ? { subject } : {}),
-              headline: headline.trim(),
-              ctaText: ctaText.trim(),
-              logoId,
-              framing,
-              ctaMove: move,
-            };
+      const payload: Record<string, unknown> = {
+        name,
+        clientId,
+        ...(chosenPack ? { packId: chosenPack.id } : { templateId: chosenAvulso!.id }),
+        ...(isAvulsa ? { subject } : {}),
+        headline: headline.trim(),
+        ctaText: ctaText.trim(),
+        logoId,
+        logoVariant,
+        framing,
+        ctaMove: move,
+      };
       form.set('payload', JSON.stringify(payload));
       if (hero) form.set('hero', hero.file);
       await onSubmit(form);
-      if (mode === 'edit') {
-        setHero(null);
-        if (heroInput.current) heroInput.current.value = '';
-      }
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -380,38 +344,32 @@ export function CreativeForm({ mode, choices, media, initialChoice, edit, onSubm
     }
   }
 
-  const formatCount = sources.length || (mode === 'edit' ? edit!.creatives.length : 0);
+  const formatCount = sources.length;
 
   return (
     <form className="studio" onSubmit={submit}>
       <div className="card studio-form">
-        {mode === 'new' && (
-          <label>
-            Template
-            <select value={choice} onChange={(e) => { setChoice(e.target.value); setFraming({}); }} required>
-              <option value="">Escolha um template…</option>
-              {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
-            {options.length === 0 && choices && (
-              <span className="muted small">Ainda não há template completo. Um Designer cria no menu Templates; rascunhos (formatos faltando) não aparecem aqui.</span>
-            )}
-          </label>
-        )}
-        {mode === 'new' && !choice ? (
+        <label>
+          Template
+          <select value={choice} onChange={(e) => { setChoice(e.target.value); setFraming({}); }} required>
+            <option value="">Escolha um template…</option>
+            {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+          {options.length === 0 && choices && (
+            <span className="muted small">Ainda não há template completo. Um Designer cria no menu Templates; rascunhos (formatos faltando) não aparecem aqui.</span>
+          )}
+        </label>
+        {!choice ? (
           <p className="muted small">Escolha o template para ver os campos que ele usa.</p>
         ) : (
           <>
             <label>Nome da campanha<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={160} placeholder="Ex.: Prêmio Melhores do Ano" /></label>
             <label>
               Cliente
-              {mode === 'edit' ? (
-                <input value={client?.name ?? ''} disabled />
-              ) : (
-                <select value={clientId} onChange={(e) => setClientId(e.target.value)} required>
-                  <option value="">Escolha…</option>
-                  {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-              )}
+              <select value={clientId} onChange={(e) => setClientId(e.target.value)} required>
+                <option value="">Escolha…</option>
+                {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
             </label>
             {isAvulsa && <label>Assunto<input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={120} placeholder="Ex.: Black Friday" /></label>}
             {SLOT_USED(usedSlots, 'logo') && (
@@ -426,9 +384,21 @@ export function CreativeForm({ mode, choices, media, initialChoice, edit, onSubm
                     <select value={logoId} onChange={(e) => setLogoId(e.target.value)}>
                       {client.logos.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
                     </select>
-                    {logoId && <img src={logoUrl(logoId)} alt="" className="logo-pick" />}
+                    {logoId && <img src={logoUrl(logoId, logoVariant, logoFile?.bytes)} alt="" className={`logo-pick${logoVariant === 'white' ? ' on-dark' : ''}`} />}
                   </span>
                 )}
+              </label>
+            )}
+            {SLOT_USED(usedSlots, 'logo') && logo && (
+              <label>
+                Versão do logotipo
+                <select value={logoVariant} onChange={(e) => setLogoVariant(e.target.value as LogoVariant)}>
+                  {(['color', 'black', 'white'] as const).map((v) => {
+                    const has = availableVariants(logo).includes(v);
+                    return <option key={v} value={v} disabled={!has}>{VARIANT_LABEL[v]}{has ? '' : ' (indisponível: gere ou envie em Clientes)'}</option>;
+                  })}
+                </select>
+                <span className="muted small">Colorido, preto ou branco: use o branco sobre fundos escuros e o preto sobre fundos claros.</span>
               </label>
             )}
             {SLOT_USED(usedSlots, 'headline') && (
@@ -452,9 +422,7 @@ export function CreativeForm({ mode, choices, media, initialChoice, edit, onSubm
                 <span className="muted small">
                   {hero
                     ? `${hero.file.name} · ${hero.width}x${hero.height}`
-                    : mode === 'edit'
-                      ? `Atual: ${edit!.hero.fileName} (${edit!.hero.width}x${edit!.hero.height}). Envie outra para trocar: o enquadramento volta ao padrão do template.`
-                      : `Mínimo ${HERO_MIN.width}x${HERO_MIN.height}, qualquer proporção. Fotos muito grandes são reduzidas automaticamente.`}
+                    : `Mínimo ${HERO_MIN.width}x${HERO_MIN.height}, qualquer proporção. Fotos muito grandes são reduzidas automaticamente.`}
                 </span>
                 {heroError && <span className="error small">{heroError}</span>}
               </label>

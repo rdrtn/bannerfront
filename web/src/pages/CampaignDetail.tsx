@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
 import { useCrumbs } from '../Breadcrumb';
-import { CreativeForm, type EditTarget } from './CreativeForm';
 
 interface Report {
   ok: boolean;
@@ -142,7 +141,7 @@ export function CampaignDetail() {
               ) : (
                 <button disabled>Baixar ZIP</button>
               )}
-              {can('projects:read') && <Link to={`/animacoes/${c.id}`}><button>{can('projects:write') ? 'Editar no editor' : 'Ver no editor'}</button></Link>}
+              {can('projects:read') && <Link to={`/animacoes/${c.id}`}><button>{can('projects:write') ? 'Editar banner' : 'Ver banner'}</button></Link>}
             </div>
           </div>
         ))}
@@ -150,7 +149,6 @@ export function CampaignDetail() {
         ))}
       </div>
 
-      {can('pieces:create') && <EditFields detail={data} onSaved={(d, w) => { setData(d); setNotes(w); }} />}
     </>
   );
 }
@@ -183,68 +181,5 @@ function ReportView({ report }: { report: Report }) {
       {report.errors.map((e, i) => <p className="error small" key={`e${i}`}>{e}</p>)}
       {report.warnings.map((w, i) => <p className="warn small" key={`w${i}`}>⚠ {w}</p>)}
     </div>
-  );
-}
-
-function EditFields({ detail, onSaved }: { detail: Detail; onSaved(d: Detail, warnings: string[]): void }) {
-  const { campaign, creatives } = detail;
-  const [templateSources, setTemplateSources] = useState<EditTarget['templateSources'] | null>(null);
-
-  // Os formatos do template de origem (se ainda existir) dão o enquadramento padrão ao trocar a foto.
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        if (campaign.packId) {
-          const r = await api<{ pack: { formats: { projectId: string; formatId: string; label: string }[] } }>('GET', `/api/template-packs/${campaign.packId}`);
-          if (!cancelled) setTemplateSources(r.pack.formats.map((f) => ({ formatId: f.formatId, label: f.label, projectId: f.projectId })));
-        } else if (campaign.templateId && creatives[0]) {
-          if (!cancelled) setTemplateSources([{ formatId: creatives[0].formatId, label: creatives[0].formatLabel, projectId: campaign.templateId }]);
-        } else if (!cancelled) setTemplateSources([]);
-      } catch {
-        if (!cancelled) setTemplateSources([]);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [campaign.packId, campaign.templateId, creatives]);
-
-  if (!campaign.fields.hero || !campaign.clientId || !campaign.fields.logo || templateSources === null) return null;
-  const target: EditTarget = {
-    campaignId: campaign.id,
-    media: campaign.media,
-    name: campaign.name,
-    subject: campaign.subject,
-    clientId: campaign.clientId,
-    headline: campaign.fields.headline ?? '',
-    ctaText: campaign.fields.ctaText ?? '',
-    logoId: campaign.fields.logo.logoId,
-    framing: campaign.fields.framing,
-    ctaMove: campaign.fields.ctaMove ?? {},
-    hero: campaign.fields.hero,
-    creatives: creatives.map((c) => ({ formatId: c.formatId, label: c.formatLabel, projectId: c.id })),
-    templateSources,
-  };
-
-  async function submit(form: FormData) {
-    const r = await api<Detail & { warnings: string[] }>('PUT', `/api/campaigns/${campaign.id}`, form);
-    onSaved({ campaign: r.campaign, creatives: r.creatives }, r.warnings);
-  }
-
-  return (
-    <>
-      <h2 style={{ marginTop: '1.5rem' }}>Editar campos</h2>
-      <p className="muted small" style={{ marginTop: 0 }}>
-        Ao atualizar, os banners recebem os novos textos e imagens. Ajustes de posição e animação feitos no editor continuam. Trocar a imagem principal reinicia o enquadramento.
-      </p>
-      <CreativeForm
-        key={`${campaign.id}:${campaign.updatedAt}`}
-        mode="edit"
-        edit={target}
-        onSubmit={submit}
-        submitLabel={(n) => (n > 1 ? `Atualizar os ${n} banners` : 'Atualizar o banner')}
-      />
-    </>
   );
 }

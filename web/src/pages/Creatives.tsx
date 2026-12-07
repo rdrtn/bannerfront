@@ -119,7 +119,6 @@ export function NewCreative() {
         <p className="muted">Carregando…</p>
       ) : (
         <CreativeForm
-          mode="new"
           choices={choices}
           media={media}
           onSubmit={submit}

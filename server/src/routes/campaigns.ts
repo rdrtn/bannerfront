@@ -31,7 +31,8 @@ import { buildExport, loadFonts, type ExportReport, type ExportRow } from '../ex
 import { ImageError, inspectImage, prepareHero, type ImageInfo } from '../images.js';
 import { assetPath, assetsDir, MIME_BY_EXT } from '../storage.js';
 import { avulsoStatusOf, packStatusOf, readInfo, type PackFormatRow } from '../templateInfo.js';
-import { logoFilePath } from './clients.js';
+import { resolveLogoFile } from './clients.js';
+import { VARIANT_LABEL, type LogoVariant } from '../logoVariants.js';
 import type { AppContext } from '../app.js';
 
 interface CampaignRow {
@@ -54,7 +55,7 @@ interface CampaignRow {
 interface StoredFields {
   headline?: string | null;
   ctaText?: string | null;
-  logo?: (SlotImage & { logoId: string }) | null;
+  logo?: (SlotImage & { logoId: string; /** Versão usada: colorido (padrão), preto ou branco. */ variant?: LogoVariant }) | null;
   hero?: (SlotImage & { original?: { width: number; height: number } }) | null;
   /** Enquadramento da imagem principal escolhido em cada formato (só os que foram mexidos). */
   framing?: Record<string, Framing>;
@@ -123,6 +124,8 @@ const payloadSchema = z.object({
   headline: fieldSchemas.headline,
   ctaText: fieldSchemas.ctaText,
   logoId: z.uuid('Escolha o logotipo do cliente.'),
+  /** Versão do logotipo: colorido, preto ou branco. */
+  logoVariant: z.enum(['color', 'black', 'white']).default('color'),
   subject: fieldSchemas.subject.optional(),
   framing: fieldSchemas.framing.optional(),
   ctaMove: fieldSchemas.ctaMove.optional(),
@@ -134,6 +137,7 @@ const updatePayloadSchema = z
     headline: fieldSchemas.headline,
     ctaText: fieldSchemas.ctaText,
     logoId: z.uuid().nullable(),
+    logoVariant: z.enum(['color', 'black', 'white']),
     subject: fieldSchemas.subject,
     framing: fieldSchemas.framing,
     ctaMove: fieldSchemas.ctaMove,
@@ -280,7 +284,7 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
     fields: {
       headline: c.fields.headline ?? null,
       ctaText: c.fields.ctaText ?? null,
-      logo: c.fields.logo ? { logoId: c.fields.logo.logoId } : null,
+      logo: c.fields.logo ? { logoId: c.fields.logo.logoId, variant: c.fields.logo.variant ?? 'color' } : null,
       hero: c.fields.hero
         ? { assetId: c.fields.hero.assetId, fileName: c.fields.hero.asset.fileName, width: c.fields.hero.asset.width, height: c.fields.hero.asset.height }
         : null,
@@ -385,19 +389,17 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
     }
     const subject = media === 'avulsa' ? (input.subject ?? null) : null;
 
-    // Logotipo do cliente.
-    const logo = await pool.query<{ id: string; ext: 'png' | 'jpg' | 'webp'; mime_type: ImageInfo['mimeType']; file_name: string; width: number; height: number; bytes: number }>(
-      'SELECT id, ext, mime_type, file_name, width, height, bytes FROM client_logos WHERE id = $1 AND client_id = $2',
-      [input.logoId, input.clientId],
-    );
-    const l = logo.rows[0];
-    if (!l) return reply.code(400).send(bad('Esse logotipo não é do cliente escolhido.'));
-    const logoInfo: ImageInfo = { ext: l.ext, mimeType: l.mime_type, width: l.width, height: l.height };
-    const logoFile = { path: logoFilePath(config.dataDir, l), info: logoInfo };
+    // Logotipo do cliente, na versão escolhida (colorido, preto ou branco).
+    const colorLogo = await resolveLogoFile(pool, config.dataDir, input.logoId, 'color', input.clientId);
+    if (!colorLogo) return reply.code(400).send(bad('Esse logotipo não é do cliente escolhido.'));
+    const resolvedLogo = await resolveLogoFile(pool, config.dataDir, input.logoId, input.logoVariant, input.clientId);
+    if (!resolvedLogo) return reply.code(400).send(bad(`Esse logotipo não tem a versão ${VARIANT_LABEL[input.logoVariant]}. Gere ou envie em Clientes.`));
+    const logoInfo: ImageInfo = { ext: resolvedLogo.ext, mimeType: resolvedLogo.mimeType, width: resolvedLogo.width, height: resolvedLogo.height };
+    const logoFile = { path: resolvedLogo.path, info: logoInfo };
     const fields: StoredFields = {
       headline: input.headline,
       ctaText: input.ctaText,
-      logo: { logoId: l.id, assetId: newAssetId(), asset: toAsset(logoInfo, l.file_name, l.bytes) },
+      logo: { logoId: input.logoId, variant: input.logoVariant, assetId: newAssetId(), asset: toAsset(logoInfo, resolvedLogo.fileName, resolvedLogo.bytes) },
       hero: null,
       framing: {},
       ctaMove: {},
@@ -496,17 +498,18 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
       changed.ctaText = input.ctaText;
     }
     let logoFile: { path: string; ext: ImageInfo['ext'] } | null = null;
-    if (input.logoId && input.logoId !== campaign.fields.logo?.logoId) {
-      const logo = await pool.query<{ id: string; ext: 'png' | 'jpg' | 'webp'; mime_type: ImageInfo['mimeType']; file_name: string; width: number; height: number; bytes: number }>(
-        'SELECT id, ext, mime_type, file_name, width, height, bytes FROM client_logos WHERE id = $1 AND client_id IS NOT DISTINCT FROM $2',
-        [input.logoId, campaign.client_id],
-      );
-      const l = logo.rows[0];
-      if (!l) return reply.code(400).send(bad('Esse logotipo não é do cliente da campanha.'));
-      const info: ImageInfo = { ext: l.ext, mimeType: l.mime_type, width: l.width, height: l.height };
-      next.logo = { logoId: l.id, assetId: newAssetId(), asset: toAsset(info, l.file_name, l.bytes) };
+    const currentLogo = campaign.fields.logo ?? null;
+    const wantedLogoId = input.logoId ?? currentLogo?.logoId ?? null;
+    const wantedVariant: LogoVariant = input.logoVariant ?? currentLogo?.variant ?? 'color';
+    if (wantedLogoId && (wantedLogoId !== currentLogo?.logoId || wantedVariant !== (currentLogo?.variant ?? 'color'))) {
+      const colorLogo = campaign.client_id ? await resolveLogoFile(pool, config.dataDir, wantedLogoId, 'color', campaign.client_id) : null;
+      if (!colorLogo) return reply.code(400).send(bad('Esse logotipo não é do cliente da campanha.'));
+      const l = await resolveLogoFile(pool, config.dataDir, wantedLogoId, wantedVariant, campaign.client_id);
+      if (!l) return reply.code(400).send(bad(`Esse logotipo não tem a versão ${VARIANT_LABEL[wantedVariant]}. Gere ou envie em Clientes.`));
+      const info: ImageInfo = { ext: l.ext, mimeType: l.mimeType, width: l.width, height: l.height };
+      next.logo = { logoId: wantedLogoId, variant: wantedVariant, assetId: newAssetId(), asset: toAsset(info, l.fileName, l.bytes) };
       changed.logo = next.logo;
-      logoFile = { path: logoFilePath(config.dataDir, l), ext: l.ext };
+      logoFile = { path: l.path, ext: l.ext };
     }
     let heroUpload: Extract<HeroResult, { ok: true }> | null = null;
     if (form.hero) {

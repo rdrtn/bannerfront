@@ -273,6 +273,53 @@ describe.skipIf(!TEST_DATABASE_URL)('templates e campanhas (precisa de TEST_DATA
       expect((await call('GET', '/api/projects', designer)).json().projects).toHaveLength(0);
     });
 
+    it('versão do logotipo: colorido, preto ou branco; versão inexistente é recusada; dá para trocar depois', async () => {
+      const { operacional, designer, fontId, clientId, logoId: opaqueLogoId } = await setup();
+      const packId = await makePack(designer, fontId);
+      const transparent = await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150"><circle cx="75" cy="75" r="60" fill="#c0392b"/></svg>')).png().toBuffer();
+      const up = await upload(designer, 'POST', `/api/clients/${clientId}/logos`, { label: 'Vazado' }, { name: 'vazado.png', data: transparent });
+      expect(up.json().autoVariants).toBe(true);
+      const logoId = up.json().logo.id as string;
+
+      const centre = async (projectId: string, assetId: string) => {
+        const file = await call('GET', `/api/projects/${projectId}/assets/${assetId}`, designer);
+        const { data, info } = await sharp(file.rawPayload).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+        const i = (Math.floor(info.height / 2) * info.width + Math.floor(info.width / 2)) * 4;
+        return [data[i], data[i + 1], data[i + 2]];
+      };
+
+      // sem informar a versão vale o colorido
+      const plain = (await newCampaign(operacional, clientId, logoId, { packId })).json();
+      expect(plain.campaign.fields.logo).toMatchObject({ logoId, variant: 'color' });
+      const plainDoc = await docOf(designer, plain.creatives[0].id);
+      expect(await centre(plain.creatives[0].id, byId(plainDoc).logo.assetId)).toEqual([0xc0, 0x39, 0x2b]);
+
+      const black = await newCampaign(operacional, clientId, logoId, { packId }, { logoVariant: 'black' });
+      expect(black.statusCode).toBe(201);
+      expect(black.json().campaign.fields.logo).toMatchObject({ logoId, variant: 'black' });
+      for (const c of black.json().creatives) {
+        const d = await docOf(designer, c.id);
+        expect(await centre(c.id, byId(d).logo.assetId)).toEqual([0, 0, 0]);
+      }
+
+      // logotipo opaco (sem versões): só o colorido existe
+      const missing = await newCampaign(operacional, clientId, opaqueLogoId, { packId }, { logoVariant: 'white' });
+      expect(missing.statusCode).toBe(400);
+      expect(missing.json().message).toMatch(/versão branco/);
+      expect((await newCampaign(operacional, clientId, logoId, { packId }, { logoVariant: 'roxo' })).statusCode).toBe(400);
+
+      // troca de versão na edição: os banners recebem o novo logotipo
+      const id = black.json().campaign.id as string;
+      const swap = await upload(operacional, 'PUT', `/api/campaigns/${id}`, { payload: JSON.stringify({ logoVariant: 'white' }) });
+      expect(swap.statusCode).toBe(200);
+      expect(swap.json().campaign.fields.logo).toMatchObject({ logoId, variant: 'white' });
+      for (const c of swap.json().creatives) {
+        const d = await docOf(designer, c.id);
+        expect(await centre(c.id, byId(d).logo.assetId)).toEqual([255, 255, 255]);
+      }
+      expect((await upload(operacional, 'PUT', `/api/campaigns/${id}`, { payload: JSON.stringify({ logoVariant: 'white', logoId: opaqueLogoId }) })).statusCode).toBe(400);
+    });
+
     it('exporta a foto recortada no que aparece (com zoom) e sem transformação no HTML', async () => {
       const { operacional, designer, fontId, clientId, logoId } = await setup();
       const packId = await makePack(designer, fontId);
