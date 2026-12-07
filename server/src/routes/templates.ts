@@ -147,6 +147,88 @@ export function registerTemplateRoutes(app: FastifyInstance, { pool, config }: A
     return { pack: packJson(rows[0], formats.get(rows[0].id) ?? []) };
   });
 
+  /** Copia os arquivos de imagem de um template para o novo (os ids das imagens no documento continuam valendo). */
+  async function copyAssets(fromId: string, toId: string): Promise<void> {
+    await fs.cp(assetsDir(config, fromId), assetsDir(config, toId), { recursive: true }).catch((err: NodeJS.ErrnoException) => {
+      if (err.code !== 'ENOENT') throw err;
+    });
+  }
+
+  /** Duplica o pacote de divulgação (os 3 formatos, com documentos e imagens) com um novo nome. */
+  app.post<{ Params: { id: string } }>('/api/template-packs/:id/duplicate', { preHandler: requirePermission('templates:write') }, async (request, reply) => {
+    if (!uuid.safeParse(request.params.id).success) return reply.code(404).send(notFound);
+    const body = nameBody.safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: 'invalid_request', message: body.error.issues[0]?.message ?? 'Dados inválidos.' });
+    const source = await pool.query('SELECT 1 FROM template_packs WHERE id = $1', [request.params.id]);
+    if (!source.rowCount) return reply.code(404).send(notFound);
+    const originals = (
+      await pool.query<{ id: string; format_id: string; width: number; height: number; schema_version: number; data: unknown; template_info: unknown }>(
+        'SELECT id, format_id, width, height, schema_version, data, template_info FROM projects WHERE pack_id = $1',
+        [request.params.id],
+      )
+    ).rows;
+
+    const client = await pool.connect();
+    const created: string[] = [];
+    try {
+      await client.query('BEGIN');
+      const pack = (
+        await client.query<PackRow>('INSERT INTO template_packs (name, created_by) VALUES ($1, $2) RETURNING id, name, created_at, updated_at', [body.data.name, request.user!.id])
+      ).rows[0]!;
+      const rows: PackFormatRow[] = [];
+      for (const o of originals) {
+        const label = findFormat(o.format_id)?.label ?? o.format_id;
+        const inserted = await client.query<{ id: string }>(
+          `INSERT INTO projects (name, client, client_id, is_template, pack_id, template_info, media, kind, format_id, width, height, schema_version, data, created_by, updated_by)
+           VALUES ($1, NULL, NULL, true, $2, $3, 'divulgacao', 'basic', $4, $5, $6, $7, $8, $9, $9) RETURNING id`,
+          [`${body.data.name} — ${label}`, pack.id, JSON.stringify(o.template_info), o.format_id, o.width, o.height, o.schema_version, JSON.stringify(o.data), request.user!.id],
+        );
+        const id = inserted.rows[0]!.id;
+        created.push(id);
+        await copyAssets(o.id, id);
+        rows.push({ id, format_id: o.format_id, template_info: o.template_info });
+      }
+      await client.query('COMMIT');
+      await audit(pool, request.user!.id, 'template_pack_duplicated', 'template_pack', pack.id, { name: pack.name, from: request.params.id });
+      return reply.code(201).send({ pack: packJson(pack, rows) });
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      await Promise.all(created.map((id) => fs.rm(assetsDir(config, id), { recursive: true, force: true })));
+      throw err;
+    } finally {
+      client.release();
+    }
+  });
+
+  /** Duplica um template avulso (documento e imagens) com um novo nome. */
+  app.post<{ Params: { id: string } }>('/api/templates/:id/duplicate', { preHandler: requirePermission('templates:write') }, async (request, reply) => {
+    if (!uuid.safeParse(request.params.id).success) return reply.code(404).send(notFound);
+    const body = nameBody.safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: 'invalid_request', message: body.error.issues[0]?.message ?? 'Dados inválidos.' });
+    const original = (
+      await pool.query<{ id: string; format_id: string; width: number; height: number; schema_version: number; kind: string; data: unknown; template_info: unknown }>(
+        'SELECT id, format_id, width, height, schema_version, kind, data, template_info FROM projects WHERE id = $1 AND is_template AND pack_id IS NULL',
+        [request.params.id],
+      )
+    ).rows[0];
+    if (!original) return reply.code(404).send(notFound);
+    const { rows } = await pool.query<AvulsoRow>(
+      `INSERT INTO projects (name, client, client_id, is_template, pack_id, template_info, media, kind, format_id, width, height, schema_version, data, created_by, updated_by)
+       VALUES ($1, NULL, NULL, true, NULL, $2, 'avulsa', $3, $4, $5, $6, $7, $8, $9, $9)
+       RETURNING id, name, format_id, width, height, template_info, created_at, updated_at`,
+      [body.data.name, JSON.stringify(original.template_info), original.kind, original.format_id, original.width, original.height, original.schema_version, JSON.stringify(original.data), request.user!.id],
+    );
+    try {
+      await copyAssets(original.id, rows[0]!.id);
+    } catch (err) {
+      await pool.query('DELETE FROM projects WHERE id = $1', [rows[0]!.id]);
+      await fs.rm(assetsDir(config, rows[0]!.id), { recursive: true, force: true });
+      throw err;
+    }
+    await audit(pool, request.user!.id, 'template_duplicated', 'project', rows[0]!.id, { name: body.data.name, from: original.id });
+    return reply.code(201).send({ template: avulsoJson(rows[0]!) });
+  });
+
   app.delete<{ Params: { id: string } }>('/api/template-packs/:id', { preHandler: requirePermission('templates:write') }, async (request, reply) => {
     if (!uuid.safeParse(request.params.id).success) return reply.code(404).send(notFound);
     const ids = (await pool.query<{ id: string }>('SELECT id FROM projects WHERE pack_id = $1', [request.params.id])).rows.map((r) => r.id);

@@ -71,6 +71,15 @@ export function Templates() {
       setError(errorMessage(err));
     }
   }
+  /** Template aberto na janela "Duplicar template" (pacote ou avulso). */
+  const [duplicating, setDuplicating] = useState<{ kind: 'pack' | 'avulso'; id: string; name: string } | null>(null);
+  async function duplicate(name: string) {
+    if (!duplicating) return;
+    const url = duplicating.kind === 'pack' ? `/api/template-packs/${duplicating.id}/duplicate` : `/api/templates/${duplicating.id}/duplicate`;
+    await api('POST', url, { name });
+    setDuplicating(null);
+    await load();
+  }
   async function removeAvulso(t: AvulsoItem) {
     if (!confirm(`Excluir o template "${t.name}"? Os banners já criados com ele não mudam.`)) return;
     try {
@@ -107,6 +116,7 @@ export function Templates() {
       {creating === 'divulgacao' && <NewPack />}
       {creating === 'avulso' && <NewAvulso />}
       {error && <p className="error">{error}</p>}
+      {duplicating && <DuplicateDialog key={duplicating.id} original={duplicating.name} onConfirm={duplicate} onClose={() => setDuplicating(null)} />}
 
       {!data ? (
         <p className="muted">Carregando…</p>
@@ -135,6 +145,7 @@ export function Templates() {
                       <td>{fmtDate(p.updatedAt)}</td>
                       <td className="right">
                         {p.formats[0] && <Link to={`/animacoes/${p.formats[0].projectId}`}><button>Abrir no editor</button></Link>}{' '}
+                        {canWrite && <button onClick={() => setDuplicating({ kind: 'pack', id: p.id, name: p.name })}>Duplicar template</button>}{' '}
                         {canWrite && <button onClick={() => void renamePack(p)}>Renomear</button>}{' '}
                         {canWrite && <button className="danger" onClick={() => void removePack(p)}>Excluir</button>}
                       </td>
@@ -161,6 +172,7 @@ export function Templates() {
                       <td>{fmtDate(t.updatedAt)}</td>
                       <td className="right">
                         <Link to={`/animacoes/${t.id}`}><button>Abrir no editor</button></Link>{' '}
+                        {canWrite && <button onClick={() => setDuplicating({ kind: 'avulso', id: t.id, name: t.name })}>Duplicar template</button>}{' '}
                         {canWrite && <button className="danger" onClick={() => void removeAvulso(t)}>Excluir</button>}
                       </td>
                     </tr>
@@ -248,5 +260,49 @@ function NewAvulso() {
       {error && <p className="error">{error}</p>}
       <div><button className="primary">Criar e abrir no editor</button></div>
     </form>
+  );
+}
+
+/** Janela do "Duplicar template": pede o nome da cópia (já sugerido) e só cria ao confirmar. */
+function DuplicateDialog({ original, onConfirm, onClose }: { original: string; onConfirm(name: string): Promise<void>; onClose(): void }) {
+  const [name, setName] = useState(`${original} (cópia)`.slice(0, 160));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && !busy && onClose();
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [busy, onClose]);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await onConfirm(name.trim());
+    } catch (err) {
+      setError(errorMessage(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="modal-back" onPointerDown={() => !busy && onClose()}>
+      <form className="modal narrow-modal" role="dialog" aria-label="Duplicar template" onPointerDown={(e) => e.stopPropagation()} onSubmit={submit}>
+        <h2>Duplicar template</h2>
+        <p className="muted small" style={{ marginTop: 0 }}>Cria uma cópia de “{original}” (documento e imagens). Escolha o nome da cópia.</p>
+        <label>
+          Nome da cópia
+          <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={160} autoFocus onFocus={(e) => e.currentTarget.select()} />
+        </label>
+        {error && <p className="error">{error}</p>}
+        <div className="row" style={{ marginTop: '.75rem', marginBottom: 0 }}>
+          <div className="spacer" />
+          <button type="button" onClick={onClose} disabled={busy}>Cancelar</button>
+          <button className="primary" disabled={busy || !name.trim()}>{busy ? 'Duplicando…' : 'Duplicar'}</button>
+        </div>
+      </form>
+    </div>
   );
 }

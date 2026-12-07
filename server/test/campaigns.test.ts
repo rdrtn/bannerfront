@@ -159,6 +159,53 @@ describe.skipIf(!TEST_DATABASE_URL)('templates e campanhas (precisa de TEST_DATA
       expect((await call('POST', '/api/projects', designer, { name: 'T', media: 'avulsa', isTemplate: true, subject: 'X', kind: 'basic', formatId: 'billboard' })).statusCode).toBe(400);
     });
 
+    it('duplica pacote e template avulso com novo nome, documentos e imagens; a cópia é independente', async () => {
+      const { designer, operacional, fontId, clientId, logoId } = await setup();
+      const packId = await makePack(designer, fontId);
+      const original = (await call('GET', `/api/template-packs/${packId}`, designer)).json().pack;
+
+      // quem não é Designer/Admin não duplica; nome é obrigatório; id inexistente dá 404
+      expect((await call('POST', `/api/template-packs/${packId}/duplicate`, operacional, { name: 'Cópia' })).statusCode).toBe(403);
+      expect((await call('POST', `/api/template-packs/${packId}/duplicate`, designer, { name: '  ' })).statusCode).toBe(400);
+      expect((await call('POST', '/api/template-packs/00000000-0000-4000-8000-000000000000/duplicate', designer, { name: 'X' })).statusCode).toBe(404);
+
+      const dup = await call('POST', `/api/template-packs/${packId}/duplicate`, designer, { name: 'Pacote Novo' });
+      expect(dup.statusCode).toBe(201);
+      const copy = dup.json().pack;
+      expect(copy.id).not.toBe(packId);
+      expect(copy).toMatchObject({ name: 'Pacote Novo', status: { complete: true } });
+      expect(copy.formats.map((f: { formatId: string }) => f.formatId)).toEqual(original.formats.map((f: { formatId: string }) => f.formatId));
+      for (const f of copy.formats) {
+        expect(original.formats.some((o: { projectId: string }) => o.projectId === f.projectId)).toBe(false);
+        const o = original.formats.find((x: { formatId: string }) => x.formatId === f.formatId);
+        const a = await call('GET', `/api/projects/${o.projectId}`, designer);
+        const b = await call('GET', `/api/projects/${f.projectId}`, designer);
+        expect(b.json().project).toMatchObject({ isTemplate: true, packId: copy.id, version: 1 });
+        expect(b.json().project.name).toMatch(/^Pacote Novo — /);
+        expect(b.json().document).toEqual(a.json().document);
+        expect(await fs.readdir(path.join(env.dataDir, 'assets', f.projectId))).toEqual(await fs.readdir(path.join(env.dataDir, 'assets', o.projectId)));
+      }
+      // o original continua intacto e os dois pacotes aparecem na lista
+      expect((await call('GET', '/api/templates', designer)).json().packs.map((p: { name: string }) => p.name).sort()).toEqual(['Pacote Novo', 'Pacote Teste']);
+
+      // apagar o original não afeta a cópia: ela ainda gera criativos
+      expect((await call('DELETE', `/api/template-packs/${packId}`, designer)).statusCode).toBe(204);
+      expect((await newCampaign(operacional, clientId, logoId, { packId: copy.id })).statusCode).toBe(201);
+
+      // avulso
+      const avulsoId = await makeAvulso(designer, fontId, 'Avulso Base');
+      expect((await call('POST', `/api/templates/${avulsoId}/duplicate`, operacional, { name: 'X' })).statusCode).toBe(403);
+      expect((await call('POST', `/api/templates/${avulsoId}/duplicate`, designer, {})).statusCode).toBe(400);
+      expect((await call('POST', `/api/templates/${copy.formats[0].projectId}/duplicate`, designer, { name: 'X' })).statusCode).toBe(404); // formato de pacote não é avulso
+      const adup = await call('POST', `/api/templates/${avulsoId}/duplicate`, designer, { name: 'Avulso Cópia' });
+      expect(adup.statusCode).toBe(201);
+      expect(adup.json().template).toMatchObject({ name: 'Avulso Cópia', complete: true, width: 600, height: 300 });
+      const newId = adup.json().template.id as string;
+      expect((await docOf(designer, newId))).toEqual(await docOf(designer, avulsoId));
+      expect(await fs.readdir(path.join(env.dataDir, 'assets', newId))).toEqual(await fs.readdir(path.join(env.dataDir, 'assets', avulsoId)));
+      expect((await newCampaign(operacional, clientId, logoId, { templateId: newId }, { subject: 'Teste' })).statusCode).toBe(201);
+    });
+
     it('só Designer/Admin criam templates; o de divulgação só nasce em pacote', async () => {
       const { designer, operacional } = await setup();
       const body = { name: 'T', media: 'avulsa', isTemplate: true, kind: 'basic', formatId: 'billboard' };
