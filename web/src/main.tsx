@@ -6,7 +6,10 @@ import { AuthProvider } from './auth';
 import { BuildBadge } from './BuildBadge';
 import { CrumbsProvider } from './Breadcrumb';
 import { Splash } from './Splash';
+import { initTheme } from './theme';
 import './styles.css';
+
+initTheme();
 
 // Roteador de dados: é ele que permite perguntar sobre alterações não salvas ao sair do editor
 // (links, breadcrumb, botão Voltar do navegador).

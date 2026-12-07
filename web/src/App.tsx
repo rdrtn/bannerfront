@@ -14,6 +14,7 @@ import { Account } from './pages/Account';
 import { Creatives, NewCreative } from './pages/Creatives';
 import { CampaignDetail } from './pages/CampaignDetail';
 import { Templates } from './pages/Templates';
+import { Banners } from './pages/Banners';
 import { Clients } from './pages/Clients';
 import { Editor } from './editor/Editor';
 
@@ -59,6 +60,7 @@ export function App() {
         <Route path="sistema" element={<SystemLayout />}>
           <Route index element={<Navigate to="/sistema/fontes" replace />} />
           <Route path="fontes" element={<Guard permission="fonts:read"><Fonts /></Guard>} />
+          <Route path="banners" element={<Guard permission="system:manage"><Banners /></Guard>} />
           <Route path="geral" element={<Guard permission="system:manage"><System /></Guard>} />
           <Route path="usuarios" element={<Guard permission="users:manage"><Users /></Guard>} />
           <Route path="preferencias" element={<Preferences />} />

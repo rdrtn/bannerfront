@@ -2,6 +2,7 @@ import { ROLE_LABELS, type Permission } from '@bannerfront/shared';
 import { NavLink, Outlet } from 'react-router-dom';
 import { CrumbBar } from '../Breadcrumb';
 import { useAuth } from '../auth';
+import { useTheme } from '../theme';
 
 const LINKS: { to: string; label: string; permission?: Permission }[] = [
   { to: '/animacoes', label: 'Animações', permission: 'projects:read' },
@@ -13,6 +14,7 @@ const LINKS: { to: string; label: string; permission?: Permission }[] = [
 
 export function Layout() {
   const { user, logout, can } = useAuth();
+  const { theme, toggle } = useTheme();
   return (
     <div className="shell">
       <CrumbBar />
@@ -29,6 +31,9 @@ export function Layout() {
         <NavLink to="/conta" className="user">
           {user!.name} <span className="muted">· {ROLE_LABELS[user!.role]}</span>
         </NavLink>
+        <button className="theme-toggle" onClick={toggle} title={theme === 'dark' ? 'Mudar para o modo claro' : 'Mudar para o modo escuro'} aria-label={theme === 'dark' ? 'Mudar para o modo claro' : 'Mudar para o modo escuro'}>
+          {theme === 'dark' ? '☀' : '☾'}
+        </button>
         <button onClick={() => void logout()}>Sair</button>
       </header>
       <main>

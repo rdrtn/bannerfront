@@ -367,6 +367,38 @@ describe.skipIf(!TEST_DATABASE_URL)('templates e campanhas (precisa de TEST_DATA
       expect((await upload(operacional, 'PUT', `/api/campaigns/${id}`, { payload: JSON.stringify({ logoVariant: 'white', logoId: opaqueLogoId }) })).statusCode).toBe(400);
     });
 
+    it('lista corrida de banners: só o administrador vê; criativos e animações, com filtro, busca e paginação', async () => {
+      const { operacional, designer, atendimento, fontId, clientId, logoId } = await setup();
+      const admin = await userSession(env, 'admin');
+      const packId = await makePack(designer, fontId);
+      expect((await newCampaign(operacional, clientId, logoId, { packId })).statusCode).toBe(201); // 3 criativos
+      const anim = await call('POST', '/api/projects', designer, { name: 'Animação Solta', subject: 'Sem cliente', kind: 'basic', formatId: 'billboard' });
+      expect(anim.statusCode).toBe(201);
+
+      for (const cookie of [designer, operacional, atendimento]) expect((await call('GET', '/api/system/banners', cookie)).statusCode).toBe(403);
+
+      const all = (await call('GET', '/api/system/banners', admin)).json();
+      expect(all.total).toBe(4); // templates não entram
+      expect(all.banners[0]).toMatchObject({ name: 'Animação Solta', origin: 'animacao', client: null, campaignId: null });
+      const creative = all.banners.find((b: { origin: string }) => b.origin === 'criativo');
+      expect(creative).toMatchObject({ client: 'ACSO', campaignName: 'Prêmio Melhores do Ano', media: 'divulgacao' });
+      expect(creative.createdBy).toBeTruthy();
+
+      expect((await call('GET', '/api/system/banners?origin=criativo', admin)).json().total).toBe(3);
+      expect((await call('GET', '/api/system/banners?origin=animacao', admin)).json().total).toBe(1);
+      expect((await call('GET', '/api/system/banners?q=solta', admin)).json().total).toBe(1);
+      expect((await call('GET', '/api/system/banners?q=acso', admin)).json().total).toBe(3);
+      expect((await call('GET', '/api/system/banners?q=melhores', admin)).json().total).toBe(3); // nome da campanha
+
+      const p1 = (await call('GET', '/api/system/banners?pageSize=3&page=1', admin)).json();
+      const p2 = (await call('GET', '/api/system/banners?pageSize=3&page=2', admin)).json();
+      expect(p1).toMatchObject({ total: 4, pages: 2 });
+      expect(p1.banners).toHaveLength(3);
+      expect(p2.banners).toHaveLength(1);
+      expect(new Set([...p1.banners, ...p2.banners].map((b: { id: string }) => b.id)).size).toBe(4);
+      expect((await call('GET', '/api/system/banners?origin=xyz', admin)).statusCode).toBe(400);
+    });
+
     it('exporta a foto recortada no que aparece (com zoom) e sem transformação no HTML', async () => {
       const { operacional, designer, fontId, clientId, logoId } = await setup();
       const packId = await makePack(designer, fontId);
