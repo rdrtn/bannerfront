@@ -3,6 +3,20 @@ import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
 import { useCrumbs } from '../Breadcrumb';
 
+export type LogoVariant = 'color' | 'black' | 'white';
+export type MonoVariant = Exclude<LogoVariant, 'color'>;
+
+export const VARIANT_LABEL: Record<LogoVariant, string> = { color: 'Colorido', black: 'Preto', white: 'Branco' };
+
+export interface LogoVariantInfo {
+  fileName: string;
+  width: number;
+  height: number;
+  bytes: number;
+  /** true: gerada pelo sistema a partir do logotipo colorido. */
+  auto: boolean;
+}
+
 export interface ClientLogo {
   id: string;
   clientId: string;
@@ -11,6 +25,8 @@ export interface ClientLogo {
   width: number;
   height: number;
   bytes: number;
+  /** Versões monocromáticas existentes. */
+  variants: Partial<Record<MonoVariant, LogoVariantInfo>>;
 }
 
 export interface ClientItem {
@@ -19,30 +35,61 @@ export interface ClientItem {
   logos: ClientLogo[];
 }
 
-export const logoUrl = (id: string) => `/api/logos/${id}/file`;
+/** Endereço da imagem do logotipo; `bust` (ex.: o tamanho em bytes) força recarregar quando o arquivo é trocado. */
+export const logoUrl = (id: string, variant: LogoVariant = 'color', bust?: number) =>
+  `/api/logos/${id}/file${variant === 'color' ? '' : `?variant=${variant}`}${bust !== undefined ? `${variant === 'color' ? '?' : '&'}v=${bust}` : ''}`;
+
+/** Versões que o logotipo tem (o colorido sempre tem), na ordem colorido, preto, branco. */
+export function availableVariants(logo: ClientLogo): LogoVariant[] {
+  return ['color', ...(['black', 'white'] as const).filter((v) => logo.variants[v])] as LogoVariant[];
+}
+
+interface ClientPage {
+  clients: ClientItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  pages: number;
+}
+
+const PAGE_SIZE = 20;
 
 export function Clients() {
   const { can } = useAuth();
   useCrumbs([{ label: 'Clientes' }]);
-  const [clients, setClients] = useState<ClientItem[] | null>(null);
+  const [data, setData] = useState<ClientPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState('');
+  const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const [openId, setOpenId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      setClients((await api<{ clients: ClientItem[] }>('GET', '/api/clients')).clients);
+      const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
+      if (q.trim()) params.set('q', q.trim());
+      const r = await api<ClientPage>('GET', `/api/clients?${params}`);
+      // Se a última página esvaziou (cliente excluído), volta uma.
+      if (r.clients.length === 0 && page > 1) setPage(r.pages);
+      else setData(r);
       setError(null);
     } catch (err) {
       setError(errorMessage(err));
     }
-  }, []);
-  useEffect(() => void load(), [load]);
+  }, [q, page]);
+
+  useEffect(() => {
+    const t = setTimeout(() => void load(), 200);
+    return () => clearTimeout(t);
+  }, [load]);
 
   async function add(e: FormEvent) {
     e.preventDefault();
     try {
       await api('POST', '/api/clients', { name });
       setName('');
+      setQ('');
+      setPage(1);
       await load();
     } catch (err) {
       setError(errorMessage(err));
@@ -54,30 +101,53 @@ export function Clients() {
       <div className="row">
         <h1>Clientes</h1>
         <div className="spacer" />
-        {can('clients:write') && (
-          <form className="row inline-form" onSubmit={add}>
-            <input placeholder="Nome do novo cliente" value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} />
-            <button className="primary">Adicionar cliente</button>
-          </form>
-        )}
+        <input type="search" placeholder="Buscar cliente pelo nome" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} aria-label="Buscar cliente" />
       </div>
+      {can('clients:write') && (
+        <form className="card row inline-form" onSubmit={add}>
+          <input placeholder="Nome do novo cliente" value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} />
+          <button className="primary">Adicionar cliente</button>
+        </form>
+      )}
       {error && <p className="error">{error}</p>}
-      {clients === null ? (
+      {data === null ? (
         <p className="muted">Carregando…</p>
-      ) : clients.length === 0 ? (
-        <div className="card"><p className="muted">Nenhum cliente cadastrado. Cadastre o cliente e envie os logotipos dele; depois é só usar o botão “Logotipo” no editor.</p></div>
+      ) : data.total === 0 ? (
+        <div className="card">
+          <p className="muted">
+            {q.trim()
+              ? 'Nenhum cliente encontrado para essa busca.'
+              : 'Nenhum cliente cadastrado. Cadastre o cliente e envie os logotipos dele; depois é só escolhê-lo nos Criativos Rápidos ou usar o botão “Logotipo” no editor.'}
+          </p>
+        </div>
       ) : (
-        clients.map((c) => <ClientCard key={c.id} client={c} onChanged={load} onError={setError} />)
+        <>
+          <div className="client-list">
+            {data.clients.map((c) => (
+              <ClientRow key={c.id} client={c} open={openId === c.id} onToggle={() => setOpenId(openId === c.id ? null : c.id)} onChanged={load} onError={setError} />
+            ))}
+          </div>
+          <div className="pager">
+            <span className="muted small">{data.total} cliente(s)</span>
+            <div className="spacer" />
+            {data.pages > 1 && (
+              <>
+                <button className="mini" disabled={page <= 1} onClick={() => setPage(1)} aria-label="Primeira página">«</button>
+                <button className="mini" disabled={page <= 1} onClick={() => setPage(page - 1)}>Anterior</button>
+                <span className="small">Página {data.page} de {data.pages}</span>
+                <button className="mini" disabled={page >= data.pages} onClick={() => setPage(page + 1)}>Próxima</button>
+                <button className="mini" disabled={page >= data.pages} onClick={() => setPage(data.pages)} aria-label="Última página">»</button>
+              </>
+            )}
+          </div>
+        </>
       )}
     </>
   );
 }
 
-function ClientCard({ client, onChanged, onError }: { client: ClientItem; onChanged(): Promise<void>; onError(message: string | null): void }) {
+function ClientRow({ client, open, onToggle, onChanged, onError }: { client: ClientItem; open: boolean; onToggle(): void; onChanged(): Promise<void>; onError(message: string | null): void }) {
   const { can } = useAuth();
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [label, setLabel] = useState('');
-  const [busy, setBusy] = useState(false);
 
   async function rename() {
     const next = prompt('Novo nome do cliente:', client.name)?.trim();
@@ -100,21 +170,50 @@ function ClientCard({ client, onChanged, onError }: { client: ClientItem; onChan
     }
   }
 
+  return (
+    <div className={`client-row${open ? ' open' : ''}`}>
+      <div className="client-head">
+        <div className="client-thumbs" aria-hidden>
+          {client.logos.slice(0, 3).map((l) => <img key={l.id} src={logoUrl(l.id, 'color', l.bytes)} alt="" />)}
+        </div>
+        <strong className="client-name" title={client.name}>{client.name}</strong>
+        <span className="muted small">{client.logos.length} logotipo(s)</span>
+        <div className="spacer" />
+        <button className="mini" onClick={onToggle} aria-expanded={open}>{open ? 'Fechar' : 'Logotipos'}</button>
+        {can('clients:write') && <button className="mini" onClick={() => void rename()}>Renomear</button>}
+        {can('clients:delete') && <button className="mini danger" onClick={() => void remove()}>Excluir</button>}
+      </div>
+      {open && <ClientLogos client={client} onChanged={onChanged} onError={onError} />}
+    </div>
+  );
+}
+
+function ClientLogos({ client, onChanged, onError }: { client: ClientItem; onChanged(): Promise<void>; onError(message: string | null): void }) {
+  const { can } = useAuth();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [label, setLabel] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
   async function upload(e: FormEvent) {
     e.preventDefault();
     const files = Array.from(fileRef.current?.files ?? []);
     if (files.length === 0) return;
     setBusy(true);
     onError(null);
+    setNotice(null);
+    const notes: string[] = [];
     try {
       for (const file of files) {
         const form = new FormData();
         form.set('label', files.length === 1 ? label : '');
         form.set('file', file);
-        await api('POST', `/api/clients/${client.id}/logos`, form);
+        const r = await api<{ autoVariants: boolean; autoMessage?: string }>('POST', `/api/clients/${client.id}/logos`, form);
+        if (!r.autoVariants && r.autoMessage) notes.push(`${file.name}: ${r.autoMessage}`);
       }
       setLabel('');
       if (fileRef.current) fileRef.current.value = '';
+      setNotice(notes.length ? notes.join(' ') : 'Logotipo enviado. As versões preta e branca foram geradas automaticamente.');
       await onChanged();
     } catch (err) {
       onError(errorMessage(err));
@@ -125,7 +224,7 @@ function ClientCard({ client, onChanged, onError }: { client: ClientItem; onChan
   }
 
   async function removeLogo(logo: ClientLogo) {
-    if (!confirm(`Remover o logotipo "${logo.label}"?`)) return;
+    if (!confirm(`Remover o logotipo "${logo.label}" (e as versões preta e branca dele)?`)) return;
     try {
       await api('DELETE', `/api/clients/${client.id}/logos/${logo.id}`);
       await onChanged();
@@ -135,33 +234,91 @@ function ClientCard({ client, onChanged, onError }: { client: ClientItem; onChan
   }
 
   return (
-    <div className="card">
-      <div className="row">
-        <h2>{client.name}</h2>
-        <span className="muted small">{client.logos.length} logotipo(s)</span>
-        <div className="spacer" />
-        {can('clients:write') && <button onClick={() => void rename()}>Renomear</button>}
-        {can('clients:delete') && <button className="danger" onClick={() => void remove()}>Excluir</button>}
-      </div>
-      <div className="logo-grid">
+    <div className="client-body">
+      {client.logos.length === 0 && <p className="muted small">Nenhum logotipo ainda. Envie o colorido; as versões preta e branca saem sozinhas de um PNG com fundo transparente.</p>}
+      <div className="logo-sets">
         {client.logos.map((l) => (
-          <figure key={l.id}>
-            <div className="logo-thumb"><img src={logoUrl(l.id)} alt={l.label} /></div>
-            <figcaption>
-              <strong>{l.label}</strong>
-              <span className="muted small">{l.width}x{l.height}</span>
-              {can('clients:write') && <button className="mini danger" onClick={() => void removeLogo(l)}>Remover</button>}
-            </figcaption>
-          </figure>
+          <LogoSet key={l.id} client={client} logo={l} canWrite={can('clients:write')} onRemove={() => void removeLogo(l)} onChanged={onChanged} onError={onError} />
         ))}
       </div>
       {can('clients:write') && (
         <form className="row" onSubmit={upload}>
           <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple required />
-          <input placeholder="Nome (ex.: Principal, Branco)" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={120} />
-          <button disabled={busy}>{busy ? 'Enviando…' : 'Enviar logotipo'}</button>
-          <span className="muted small">PNG com fundo transparente é o ideal.</span>
+          <input placeholder="Nome (ex.: Principal, Horizontal)" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={120} />
+          <button disabled={busy}>{busy ? 'Enviando…' : 'Enviar logotipo colorido'}</button>
+          <span className="muted small">PNG com fundo transparente gera as versões preta e branca automaticamente.</span>
         </form>
+      )}
+      {notice && <p className="muted small">{notice}</p>}
+    </div>
+  );
+}
+
+function LogoSet({ client, logo, canWrite, onRemove, onChanged, onError }: { client: ClientItem; logo: ClientLogo; canWrite: boolean; onRemove(): void; onChanged(): Promise<void>; onError(message: string | null): void }) {
+  return (
+    <div className="logo-set">
+      <div className="logo-set-head">
+        <strong title={logo.label}>{logo.label}</strong>
+        <span className="muted small">{logo.width}x{logo.height}</span>
+        <div className="spacer" />
+        {canWrite && <button className="mini danger" onClick={onRemove}>Remover</button>}
+      </div>
+      <div className="variant-row">
+        <div className="variant">
+          <div className="logo-thumb"><img src={logoUrl(logo.id, 'color', logo.bytes)} alt={`${logo.label} colorido`} /></div>
+          <span className="small">Colorido</span>
+        </div>
+        {(['black', 'white'] as const).map((v) => (
+          <VariantSlot key={v} client={client} logo={logo} variant={v} canWrite={canWrite} onChanged={onChanged} onError={onError} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function VariantSlot({ client, logo, variant, canWrite, onChanged, onError }: { client: ClientItem; logo: ClientLogo; variant: MonoVariant; canWrite: boolean; onChanged(): Promise<void>; onError(message: string | null): void }) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const info = logo.variants[variant];
+  const base = `/api/clients/${client.id}/logos/${logo.id}/variants/${variant}`;
+
+  async function run(fn: () => Promise<unknown>) {
+    onError(null);
+    try {
+      await fn();
+      await onChanged();
+    } catch (err) {
+      onError(errorMessage(err));
+    }
+  }
+
+  function send() {
+    const file = fileRef.current?.files?.[0];
+    if (!file) return;
+    const form = new FormData();
+    form.set('file', file);
+    void run(() => api('POST', base, form)).finally(() => {
+      if (fileRef.current) fileRef.current.value = '';
+    });
+  }
+
+  return (
+    <div className="variant">
+      <div className={`logo-thumb ${variant}`}>
+        {info ? <img src={logoUrl(logo.id, variant, info.bytes)} alt={`${logo.label} ${VARIANT_LABEL[variant].toLowerCase()}`} /> : <span className="muted small">sem versão</span>}
+      </div>
+      <span className="small">
+        {VARIANT_LABEL[variant]}
+        {info && <span className="muted"> · {info.auto ? 'automático' : 'enviado'}</span>}
+      </span>
+      {canWrite && (
+        <div className="variant-actions">
+          <button className="mini" onClick={() => void run(() => api('POST', `${base}/generate`))} title="Gera a partir do logotipo colorido (PNG com fundo transparente)">
+            {info ? 'Regerar' : 'Gerar'}
+          </button>
+          <button className="mini" onClick={() => fileRef.current?.click()} title="Enviar uma imagem própria para esta versão">Enviar</button>
+          {info && <button className="mini danger" onClick={() => void run(() => api('DELETE', base))}>×</button>}
+          <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={send} />
+        </div>
       )}
     </div>
   );

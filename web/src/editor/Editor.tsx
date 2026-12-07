@@ -44,7 +44,7 @@ import { Properties, type FontOption } from './Properties';
 import { livePackStatus, PackTabs, TemplateStatusPanel, type PackView } from './TemplatePanel';
 import { Resizer, useStoredSize } from './Resizer';
 import { Stage, type Box } from './Stage';
-import type { ClientItem, ClientLogo } from '../pages/Clients';
+import type { ClientItem, ClientLogo, LogoVariant } from '../pages/Clients';
 import { useHistory } from './useHistory';
 
 interface ProjectInfo {
@@ -389,11 +389,11 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
     }
   }
 
-  async function insertLogo(logo: ClientLogo, client: ClientItem) {
+  async function insertLogo(logo: ClientLogo, client: ClientItem, variant: LogoVariant = 'color') {
     setPickingLogo(false);
     setMessage(null);
     try {
-      const r = await api<{ assetId: string; asset: ProjectDocument['assets'][string] }>('POST', `/api/projects/${project.id}/assets/from-logo`, { logoId: logo.id });
+      const r = await api<{ assetId: string; asset: ProjectDocument['assets'][string] }>('POST', `/api/projects/${project.id}/assets/from-logo`, { logoId: logo.id, variant });
       const base = newLayer(doc, { type: 'image', slideId: currentSlideId, assetId: r.assetId, asset: r.asset });
       const { width: cw, height: ch } = doc.canvas;
       const scale = Math.min(1, (ch * 0.4) / r.asset.height, (cw * 0.3) / r.asset.width);
@@ -944,7 +944,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
         />
       )}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems()} onClose={() => setMenu(null)} />}
-      {pickingLogo && <LogoPicker projectClient={meta.client} onPick={(logo, client) => void insertLogo(logo, client)} onClose={() => setPickingLogo(false)} />}
+      {pickingLogo && <LogoPicker projectClient={meta.client} onPick={(logo, client, variant) => void insertLogo(logo, client, variant)} onClose={() => setPickingLogo(false)} />}
     </div>
   );
 }

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, errorMessage } from '../api';
-import { logoUrl, type ClientItem, type ClientLogo } from '../pages/Clients';
+import { availableVariants, logoUrl, VARIANT_LABEL, type ClientItem, type ClientLogo, type LogoVariant } from '../pages/Clients';
 
 /** Janela para escolher um logotipo de um cliente cadastrado. */
-export function LogoPicker(props: { projectClient: string; onPick(logo: ClientLogo, client: ClientItem): void; onClose(): void }) {
+export function LogoPicker(props: { projectClient: string; onPick(logo: ClientLogo, client: ClientItem, variant: LogoVariant): void; onClose(): void }) {
   const [clients, setClients] = useState<ClientItem[] | null>(null);
   const [clientId, setClientId] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
@@ -61,11 +61,17 @@ export function LogoPicker(props: { projectClient: string; onPick(logo: ClientLo
             )}
             <div className="logo-grid pick">
               {client?.logos.map((l) => (
-                <button key={l.id} className="logo-choice" onClick={() => props.onPick(l, client)} title={`Inserir ${l.label}`}>
-                  <div className="logo-thumb"><img src={logoUrl(l.id)} alt={l.label} /></div>
-                  <strong>{l.label}</strong>
-                  <span className="muted small">{l.width}x{l.height}</span>
-                </button>
+                <div key={l.id} className="logo-pick-set">
+                  <strong className="small">{l.label} <span className="muted">{l.width}x{l.height}</span></strong>
+                  <div className="logo-pick-variants">
+                    {availableVariants(l).map((v) => (
+                      <button key={v} className="logo-choice" onClick={() => props.onPick(l, client, v)} title={`Inserir ${l.label} (${VARIANT_LABEL[v].toLowerCase()})`}>
+                        <div className="logo-thumb" style={v === 'white' ? { background: '#3a3f4b' } : undefined}><img src={logoUrl(l.id, v, v === 'color' ? l.bytes : l.variants[v]?.bytes)} alt={`${l.label} ${VARIANT_LABEL[v].toLowerCase()}`} /></div>
+                        <span className="small">{VARIANT_LABEL[v]}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               ))}
             </div>
           </>
