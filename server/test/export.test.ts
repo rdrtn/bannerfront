@@ -175,6 +175,28 @@ describe.skipIf(!TEST_DATABASE_URL)('imagens e exportação (precisa de TEST_DAT
       expect(meta).toMatchObject({ width: 970, height: 250, format: 'jpeg' });
     });
 
+    it('a mesma imagem enviada mais de uma vez entra no ZIP uma vez só', async () => {
+      const designer = await userSession(env, 'designer');
+      const created = await call('POST', '/api/projects', designer, { name: 'Banner', media: 'divulgacao', client: 'ACSO', kind: 'basic', formatId: 'billboard' });
+      const { project, document } = created.json();
+      const data = await photo(2000, 800);
+      document.layers = [];
+      for (let i = 0; i < 3; i++) {
+        const img = (await upload(designer, `/api/projects/${project.id}/assets`, {}, { name: 'foto.jpg', data })).json();
+        document.assets[img.assetId] = img.asset;
+        document.layers.push(baseLayer(`foto${i}`, { type: 'image', assetId: img.assetId, fit: 'cover', focus: { x: 0.5, y: 0.5 } }));
+      }
+      expect(new Set(document.layers.map((l: { assetId: string }) => l.assetId)).size).toBe(3);
+      expect((await call('PUT', `/api/projects/${project.id}`, designer, { version: 1, document })).statusCode).toBe(200);
+
+      const report = (await call('GET', `/api/projects/${project.id}/export/report`, designer)).json().report;
+      expect(report.files.map((f: { name: string }) => f.name)).toEqual(['index.html', '1.jpg']);
+      const files = unzipSync(new Uint8Array((await call('GET', `/api/projects/${project.id}/export/download`, designer)).rawPayload));
+      expect(Object.keys(files).sort()).toEqual(['1.jpg', 'index.html']);
+      const html = Buffer.from(files['index.html']!).toString('utf8');
+      expect(html.match(/src="1\.jpg"/g)).toHaveLength(3);
+    });
+
     it('mídia avulsa leva o assunto no nome', async () => {
       const designer = await userSession(env, 'designer');
       const { id } = await projectWithPhoto(designer, { media: 'avulsa' });

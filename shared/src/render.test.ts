@@ -4,6 +4,8 @@ import {
   buildPassStops,
   checkProject,
   createEmptyProject,
+  ENTER_PRESETS,
+  EXIT_PRESETS,
   isStaticLayer,
   layoutText,
   projectDocumentSchema,
@@ -130,6 +132,56 @@ describe('pontos de animação', () => {
     expect(new Set(times).size).toBe(times.length);
     expect(stops[stops.length - 1]!.t).toBe(3000);
     expect(stops[stops.length - 1]!.state.o).toBe(0);
+  });
+
+  it('animações multi-etapa (estilo Animate.css) geram pontos intermediários entre a partida e o estado visível', () => {
+    const stops = buildPassStops(layer({ enter: fade('bounce-in', 1000) }), canvas, 3000, true);
+    expect(stops.map((s) => [s.t, s.state.s])).toEqual([
+      [0, 0.3],
+      [200, 1.1],
+      [400, 0.9],
+      [600, 1.03],
+      [800, 0.97],
+      [1000, 1],
+      [3000, 1],
+    ]);
+    const out = buildPassStops(layer({ timing: { startMs: 0, endMs: 2000 }, exit: fade('bounce-out', 1000) }), canvas, 3000, false);
+    expect(out.map((s) => [s.t, s.state.s, s.state.o])).toEqual([
+      [0, 1, 1],
+      [1000, 1, 1],
+      [1200, 0.9, 1],
+      [1500, 1.1, 1],
+      [1550, 1.1, 1],
+      [1999, 0.3, 0], // chegada ao estado final; no fim a camada é escondida (salto de 1 ms)
+      [2000, 1, 0],
+      [3000, 1, 0],
+    ]);
+  });
+
+  it('o CSS usa as mesmas funções de transform em todos os pontos (giro 3D, rotação, inclinação, eixos)', () => {
+    const html = build(doc([layer({ enter: fade('flip-in-x', 800) })]));
+    expect(html.html).toMatch(/perspective\(400px\) rotateX\(90deg\) rotateY\(0deg\)/);
+    const rot = build(doc([layer({ enter: fade('rotate-in', 800) })])).html;
+    expect(rot).toContain('rotate(-200deg)');
+    const sk = build(doc([layer({ enter: fade('light-speed-in-right', 800) })])).html;
+    expect(sk).toContain('skewX(-30deg)');
+    const ax = build(doc([layer({ enter: fade('bounce-in-down', 800) })])).html;
+    expect(ax).toMatch(/scale\(1,3\)/);
+    // Entradas simples continuam com o CSS de sempre.
+    expect(build(doc([layer({ enter: fade('fade-in', 500) })])).html).not.toContain('perspective');
+  });
+
+  it('todas as animações listadas existem e terminam no estado esperado', () => {
+    for (const p of ENTER_PRESETS) {
+      const stops = buildPassStops(layer({ enter: fade(p, 1000) }), canvas, 3000, true);
+      expect(stops[stops.length - 1]!.state.o).toBe(1);
+      expect(stops.find((s) => s.t === 1000)!.state).toEqual({ o: 1, tx: 0, ty: 0, s: 1 });
+    }
+    for (const p of EXIT_PRESETS) {
+      const stops = buildPassStops(layer({ timing: { startMs: 0, endMs: 2000 }, exit: fade(p, 1000) }), canvas, 3000, false);
+      const arrival = stops.find((s) => s.t === 1999) ?? stops.find((s) => s.t === 2000)!; // fade-out já chega em "escondido": sem salto
+      expect(arrival.state.o).toBe(p.startsWith('back') ? 0.7 : p.startsWith('slide') ? 1 : 0); // deslizar sai inteira pela borda
+    }
   });
 
   it('identifica camadas estáticas', () => {

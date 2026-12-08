@@ -41,6 +41,10 @@ const ms = z.number().int().min(0).max(600_000);
 export const EASINGS = ['linear', 'ease', 'ease-in', 'ease-out', 'ease-in-out'] as const;
 export const easingSchema = z.enum(EASINGS);
 
+/**
+ * Animações de entrada. As básicas vêm primeiro; as demais seguem o catálogo do Animate.css
+ * (MIT, https://animate.style), recriadas sobre a linha do tempo do editor.
+ */
 export const ENTER_PRESETS = [
   'fade-in',
   'slide-in-left',
@@ -48,6 +52,30 @@ export const ENTER_PRESETS = [
   'slide-in-top',
   'slide-in-bottom',
   'zoom-in',
+  'fade-in-down',
+  'fade-in-up',
+  'fade-in-left',
+  'fade-in-right',
+  'back-in-down',
+  'back-in-up',
+  'back-in-left',
+  'back-in-right',
+  'bounce-in',
+  'bounce-in-down',
+  'bounce-in-up',
+  'bounce-in-left',
+  'bounce-in-right',
+  'flip-in-x',
+  'flip-in-y',
+  'light-speed-in-left',
+  'light-speed-in-right',
+  'rotate-in',
+  'roll-in',
+  'jack-in-the-box',
+  'zoom-in-down',
+  'zoom-in-up',
+  'zoom-in-left',
+  'zoom-in-right',
 ] as const;
 
 export const EXIT_PRESETS = [
@@ -57,6 +85,29 @@ export const EXIT_PRESETS = [
   'slide-out-top',
   'slide-out-bottom',
   'zoom-out',
+  'fade-out-down',
+  'fade-out-up',
+  'fade-out-left',
+  'fade-out-right',
+  'back-out-down',
+  'back-out-up',
+  'back-out-left',
+  'back-out-right',
+  'bounce-out',
+  'bounce-out-down',
+  'bounce-out-up',
+  'bounce-out-left',
+  'bounce-out-right',
+  'flip-out-x',
+  'flip-out-y',
+  'light-speed-out-left',
+  'light-speed-out-right',
+  'rotate-out',
+  'roll-out',
+  'zoom-out-down',
+  'zoom-out-up',
+  'zoom-out-left',
+  'zoom-out-right',
 ] as const;
 
 const transitionSchema = <T extends readonly [string, ...string[]]>(presets: T) =>

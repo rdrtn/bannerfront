@@ -1,4 +1,4 @@
-import { buildBannerHtml, isLayerActiveAt, type Layer, type OutlineFont, type ProjectDocument } from '@bannerfront/shared';
+import { buildBannerHtml, isLayerActiveAt, snapMoveToCenter, snapResizeToCenter, type Layer, type OutlineFont, type ProjectDocument } from '@bannerfront/shared';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 
 export type Box = { x: number; y: number; width: number; height: number };
@@ -6,6 +6,8 @@ type HandleId = 'move' | 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 
 const HANDLES: HandleId[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 const MIN_SIZE = 4;
+/** Distância (em pixels de tela) a partir da qual a camada encaixa no centro do canvas. */
+const SNAP_PX = 6;
 
 export const assetUrl = (projectId: string, assetId: string) => `/api/projects/${projectId}/assets/${assetId}`;
 
@@ -246,6 +248,8 @@ export function Stage(props: Props) {
   }, [playing]);
 
   const { width, height } = doc.canvas;
+  /** Linhas guia do centro do canvas, visíveis só enquanto a camada está encaixada nelas. */
+  const [guides, setGuides] = useState<{ v: boolean; h: boolean }>({ v: false, h: false });
   const single = selectedIds.length === 1;
 
   function startDrag(event: ReactPointerEvent, layer: Layer, handle: HandleId, dragIds: string[], onTap?: () => void) {
@@ -279,6 +283,19 @@ export function Stage(props: Props) {
       const boxes: Record<string, Box> = {};
       if (handle === 'move') {
         for (const [id, o] of origins) boxes[id] = { ...o, x: Math.round(o.x + dx), y: Math.round(o.y + dy) };
+        if (!e.altKey) {
+          // O encaixe vale para o grupo todo: a caixa que envolve as camadas arrastadas.
+          const all = Object.values(boxes);
+          const x1 = Math.min(...all.map((b) => b.x));
+          const y1 = Math.min(...all.map((b) => b.y));
+          const x2 = Math.max(...all.map((b) => b.x + b.width));
+          const y2 = Math.max(...all.map((b) => b.y + b.height));
+          const snap = snapMoveToCenter({ x: x1, y: y1, width: x2 - x1, height: y2 - y1 }, { width, height }, SNAP_PX / zoom);
+          const sx = snap.x - x1;
+          const sy = snap.y - y1;
+          if (sx || sy) for (const b of all) { b.x += sx; b.y += sy; }
+          setGuides({ v: snap.snapX, h: snap.snapY });
+        } else setGuides({ v: false, h: false });
       } else {
         let { x, y, width: w, height: h } = origin;
         if (handle.includes('e')) w = origin.width + dx;
@@ -306,7 +323,13 @@ export function Stage(props: Props) {
           if (handle.includes('n')) y -= MIN_SIZE - h;
           h = MIN_SIZE;
         }
-        boxes[layer.id] = { x: Math.round(x), y: Math.round(y), width: Math.round(w), height: Math.round(h) };
+        let box: Box = { x: Math.round(x), y: Math.round(y), width: Math.round(w), height: Math.round(h) };
+        if (!e.altKey && !(e.shiftKey && handle.length === 2)) {
+          const snap = snapResizeToCenter(box, handle, { width, height }, SNAP_PX / zoom);
+          box = { x: snap.x, y: snap.y, width: Math.max(MIN_SIZE, snap.width), height: Math.max(MIN_SIZE, snap.height) };
+          setGuides({ v: snap.snapX, h: snap.snapY });
+        } else setGuides({ v: false, h: false });
+        boxes[layer.id] = box;
       }
       latest = boxes;
       if (!raf) raf = requestAnimationFrame(flush);
@@ -317,6 +340,7 @@ export function Stage(props: Props) {
       target.removeEventListener('pointercancel', onUp);
       if (raf) cancelAnimationFrame(raf);
       flush();
+      setGuides({ v: false, h: false });
       if (!moved) onTap?.();
     };
     target.addEventListener('pointermove', onMove);
@@ -340,6 +364,8 @@ export function Stage(props: Props) {
         <iframe ref={frameB} {...frameProps('b')} />
       </div>
       <div className="stage-overlay" onPointerDown={() => props.onSelect(null, false)}>
+        {guides.v && <div className="guide guide-v" style={{ left: (width / 2) * zoom }} />}
+        {guides.h && <div className="guide guide-h" style={{ top: (height / 2) * zoom }} />}
         {doc.layers.map((layer) => {
           if (!layer.visible) return null;
           const active = isLayerActiveAt(layer, time);

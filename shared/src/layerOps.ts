@@ -142,3 +142,73 @@ export function pasteLayers(
 
   return { doc: { ...doc, layers: [...doc.layers, ...added] }, newIds: added.map((l) => l.id) };
 }
+
+// ---------------------------------------------------------------------------
+// Guias: encaixe no centro do canvas
+// ---------------------------------------------------------------------------
+
+export interface SnapBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface SnapResult extends SnapBox {
+  /** Há encaixe na linha vertical do centro (eixo X)? */
+  snapX: boolean;
+  /** Há encaixe na linha horizontal do centro (eixo Y)? */
+  snapY: boolean;
+}
+
+/**
+ * Movimento: o centro da caixa (ou do grupo, se `box` for a caixa do grupo) encaixa no centro do
+ * canvas quando fica a até `threshold` px dele. A caixa devolvida já está deslocada.
+ */
+export function snapMoveToCenter(box: SnapBox, canvas: { width: number; height: number }, threshold: number): SnapResult {
+  const cx = canvas.width / 2;
+  const cy = canvas.height / 2;
+  let { x, y } = box;
+  let snapX = false;
+  let snapY = false;
+  if (Math.abs(box.x + box.width / 2 - cx) <= threshold) {
+    x = Math.round(cx - box.width / 2);
+    snapX = true;
+  }
+  if (Math.abs(box.y + box.height / 2 - cy) <= threshold) {
+    y = Math.round(cy - box.height / 2);
+    snapY = true;
+  }
+  return { ...box, x, y, snapX, snapY };
+}
+
+/** Redimensionamento: a borda que está sendo arrastada encaixa na linha do centro do canvas. */
+export function snapResizeToCenter(
+  box: SnapBox,
+  handle: string,
+  canvas: { width: number; height: number },
+  threshold: number,
+): SnapResult {
+  const cx = canvas.width / 2;
+  const cy = canvas.height / 2;
+  let { x, y, width, height } = box;
+  let snapX = false;
+  let snapY = false;
+  if (handle.includes('e') && Math.abs(x + width - cx) <= threshold) {
+    width = Math.round(cx - x);
+    snapX = true;
+  } else if (handle.includes('w') && Math.abs(x - cx) <= threshold) {
+    width = Math.round(x + width - cx);
+    x = Math.round(cx);
+    snapX = true;
+  }
+  if (handle.includes('s') && Math.abs(y + height - cy) <= threshold) {
+    height = Math.round(cy - y);
+    snapY = true;
+  } else if (handle.includes('n') && Math.abs(y - cy) <= threshold) {
+    height = Math.round(y + height - cy);
+    y = Math.round(cy);
+    snapY = true;
+  }
+  return { x, y, width, height, snapX, snapY };
+}

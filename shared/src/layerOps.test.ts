@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copyLayers, createEmptyProject, moveLayersRelative, pasteLayers, shiftLayers, slideAt, type Layer, type ProjectDocument } from './index';
+import { copyLayers, createEmptyProject, moveLayersRelative, pasteLayers, shiftLayers, slideAt, snapMoveToCenter, snapResizeToCenter, type Layer, type ProjectDocument } from './index';
 
 const layer = (id: string, slideId: string | null, startMs: number, endMs: number): Layer => ({
   id,
@@ -125,5 +125,24 @@ describe('copiar e colar', () => {
     pasteLayers(d, clip, { slideId: 's1', makeId });
     expect(d).toEqual(before);
     expect(clip[0]!.layer.x).toBe(10);
+  });
+});
+
+describe('guias de centro', () => {
+  const canvas = { width: 970, height: 250 };
+  it('movimento: encaixa o centro no centro do canvas dentro do limite, nos dois eixos separadamente', () => {
+    const r = snapMoveToCenter({ x: 380, y: 10, width: 200, height: 50 }, canvas, 6); // centro X = 480 (a 5px de 485)
+    expect(r).toMatchObject({ x: 385, y: 10, snapX: true, snapY: false });
+    const far = snapMoveToCenter({ x: 300, y: 100, width: 200, height: 50 }, canvas, 6); // centro Y = 125
+    expect(far).toMatchObject({ x: 300, y: 100, snapX: false, snapY: true });
+  });
+  it('movimento: fora do limite não mexe', () => {
+    expect(snapMoveToCenter({ x: 100, y: 10, width: 50, height: 50 }, canvas, 6)).toMatchObject({ x: 100, y: 10, snapX: false, snapY: false });
+  });
+  it('redimensionamento: a borda arrastada encaixa na linha do centro', () => {
+    expect(snapResizeToCenter({ x: 100, y: 0, width: 383, height: 50 }, 'e', canvas, 6)).toMatchObject({ width: 385, snapX: true });
+    expect(snapResizeToCenter({ x: 488, y: 0, width: 100, height: 50 }, 'w', canvas, 6)).toMatchObject({ x: 485, width: 103, snapX: true });
+    expect(snapResizeToCenter({ x: 0, y: 0, width: 50, height: 128 }, 's', canvas, 6)).toMatchObject({ height: 125, snapY: true });
+    expect(snapResizeToCenter({ x: 0, y: 120, width: 50, height: 60 }, 'n', canvas, 6)).toMatchObject({ y: 125, height: 55, snapY: true });
   });
 });

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import {
   buildBannerHtml,
@@ -151,10 +152,28 @@ export async function buildExport(pool: Pool, config: Config, row: ExportRow): P
     usage.set(l.assetId, list);
   }
 
-  const sources = new Map<string, Buffer>();
+  // A mesma imagem pode ter vários assetIds (reenviada, ou enviada de novo ao trocar em cada tela):
+  // agrupa pelo conteúdo para o pacote levar um arquivo só.
+  const byHash = new Map<string, { source: Buffer; assetIds: string[] }>();
   for (const assetId of usage.keys()) {
     const found = await findAsset(config, row.id, assetId);
-    if (found) sources.set(assetId, await fs.readFile(found.file));
+    if (!found) continue;
+    const source = await fs.readFile(found.file);
+    const hash = createHash('sha256').update(source).digest('hex');
+    const group = byHash.get(hash);
+    if (group) group.assetIds.push(assetId);
+    else byHash.set(hash, { source, assetIds: [assetId] });
+  }
+  const sources = new Map<string, Buffer>();
+  const aliases = new Map<string, string[]>();
+  const canon = new Map<string, string>();
+  for (const { source, assetIds } of byHash.values()) {
+    const [main, ...rest] = assetIds as [string, ...string[]];
+    sources.set(main, source);
+    aliases.set(main, assetIds);
+    for (const id of assetIds) canon.set(id, main);
+    // Os usos de todos os assetIds iguais valem para o arquivo único.
+    if (rest.length) usage.set(main, assetIds.flatMap((id) => usage.get(id) ?? []));
   }
 
   const fonts = await loadFonts(pool, config, doc);
@@ -172,12 +191,12 @@ export async function buildExport(pool: Pool, config: Config, row: ExportRow): P
       n += 1;
       const fileName = `${n}.${optimized.ext}`;
       files.set(fileName, optimized.data);
-      names.set(assetId, fileName);
+      for (const id of aliases.get(assetId) ?? [assetId]) names.set(id, fileName);
       if (optimized.cropped) cropped.add(assetId);
     }
     // Imagem já recortada no que aparece: o enquadramento está nos pixels e não vale de novo no HTML.
     const renderDoc: ProjectDocument = cropped.size
-      ? { ...doc, layers: doc.layers.map((l) => (l.type === 'image' && cropped.has(l.assetId) ? { ...l, zoom: undefined, focus: { x: 0.5, y: 0.5 } } : l)) }
+      ? { ...doc, layers: doc.layers.map((l) => (l.type === 'image' && cropped.has(canon.get(l.assetId) ?? l.assetId) ? { ...l, zoom: undefined, focus: { x: 0.5, y: 0.5 } } : l)) }
       : doc;
     const built = buildBannerHtml({
       doc: renderDoc,
