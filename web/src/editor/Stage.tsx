@@ -450,7 +450,7 @@ export function Stage(props: Props) {
           (() => {
             const l = doc.layers.find((x) => x.id === nodeEditId);
             if (!l || l.type !== 'shape' || l.shape !== 'path') return null;
-            return <NodeEditor layer={l} zoom={zoom} onChange={(c, g) => props.onContours(l.id, c, g)} onDone={() => props.onNodeEdit(null)} />;
+            return <NodeEditor layer={l} zoom={zoom} canvas={{ width, height }} snapThreshold={SNAP_PX / zoom} onGuides={setGuides} onChange={(c, g) => props.onContours(l.id, c, g)} onDone={() => props.onNodeEdit(null)} />;
           })()}
         {selectedIds.length === 1 &&
           (() => {

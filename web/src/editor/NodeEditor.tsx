@@ -33,6 +33,11 @@ const smooth = (a: Pt, b: Pt) => {
 export function NodeEditor(props: {
   layer: ShapeLayer;
   zoom: number;
+  /** Tamanho do canvas: os pontos fazem snap ao centro vertical e horizontal dele. */
+  canvas: { width: number; height: number };
+  /** Distância do snap, em unidades do canvas. */
+  snapThreshold: number;
+  onGuides(g: { v: boolean; h: boolean }): void;
   onChange(contours: Contour[], gesture: string): void;
   onDone(): void;
 }) {
@@ -55,6 +60,39 @@ export function NodeEditor(props: {
     return [q.x, q.y];
   };
 
+  /**
+   * Snap ao centro do canvas: `base` é a posição normalizada (0–1, na caixa da camada) do ponto
+   * arrastado antes do gesto. Devolve o deslocamento ajustado (considera a rotação da camada) e
+   * liga as linhas-guia. Alt desliga o snap.
+   */
+  const snapDelta = (base: Pt, dx: number, dy: number, ev: PointerEvent): Pt => {
+    const none = () => {
+      props.onGuides({ v: false, h: false });
+      return [dx, dy] as Pt;
+    };
+    if (ev.altKey) return none();
+    const th = (layer.rotation * Math.PI) / 180;
+    const cos = Math.cos(th);
+    const sin = Math.sin(th);
+    const cx = w / 2;
+    const cy = h / 2;
+    const lx = (base[0] + dx) * w - cx;
+    const ly = (base[1] + dy) * h - cy;
+    let X = layer.x + cx + lx * cos - ly * sin;
+    let Y = layer.y + cy + lx * sin + ly * cos;
+    const snapX = Math.abs(X - props.canvas.width / 2) <= props.snapThreshold;
+    const snapY = Math.abs(Y - props.canvas.height / 2) <= props.snapThreshold;
+    if (!snapX && !snapY) return none();
+    if (snapX) X = props.canvas.width / 2;
+    if (snapY) Y = props.canvas.height / 2;
+    const rx = X - layer.x - cx;
+    const ry = Y - layer.y - cy;
+    const nx = (cx + rx * cos + ry * sin) / w;
+    const ny = (cy - rx * sin + ry * cos) / h;
+    props.onGuides({ v: snapX, h: snapY });
+    return [nx - base[0], ny - base[1]];
+  };
+
   /** Arrasto genérico: `apply` recebe o contorno original e o deslocamento normalizado e devolve o novo. */
   function drag(e: ReactPointerEvent, apply: (orig: Contour[], dx: number, dy: number, ev: PointerEvent) => Contour[]) {
     e.stopPropagation();
@@ -74,6 +112,7 @@ export function NodeEditor(props: {
       props.onChange(apply(orig, dx, dy, ev), gesture);
     };
     const onUp = () => {
+      props.onGuides({ v: false, h: false });
       target.removeEventListener('pointermove', onMove as EventListener);
       target.removeEventListener('pointerup', onUp);
       target.removeEventListener('pointercancel', onUp);
@@ -85,9 +124,10 @@ export function NodeEditor(props: {
 
   const dragNode = (e: ReactPointerEvent, c: number, n: number) => {
     setSel({ c, n });
-    drag(e, (orig, dx, dy) => {
+    drag(e, (orig, dx0, dy0, ev) => {
       const out = cloneContours(orig);
       const node = out[c]!.nodes[n]!;
+      const [dx, dy] = snapDelta([node.x, node.y], dx0, dy0, ev);
       node.x += dx;
       node.y += dy;
       return out;
@@ -95,11 +135,12 @@ export function NodeEditor(props: {
   };
 
   const dragHandle = (e: ReactPointerEvent, c: number, n: number, which: 'hi' | 'ho') => {
-    drag(e, (orig, dx, dy, ev) => {
+    drag(e, (orig, dx0, dy0, ev) => {
       const out = cloneContours(orig);
       const node = out[c]!.nodes[n]!;
       const other = which === 'hi' ? 'ho' : 'hi';
       const before = node[which] ?? [0, 0];
+      const [dx, dy] = snapDelta([node.x + before[0], node.y + before[1]], dx0, dy0, ev);
       const next: Pt = [before[0] + dx, before[1] + dy];
       const mirror = !ev.altKey && node[other] && node[which] && smooth(node[which]!, node[other]!);
       node[which] = next;
@@ -113,8 +154,9 @@ export function NodeEditor(props: {
   };
 
   const dragMid = (e: ReactPointerEvent, c: number, i: number) => {
-    drag(e, (orig, dx, dy) => {
+    drag(e, (orig, dx0, dy0, ev) => {
       const out = cloneContours(orig);
+      const [dx, dy] = snapDelta(segmentPoint(orig[c]!, i, 0.5), dx0, dy0, ev);
       out[c] = bendSegment(orig[c]!, i, [dx, dy]);
       return out;
     });
