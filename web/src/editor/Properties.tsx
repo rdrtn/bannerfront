@@ -12,6 +12,7 @@ export interface FontOption {
 }
 
 const PRESET_LABEL: Record<string, string> = {
+  move: 'Só posição/tamanho (sem efeito)',
   'fade-in': 'Aparecer (fade)',
   'slide-in-left': 'Deslizar da esquerda',
   'slide-in-right': 'Deslizar da direita',
@@ -118,6 +119,7 @@ export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTempla
 
   const setEnter = (patch: Record<string, unknown>) =>
     onChange({ enter: { ...(layer.enter ?? { preset: 'fade-in', durationMs: 500, delayMs: 0, easing: 'ease-out' }), ...patch } }, key('enter'));
+  const setFrom = (patch: Record<string, number>) => setEnter({ from: { ...(layer.enter?.from ?? {}), ...patch } });
   const setExit = (patch: Record<string, unknown>) =>
     onChange({ exit: { ...(layer.exit ?? { preset: 'fade-out', durationMs: 500, delayMs: 0, easing: 'ease-in' }), ...patch } }, key('exit'));
 
@@ -286,6 +288,25 @@ export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTempla
             <NumField label="Duração" value={layer.enter.durationMs / 1000} min={0} step={0.1} onChange={(v) => v >= 0 && setEnter({ durationMs: Math.round(v * 1000) })} unit="s" />
             <NumField label="Atraso" value={layer.enter.delayMs / 1000} min={0} step={0.1} onChange={(v) => v >= 0 && setEnter({ delayMs: Math.round(v * 1000) })} unit="s" />
             <SelectField label="Aceleração" value={layer.enter.easing} options={easingOptions} onChange={(v) => setEnter({ easing: v })} />
+            <label className="wide" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+              <input
+                type="checkbox"
+                checked={!!layer.enter.from}
+                onChange={(e) =>
+                  setEnter({ from: e.target.checked ? { x: layer.x, y: layer.y, width: layer.width, height: layer.height } : undefined })
+                }
+              />
+              <span>Começar em outra posição e tamanho</span>
+            </label>
+            {layer.enter.from && (
+              <>
+                <NumField label="X inicial" value={layer.enter.from.x ?? layer.x} step={1} onChange={(v) => setFrom({ x: Math.round(v) })} unit="px" />
+                <NumField label="Y inicial" value={layer.enter.from.y ?? layer.y} step={1} onChange={(v) => setFrom({ y: Math.round(v) })} unit="px" />
+                <NumField label="Largura inicial" value={layer.enter.from.width ?? layer.width} min={1} step={1} onChange={(v) => v >= 1 && setFrom({ width: Math.round(v) })} unit="px" />
+                <NumField label="Altura inicial" value={layer.enter.from.height ?? layer.height} min={1} step={1} onChange={(v) => v >= 1 && setFrom({ height: Math.round(v) })} unit="px" />
+                <p className="muted small wide">A camada anima desta posição e tamanho até onde ela está no canvas, junto com a animação escolhida. O contorno tracejado no palco mostra o início.</p>
+              </>
+            )}
           </>
         )}
       </Section>

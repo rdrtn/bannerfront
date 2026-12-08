@@ -83,6 +83,7 @@ const side = (name: 'left' | 'right' | 'top' | 'bottom', c: Ctx): Part => {
  * Os valores seguem o Animate.css; "100%" dele é o tamanho da própria camada.
  */
 const ENTER_FRAMES: Record<string, (c: Ctx) => Frames> = {
+  move: () => [[0, {}]],
   'fade-in': () => [[0, { o: 0 }]],
   'slide-in-left': (c) => [[0, side('left', c)]],
   'slide-in-right': (c) => [[0, side('right', c)]],
@@ -154,8 +155,8 @@ const full = (p: Part): AnimState => ({ ...VISIBLE, ...p });
 /** Pontos da entrada, de 0 (partida) até antes do estado visível final (que não está na lista). */
 export function enterFrames(layer: Layer, canvas: Canvas): Array<{ at: number; state: AnimState }> {
   const make = layer.enter ? ENTER_FRAMES[layer.enter.preset] : undefined;
-  if (!make) return [{ at: 0, state: { ...VISIBLE } }];
-  return make(ctxOf(layer, canvas)).map(([at, p]) => ({ at, state: full(p) }));
+  if (!make) return [{ at: 0, state: layer.enter ? applyFromPose(layer, { ...VISIBLE }) : { ...VISIBLE } }];
+  return make(ctxOf(layer, canvas)).map(([at, p], i) => ({ at, state: i === 0 ? applyFromPose(layer, full(p)) : full(p) }));
 }
 
 /** Pontos da saída, depois do estado visível (que não está na lista), até o estado final (at = 1). */
@@ -163,6 +164,25 @@ export function exitFrames(layer: Layer, canvas: Canvas): Array<{ at: number; st
   const make = layer.exit ? EXIT_FRAMES[layer.exit.preset] : undefined;
   if (!make) return [{ at: 1, state: { ...HIDDEN } }];
   return make(ctxOf(layer, canvas)).map(([at, p]) => ({ at, state: full(p) }));
+}
+
+/**
+ * Aplica a posição/tamanho inicial (`enter.from`) sobre um estado: desloca o centro e estica a caixa
+ * até a caixa de partida. Soma-se ao que o preset já faz, então os dois se combinam.
+ */
+export function applyFromPose(layer: Layer, state: AnimState): AnimState {
+  const f = layer.enter?.from;
+  if (!f) return state;
+  const w = f.width ?? layer.width;
+  const h = f.height ?? layer.height;
+  const x = f.x ?? layer.x;
+  const y = f.y ?? layer.y;
+  const dx = x + w / 2 - (layer.x + layer.width / 2);
+  const dy = y + h / 2 - (layer.y + layer.height / 2);
+  const rx = w / layer.width;
+  const ry = h / layer.height;
+  if (!dx && !dy && rx === 1 && ry === 1) return state;
+  return { ...state, tx: state.tx + dx, ty: state.ty + dy, sx: (state.sx ?? 1) * rx, sy: (state.sy ?? 1) * ry };
 }
 
 /** Estado de partida de uma entrada (de onde a camada vem). */

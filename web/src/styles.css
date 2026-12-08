@@ -108,6 +108,8 @@ tr.inactive td { color: var(--muted); }
 .stage-scale { transform-origin: 0 0; position: absolute; left: 0; top: 0; }
 .stage-scale iframe { border: 0; display: block; background: #fff; pointer-events: none; }
 .stage-overlay { position: absolute; inset: 0; overflow: visible; }
+.ov-from { position: absolute; pointer-events: none; outline: 1.5px dashed #ff2d9b; background: rgba(255,45,155,.08); z-index: 4; }
+.ov-from span { position: absolute; left: 2px; top: 2px; font-size: 10px; color: #ff2d9b; background: rgba(255,255,255,.85); padding: 0 3px; border-radius: 2px; }
 .guide { position: absolute; pointer-events: none; background: #ff2d9b; z-index: 5; }
 .guide-v { top: 0; bottom: 0; width: 1px; transform: translateX(-.5px); }
 .guide-h { left: 0; right: 0; height: 1px; transform: translateY(-.5px); }

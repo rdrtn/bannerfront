@@ -46,6 +46,7 @@ export const easingSchema = z.enum(EASINGS);
  * (MIT, https://animate.style), recriadas sobre a linha do tempo do editor.
  */
 export const ENTER_PRESETS = [
+  'move',
   'fade-in',
   'slide-in-left',
   'slide-in-right',
@@ -118,7 +119,18 @@ const transitionSchema = <T extends readonly [string, ...string[]]>(presets: T) 
     easing: easingSchema,
   });
 
-export const enterSchema = transitionSchema(ENTER_PRESETS);
+/**
+ * Posição e tamanho de partida da entrada, em pixels do canvas. O fim é onde a camada está.
+ * Campo ausente = o valor atual da camada (por exemplo, só `x` anima a posição horizontal).
+ */
+export const enterFromSchema = z.object({
+  x: z.number().optional(),
+  y: z.number().optional(),
+  width: z.number().min(1).optional(),
+  height: z.number().min(1).optional(),
+});
+
+export const enterSchema = transitionSchema(ENTER_PRESETS).extend({ from: enterFromSchema.optional() });
 export const exitSchema = transitionSchema(EXIT_PRESETS);
 
 const timingSchema = z.object({ startMs: ms, endMs: ms });

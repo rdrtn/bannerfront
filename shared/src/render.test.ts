@@ -184,6 +184,25 @@ describe('pontos de animação', () => {
     }
   });
 
+  it('posição e tamanho iniciais: parte da caixa de partida (centro e escala) e chega onde a camada está', () => {
+    // camada 200x100 em (100,50); começa em (300,150) com 400x100 (o dobro de largura)
+    const l = layer({ enter: { ...fade('move', 1000), from: { x: 300, y: 150, width: 400 } } as never });
+    const stops = buildPassStops(l, canvas, 3000, true);
+    expect(stops[0]!.state).toMatchObject({ o: 1, tx: 300, ty: 100, sx: 2, sy: 1 });
+    expect(stops.find((s) => s.t === 1000)!.state).toEqual({ o: 1, tx: 0, ty: 0, s: 1 });
+    // só o x: a altura e o y não mudam
+    const onlyX = buildPassStops(layer({ enter: { ...fade('move', 500), from: { x: 200 } } as never }), canvas, 3000, true)[0]!;
+    expect(onlyX.state).toMatchObject({ tx: 100, ty: 0 });
+    expect(onlyX.state.sx ?? 1).toBe(1);
+  });
+
+  it('a partida em outra posição se combina com o preset (fade-in + posição)', () => {
+    const l = layer({ enter: { ...fade('fade-in', 1000), from: { y: 100 } } as never });
+    expect(buildPassStops(l, canvas, 3000, true)[0]!.state).toMatchObject({ o: 0, ty: 50 });
+    const css = build(doc([l])).html;
+    expect(css).toMatch(/opacity:0;transform:translate\(0px,50px\) scale\(1\)/);
+  });
+
   it('identifica camadas estáticas', () => {
     expect(isStaticLayer(layer(), 3000)).toBe(true);
     expect(isStaticLayer(layer({ enter: fade('fade-in') }), 3000)).toBe(false);

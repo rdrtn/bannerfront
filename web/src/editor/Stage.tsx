@@ -431,6 +431,25 @@ export function Stage(props: Props) {
             </div>
           );
         })}
+        {selectedIds.length === 1 &&
+          (() => {
+            const l = doc.layers.find((x) => x.id === selectedIds[0]);
+            const f = l?.enter?.from;
+            if (!l || !f || !l.visible) return null;
+            return (
+              <div
+                className="ov-from"
+                style={{
+                  left: (f.x ?? l.x) * zoom,
+                  top: (f.y ?? l.y) * zoom,
+                  width: (f.width ?? l.width) * zoom,
+                  height: (f.height ?? l.height) * zoom,
+                }}
+              >
+                <span>início</span>
+              </div>
+            );
+          })()}
       </div>
     </div>
   );
