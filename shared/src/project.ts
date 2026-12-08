@@ -216,6 +216,50 @@ const pt = z.tuple([z.number(), z.number()]);
 const nodeSchema = z.object({ x: z.number(), y: z.number(), hi: pt.optional(), ho: pt.optional() });
 const contourSchema = z.object({ closed: z.boolean(), nodes: z.array(nodeSchema).min(2).max(400) });
 
+/**
+ * Degradê de uma forma: substitui o preenchimento sólido. `angle` segue o CSS (0° = de baixo para cima,
+ * 90° = da esquerda para a direita); no radial ele não é usado.
+ */
+export const gradientSchema = z.object({
+  type: z.enum(['linear', 'radial']),
+  angle: z.number().min(-360).max(360),
+  stops: z.array(z.object({ offset: z.number().min(0).max(1), color: colorSchema })).min(2).max(8),
+});
+
+/**
+ * Só elementos de desenho simples e atributos de geometria: o ícone vai dentro do HTML do banner, então
+ * nada de script, estilo ou links. É o que as bibliotecas Lucide e Font Awesome produzem.
+ */
+const ICON_BODY = /^(?:<(?:path|circle|rect|line|polyline|polygon|ellipse)(?: (?:d|cx|cy|r|rx|ry|x|y|x1|y1|x2|y2|width|height|points|transform)="[-0-9a-zA-Z .,+()]*")* ?\/>)*$/;
+export const isSafeIconBody = (body: string) => body.length > 0 && body.length <= 8000 && ICON_BODY.test(body);
+
+/** Ícone guardado dentro do documento (não depende de nenhuma biblioteca para desenhar). */
+export const iconSchema = z.object({
+  lib: z.enum(['lucide', 'fontawesome']),
+  name: z.string().min(1).max(80),
+  /** `stroke`: linhas (Lucide, 2 px em 24x24); `fill`: preenchido (Font Awesome). */
+  style: z.enum(['stroke', 'fill']),
+  viewBox: z.tuple([z.number().positive(), z.number().positive()]),
+  body: z.string().refine(isSafeIconBody, 'Ícone inválido.'),
+});
+
+/** Pattern de ícones repetidos dentro da forma. */
+export const patternSchema = z.object({
+  icon: iconSchema,
+  color: colorSchema,
+  /** Ícone de 24 px vezes `zoom`: quanto maior, menos ícones cabem. */
+  zoom: z.number().min(0.1).max(20),
+  /** Espaço entre os ícones, em px. */
+  spacing: z.number().min(0).max(400),
+  /** Giro do conjunto, em graus. */
+  angle: z.number().min(-360).max(360),
+  opacity: z.number().min(0).max(1),
+});
+
+export type Gradient = z.infer<typeof gradientSchema>;
+export type PatternIcon = z.infer<typeof iconSchema>;
+export type IconPattern = z.infer<typeof patternSchema>;
+
 const shapeLayer = layerBase.extend({
   type: z.literal('shape'),
   shape: z.enum(['rect', 'ellipse', 'triangle', 'path']),
@@ -227,6 +271,10 @@ const shapeLayer = layerBase.extend({
   path: z.string().max(20_000).nullable(),
   /** Vetor editável por nós, em coordenadas normalizadas da caixa da camada (ver `vector.ts`). Só com `shape` = `path`. */
   contours: z.array(contourSchema).max(30).optional(),
+  /** Degradê no lugar do preenchimento sólido (`fill` fica guardado, mas não aparece). */
+  gradient: gradientSchema.nullable().optional(),
+  /** Pattern de ícones por cima do preenchimento. */
+  pattern: patternSchema.nullable().optional(),
 });
 
 export const layerSchema = z.discriminatedUnion('type', [imageLayer, textLayer, buttonLayer, shapeLayer]);

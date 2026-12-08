@@ -1,4 +1,4 @@
-import type { Layer, ProjectDocument } from '../project';
+import { isSafeIconBody, type Layer, type ProjectDocument } from '../project';
 import { contoursToD, shapeToContours } from '../vector';
 import { layoutText, textPathData, type OutlineFont } from './text';
 import {
@@ -8,7 +8,7 @@ import {
   loopPlan,
   stopsEqual,
 } from './timeline';
-import { escapeHtml, num, svgPaint } from './util';
+import { escapeHtml, num, parseColor, svgPaint } from './util';
 
 export interface BuildHtmlOptions {
   doc: ProjectDocument;
@@ -37,21 +37,72 @@ function svgOpen(width: number, height: number): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${num(width)}" height="${num(height)}" viewBox="0 0 ${num(width)} ${num(height)}" style="overflow:visible">`;
 }
 
-function shapeMarkup(layer: Extract<Layer, { type: 'shape' }>): string {
+const PATTERN_BASE = 24;
+
+function gradientDef(id: string, g: NonNullable<Extract<Layer, { type: 'shape' }>['gradient']>): string {
+  const stops = [...g.stops]
+    .sort((a, b) => a.offset - b.offset)
+    .map((st) => {
+      const { hex, alpha } = parseColor(st.color);
+      return `<stop offset="${Math.round(st.offset * 1000) / 1000}" stop-color="${hex}"${alpha < 1 ? ` stop-opacity="${num(alpha)}"` : ''}/>`;
+    })
+    .join('');
+  if (g.type === 'radial') return `<radialGradient id="${id}" cx="0.5" cy="0.5" r="0.5">${stops}</radialGradient>`;
+  const rad = (g.angle * Math.PI) / 180;
+  const dx = Math.sin(rad) / 2;
+  const dy = -Math.cos(rad) / 2;
+  const f = (n: number) => Math.round(n * 10_000) / 10_000;
+  return `<linearGradient id="${id}" x1="${f(0.5 - dx)}" y1="${f(0.5 - dy)}" x2="${f(0.5 + dx)}" y2="${f(0.5 + dy)}">${stops}</linearGradient>`;
+}
+
+/** `<pattern>` com o ícone repetido (grade de lado = ícone + espaçamento), girado por `angle`. */
+function patternDef(id: string, p: NonNullable<Extract<Layer, { type: 'shape' }>['pattern']>): string | null {
+  if (!isSafeIconBody(p.icon.body)) return null;
+  const size = PATTERN_BASE * p.zoom;
+  const cell = size + p.spacing;
+  const [vw, vh] = p.icon.viewBox;
+  const k = size / Math.max(vw, vh);
+  const ox = p.spacing / 2 + (size - vw * k) / 2;
+  const oy = p.spacing / 2 + (size - vh * k) / 2;
+  const { hex } = parseColor(p.color);
+  const paint =
+    p.icon.style === 'stroke'
+      ? `fill="none" stroke="${hex}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"`
+      : `fill="${hex}"`;
+  return (
+    `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${num(cell)}" height="${num(cell)}"${p.angle ? ` patternTransform="rotate(${num(p.angle)})"` : ''}>` +
+    `<g transform="translate(${num(ox)} ${num(oy)}) scale(${Math.round(k * 10_000) / 10_000})" ${paint}>${p.icon.body}</g></pattern>`
+  );
+}
+
+function shapeMarkup(layer: Extract<Layer, { type: 'shape' }>, index: number): string {
   const sw = layer.stroke && layer.strokeWidth > 0 ? layer.strokeWidth : 0;
-  const paint = `${svgPaint('fill', layer.fill)}${sw ? `${svgPaint('stroke', layer.stroke)} stroke-width="${num(sw)}"` : ''}`;
+  const gid = `g${index}`;
+  const pid = `p${index}`;
+  const fillAttr = layer.gradient ? ` fill="url(#${gid})"` : svgPaint('fill', layer.fill);
+  const strokeAttr = sw ? `${svgPaint('stroke', layer.stroke)} stroke-width="${num(sw)}"` : '';
   const half = sw / 2;
-  let body: string;
-  if (layer.shape === 'ellipse') {
-    body = `<ellipse cx="${num(layer.width / 2)}" cy="${num(layer.height / 2)}" rx="${num(Math.max(0, layer.width / 2 - half))}" ry="${num(Math.max(0, layer.height / 2 - half))}"${paint}/>`;
-  } else if (layer.shape === 'path' || layer.shape === 'triangle') {
-    const d = layer.shape === 'triangle' || layer.contours?.length ? contoursToD(shapeToContours(layer), layer.width, layer.height) : (layer.path ?? '');
-    body = `<path d="${escapeHtml(d)}"${paint}/>`;
-  } else {
+  /** A forma com os atributos de pintura dados (usada para o preenchimento e, de novo, para o pattern). */
+  const geometry = (paint: string): string => {
+    if (layer.shape === 'ellipse') {
+      return `<ellipse cx="${num(layer.width / 2)}" cy="${num(layer.height / 2)}" rx="${num(Math.max(0, layer.width / 2 - half))}" ry="${num(Math.max(0, layer.height / 2 - half))}"${paint}/>`;
+    }
+    if (layer.shape === 'path' || layer.shape === 'triangle') {
+      const d = layer.shape === 'triangle' || layer.contours?.length ? contoursToD(shapeToContours(layer), layer.width, layer.height) : (layer.path ?? '');
+      return `<path d="${escapeHtml(d)}"${paint}/>`;
+    }
     const r = Math.min(layer.radius, (layer.width - sw) / 2, (layer.height - sw) / 2);
-    body = `<rect x="${num(half)}" y="${num(half)}" width="${num(Math.max(0, layer.width - sw))}" height="${num(Math.max(0, layer.height - sw))}"${r > 0 ? ` rx="${num(r)}"` : ''}${paint}/>`;
+    return `<rect x="${num(half)}" y="${num(half)}" width="${num(Math.max(0, layer.width - sw))}" height="${num(Math.max(0, layer.height - sw))}"${r > 0 ? ` rx="${num(r)}"` : ''}${paint}/>`;
+  };
+  const patDef = layer.pattern ? patternDef(pid, layer.pattern) : null;
+  const defs = [layer.gradient ? gradientDef(gid, layer.gradient) : '', patDef ?? ''].join('');
+  let body = geometry(`${fillAttr}${strokeAttr}`);
+  if (layer.pattern && patDef) {
+    const { alpha } = parseColor(layer.pattern.color);
+    const opacity = Math.round(layer.pattern.opacity * alpha * 1000) / 1000;
+    body += geometry(` fill="url(#${pid})"${opacity < 1 ? ` opacity="${num(opacity)}"` : ''}`);
   }
-  return `${svgOpen(layer.width, layer.height)}${body}</svg>`;
+  return `${svgOpen(layer.width, layer.height)}${defs ? `<defs>${defs}</defs>` : ''}${body}</svg>`;
 }
 
 function textMarkup(layer: Extract<Layer, { type: 'text' }>, font: OutlineFont): string {
@@ -112,7 +163,7 @@ export function buildBannerHtml(options: BuildHtmlOptions): BuiltHtml {
     let content: string | null = null;
     switch (layer.type) {
       case 'shape':
-        content = shapeMarkup(layer);
+        content = shapeMarkup(layer, i);
         break;
       case 'text': {
         const font = fonts[layer.fontId];
@@ -182,8 +233,15 @@ export function buildBannerHtml(options: BuildHtmlOptions): BuiltHtml {
   const href =
     options.mode === 'preview' ? `href="#" onclick="return false"` : `href="javascript:window.open(window.clickTag,'_blank');void(0);"`;
 
+  // Créditos das bibliotecas de ícones usadas (exigência da licença do Font Awesome Free).
+  const libs = new Set(doc.layers.flatMap((l) => (l.type === 'shape' && l.pattern && l.visible ? [l.pattern.icon.lib] : [])));
+  const credits = [
+    libs.has('fontawesome') ? 'Font Awesome Free (https://fontawesome.com/license/free, CC BY 4.0)' : '',
+    libs.has('lucide') ? 'Lucide (https://lucide.dev/license, ISC)' : '',
+  ].filter(Boolean);
+
   const html =
-    `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">` +
+    `<!DOCTYPE html>${credits.length ? `<!-- Icones: ${credits.join('; ')} -->` : ''}<html lang="pt-BR"><head><meta charset="utf-8">` +
     `<meta name="ad.size" content="width=${width},height=${height}">` +
     `<title>${escapeHtml(title)}</title>` +
     `<style>html,body{margin:0;padding:0;overflow:hidden}a{display:block;text-decoration:none;cursor:pointer}` +

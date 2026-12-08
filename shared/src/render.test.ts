@@ -269,6 +269,69 @@ describe('formas vetoriais', () => {
   });
 });
 
+describe('degradê e pattern de ícones', () => {
+  const lucideStar = { lib: 'lucide', name: 'star', style: 'stroke', viewBox: [24, 24], body: '<path d="M12 2l3 7h7l-5.5 4.5L18 21l-6-4-6 4 1.5-7.5L2 9h7z"/>' };
+  const faHeart = { lib: 'fontawesome', name: 'heart', style: 'fill', viewBox: [512, 512], body: '<path d="M0 0h512v512H0z"/>' };
+
+  it('degradê linear vira linearGradient com o ângulo CSS e substitui o preenchimento', () => {
+    const html = build(
+      doc([
+        layer({
+          gradient: { type: 'linear', angle: 90, stops: [{ offset: 1, color: '#0000ff80' }, { offset: 0, color: '#ff0000' }] },
+        }),
+      ]),
+    ).html;
+    expect(html).toContain('<linearGradient id="g0" x1="0" y1="0.5" x2="1" y2="0.5">');
+    // ordenado por posição e com a transparência no stop
+    expect(html).toContain('<stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff" stop-opacity="0.5"/>');
+    expect(html).toContain('fill="url(#g0)"');
+    expect(html).not.toContain('fill="#ff0000"');
+    const radial = build(doc([layer({ gradient: { type: 'radial', angle: 0, stops: [{ offset: 0, color: '#ffffff' }, { offset: 1, color: '#000000' }] } })])).html;
+    expect(radial).toContain('<radialGradient id="g0" cx="0.5" cy="0.5" r="0.5">');
+  });
+
+  it('pattern repete o ícone numa grade (ícone + espaçamento), com zoom, ângulo, cor e opacidade', () => {
+    const html = build(
+      doc([layer({ pattern: { icon: lucideStar, color: '#ffffff', zoom: 2, spacing: 10, angle: 30, opacity: 0.4 } })]),
+    ).html;
+    // ícone de 24 x 2 = 48 px, mais 10 de espaço = célula de 58
+    expect(html).toContain('<pattern id="p0" patternUnits="userSpaceOnUse" width="58" height="58" patternTransform="rotate(30)">');
+    expect(html).toContain('translate(5 5) scale(2)');
+    expect(html).toContain('stroke="#ffffff" stroke-width="2"');
+    // a forma original continua embaixo e o pattern vem por cima com a opacidade
+    expect(html).toMatch(/<rect[^>]*fill="#ff0000"[^>]*\/><rect[^>]*fill="url\(#p0\)" opacity="0.4"/);
+  });
+
+  it('ícone preenchido de proporção diferente é centralizado na célula', () => {
+    const html = build(doc([layer({ pattern: { icon: { ...faHeart, viewBox: [640, 512] }, color: '#112233', zoom: 1, spacing: 0, angle: 0, opacity: 1 } })])).html;
+    expect(html).toContain('fill="#112233"');
+    expect(html).toContain('width="24" height="24"');
+    expect(html).not.toContain('patternTransform');
+    // 24 / 640 = 0,0375 e a altura 512 * 0,0375 = 19,2 → 2,4 px de folga em cima
+    expect(html).toContain('translate(0 2.4) scale(0.0375)');
+  });
+
+  it('o export cita o Font Awesome Free (CC BY 4.0) quando um ícone dele é usado', () => {
+    expect(build(doc([layer({ pattern: { icon: faHeart, color: '#ffffff', zoom: 1, spacing: 0, angle: 0, opacity: 1 } })])).html).toContain('<!-- Icones: Font Awesome Free');
+    expect(build(doc([layer({ pattern: { icon: lucideStar, color: '#ffffff', zoom: 1, spacing: 0, angle: 0, opacity: 1 } })])).html).toContain('Lucide');
+    expect(build(doc([layer()])).html).not.toContain('Icones:');
+  });
+
+  it('o documento recusa ícone com marcação perigosa (script, atributos de evento, estilo)', () => {
+    const bad = (body: string) =>
+      projectDocumentSchema.safeParse({
+        ...doc([]),
+        layers: [layer({ pattern: { icon: { ...lucideStar, body }, color: '#ffffff', zoom: 1, spacing: 0, angle: 0, opacity: 1 } })],
+      }).success;
+    expect(bad(lucideStar.body)).toBe(true);
+    expect(bad('<script>alert(1)</script>')).toBe(false);
+    expect(bad('<path d="M0 0" onload="x()"/>')).toBe(false);
+    expect(bad('<path d="M0 0" style="x"/>')).toBe(false);
+    expect(bad('<path d="M0 0&quot;><script>"/>')).toBe(false);
+    expect(bad('')).toBe(false);
+  });
+});
+
 describe('HTML do banner', () => {
   const text = layer({
     id: 'titulo',

@@ -1,5 +1,8 @@
 import { EASINGS, ENTER_PRESETS, EXIT_PRESETS, TEMPLATE_SLOTS, layoutText, resolveAnchor, type Layer, type OutlineFont, type ProjectDocument } from '@bannerfront/shared';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
+import { GradientEditor } from './GradientEditor';
+import { IconPicker } from './IconPicker';
+import { iconSvg } from './icons';
 import { ColorField, DraftInput, NumField, Section, SelectField } from './fields';
 import { fmtSeconds } from './ops';
 
@@ -107,6 +110,7 @@ export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTempla
   const key = (field: string) => `${layer.id}:${field}`;
   const set = (field: string, value: unknown) => onChange({ [field]: value }, key(field));
   const fileInput = useRef<HTMLInputElement>(null);
+  const [pickingIcon, setPickingIcon] = useState(false);
   const slide = doc.slides.find((s) => s.id === layer.slideId);
 
   const fontOptions = fonts.map((f) => ({ value: f.id, label: `${f.family} — ${f.style}` }));
@@ -121,6 +125,8 @@ export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTempla
   const setEnter = (patch: Record<string, unknown>) =>
     onChange({ enter: { ...(layer.enter ?? { preset: 'fade-in', durationMs: 500, delayMs: 0, easing: 'ease-out' }), ...patch } }, key('enter'));
   const setFrom = (patch: Record<string, number>) => setEnter({ from: { ...(layer.enter?.from ?? {}), ...patch } });
+  const setPattern = (patch: Record<string, unknown>) =>
+    layer.type === 'shape' && layer.pattern && onChange({ pattern: { ...layer.pattern, ...patch } }, key('pattern'));
   const setExit = (patch: Record<string, unknown>) =>
     onChange({ exit: { ...(layer.exit ?? { preset: 'fade-out', durationMs: 500, delayMs: 0, easing: 'ease-in' }), ...patch } }, key('exit'));
 
@@ -233,10 +239,75 @@ export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTempla
           <div className="wide">
             <button type="button" onClick={onEditNodes} title="Mexer nos vértices e curvas (também: duplo clique na forma)">Editar nós</button>
           </div>
-          <ColorField label="Preenchimento" value={layer.fill} nullable onClear={() => set('fill', null)} onChange={(v) => set('fill', v)} />
+          <SelectField
+            label="Preenchimento"
+            value={layer.gradient ? layer.gradient.type : 'solid'}
+            options={[
+              { value: 'solid', label: 'Cor sólida' },
+              { value: 'linear', label: 'Degradê linear' },
+              { value: 'radial', label: 'Degradê radial' },
+            ]}
+            onChange={(v) =>
+              v === 'solid'
+                ? onChange({ gradient: null }, key('gradient'))
+                : onChange(
+                    {
+                      gradient: layer.gradient
+                        ? { ...layer.gradient, type: v }
+                        : { type: v, angle: 90, stops: [{ offset: 0, color: layer.fill ?? '#3b82f6' }, { offset: 1, color: '#8c00ff' }] },
+                    },
+                    key('gradient'),
+                  )
+            }
+          />
+          {layer.gradient ? (
+            <GradientEditor value={layer.gradient} onChange={(g) => onChange({ gradient: g }, key('gradient'))} />
+          ) : (
+            <ColorField label="Cor" value={layer.fill} nullable onClear={() => set('fill', null)} onChange={(v) => set('fill', v)} />
+          )}
           <ColorField label="Contorno" value={layer.stroke} nullable onClear={() => set('stroke', null)} onChange={(v) => onChange({ stroke: v, strokeWidth: layer.strokeWidth || 2 }, key('stroke'))} />
           <NumField label="Espessura" value={layer.strokeWidth} min={0} onChange={(v) => v >= 0 && set('strokeWidth', v)} unit="px" />
           {layer.shape === 'rect' && <NumField label="Cantos" value={layer.radius} min={0} onChange={(v) => v >= 0 && set('radius', v)} unit="px" />}
+        </Section>
+      )}
+
+      {layer.type === 'shape' && (
+        <Section title="Pattern de ícones">
+          <label className="wide" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+            <input
+              type="checkbox"
+              checked={!!layer.pattern}
+              onChange={(e) => (e.target.checked ? setPickingIcon(true) : onChange({ pattern: null }, key('pattern')))}
+            />
+            <span>Repetir um ícone dentro da forma</span>
+          </label>
+          {layer.pattern && (
+            <>
+              <div className="wide pattern-icon">
+                <span className="pattern-swatch" dangerouslySetInnerHTML={{ __html: iconSvg(layer.pattern.icon, 28, layer.pattern.color.slice(0, 7)) }} />
+                <span className="small">{layer.pattern.icon.name}</span>
+                <button type="button" onClick={() => setPickingIcon(true)}>Trocar ícone</button>
+              </div>
+              <ColorField label="Cor do ícone" value={layer.pattern.color} onChange={(v) => setPattern({ color: v })} />
+              <NumField label="Zoom" value={layer.pattern.zoom} min={0.1} max={20} step={0.1} onChange={(v) => v >= 0.1 && setPattern({ zoom: Math.min(20, v) })} unit="×" />
+              <NumField label="Espaçamento" value={layer.pattern.spacing} min={0} max={400} onChange={(v) => v >= 0 && setPattern({ spacing: Math.min(400, v) })} unit="px" />
+              <NumField label="Ângulo" value={layer.pattern.angle} min={-360} max={360} onChange={(v) => setPattern({ angle: Math.max(-360, Math.min(360, Math.round(v))) })} unit="°" />
+              <NumField label="Opacidade" value={Math.round(layer.pattern.opacity * 100)} min={0} max={100} onChange={(v) => setPattern({ opacity: Math.max(0, Math.min(100, v)) / 100 })} unit="%" />
+              <p className="muted small wide">Zoom maior = ícones maiores e, portanto, menos ícones na forma.</p>
+            </>
+          )}
+          {pickingIcon && (
+            <IconPicker
+              onClose={() => setPickingIcon(false)}
+              onPick={(icon) => {
+                setPickingIcon(false);
+                onChange(
+                  { pattern: layer.pattern ? { ...layer.pattern, icon } : { icon, color: '#ffffff', zoom: 1, spacing: 12, angle: 0, opacity: 1 } },
+                  key('pattern'),
+                );
+              }}
+            />
+          )}
         </Section>
       )}
 
