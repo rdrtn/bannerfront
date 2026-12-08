@@ -5,7 +5,7 @@ type ShapeLayer = Extract<Layer, { type: 'shape' }>;
 type Paper = typeof import('paper/dist/paper-core');
 let paperPromise: Promise<{ paper: Paper; scope: paper.PaperScope }> | null = null;
 
-/** paper.js só é baixado quando alguém usa "Unir formas". */
+/** paper.js só é baixado quando alguém usa "Unir formas" ou "Subtrair". */
 async function loadPaper() {
   paperPromise ??= import('paper/dist/paper-core').then((m) => {
     const p = (m as unknown as { default: Paper }).default ?? (m as unknown as Paper);
@@ -46,8 +46,14 @@ export function fitBoxToContours(layer: ShapeLayer): ShapeLayer {
   return { ...layer, x: layer.x + b.x * layer.width, y: layer.y + b.y * layer.height, width: w, height: h, contours };
 }
 
-/** Une várias formas num contorno só (pontos simplificados pela própria operação). Devolve a nova camada. */
-export async function unionLayers(layers: ShapeLayer[]): Promise<ShapeLayer | null> {
+export type ShapeOp = 'unite' | 'subtract';
+
+/**
+ * Combina formas num contorno só (pontos simplificados pela própria operação). `unite`: junta tudo. `subtract`: a última forma da lista (a que
+ * está mais acima) corta as anteriores; a forma que corta some e o resultado fica com o estilo da
+ * primeira. Devolve `null` se não sobrar nada (a forma de cima cobria tudo) ou se a operação falhar.
+ */
+export async function combineLayers(layers: ShapeLayer[], op: ShapeOp): Promise<ShapeLayer | null> {
   if (layers.length < 2) return null;
   const { paper, scope } = await loadPaper();
   scope.activate();
@@ -71,7 +77,13 @@ export async function unionLayers(layers: ShapeLayer[]): Promise<ShapeLayer | nu
     return item;
   });
   let result: paper.PathItem = items[0]!;
-  for (const next of items.slice(1)) result = result.unite(next);
+  if (op === 'unite') {
+    for (const next of items.slice(1)) result = result.unite(next);
+  } else {
+    // Tudo o que está abaixo vira uma coisa só e a forma de cima é subtraída dela.
+    for (const next of items.slice(1, -1)) result = result.unite(next);
+    result = result.subtract(items[items.length - 1]!);
+  }
   if ('reduce' in result) (result as paper.CompoundPath).reduce({});
   const b = result.bounds;
   if (!b || b.width < 1e-6 || b.height < 1e-6) {
@@ -100,7 +112,7 @@ export async function unionLayers(layers: ShapeLayer[]): Promise<ShapeLayer | nu
   return {
     ...first,
     id: uid('l'),
-    name: 'União',
+    name: op === 'unite' ? 'União' : 'Recorte',
     x: Math.round(b.x * 100) / 100,
     y: Math.round(b.y * 100) / 100,
     width: Math.round(b.width * 100) / 100,

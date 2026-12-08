@@ -44,7 +44,7 @@ import { Properties, type FontOption } from './Properties';
 import { livePackStatus, PackTabs, TemplateStatusPanel, type PackView } from './TemplatePanel';
 import { Resizer, useStoredSize } from './Resizer';
 import { Stage, type Box } from './Stage';
-import { fitBoxToContours, toPathLayer, unionLayers } from './vectorOps';
+import { combineLayers, fitBoxToContours, toPathLayer, type ShapeOp } from './vectorOps';
 import type { ClientItem, ClientLogo, LogoVariant } from '../pages/Clients';
 import { useHistory } from './useHistory';
 
@@ -499,13 +499,16 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
 
   const selectedShapes = selectedLayers.filter((l): l is ShapeLayer => l.type === 'shape');
   const canUnite = selectedShapes.length >= 2 && selectedShapes.length === selectedLayers.length;
-  const uniteSelected = async () => {
+  const combineSelected = async (op: ShapeOp) => {
     if (!canUnite) return;
     setMessage(null);
     try {
-      const united = await unionLayers(selectedShapes);
+      const united = await combineLayers(selectedShapes, op);
       if (!united) {
-        setMessage({ kind: 'error', text: 'Não foi possível unir essas formas.' });
+        setMessage({
+          kind: 'error',
+          text: op === 'unite' ? 'Não foi possível unir essas formas.' : 'Não sobrou nada: a forma de cima cobre tudo o que está abaixo dela (ou as formas não se tocam o bastante). Ajuste e tente de novo.',
+        });
         return;
       }
       const ids = new Set(selectedShapes.map((l) => l.id));
@@ -517,7 +520,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
         return { ...d, layers: kept };
       });
       setSelectedIds([united.id]);
-      setMessage({ kind: 'ok', text: 'Formas unidas. Use Editar nós para ajustar o contorno.' });
+      setMessage({ kind: 'ok', text: op === 'unite' ? 'Formas unidas. Use Editar nós para ajustar o contorno.' : 'Recorte feito: a forma de cima cortou as de baixo. Use Editar nós para ajustar o contorno.' });
     } catch (err) {
       setMessage({ kind: 'error', text: errorMessage(err) });
     }
@@ -645,7 +648,12 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
       { label: 'Colar', hint: 'Ctrl+V', disabled: clip.length === 0, onClick: () => paste(false) },
       { label: 'Duplicar', hint: 'Ctrl+D', onClick: duplicateSelected },
       ...(targets.length === 1 && targets[0]!.type === 'shape' ? [{ label: 'Editar nós', onClick: () => enterNodeEdit(targets[0]!.id) }] : []),
-      ...(canUnite ? [{ label: 'Unir formas', onClick: () => void uniteSelected() }] : []),
+      ...(canUnite
+        ? [
+            { label: 'Unir formas', onClick: () => void combineSelected('unite') },
+            { label: 'Subtrair (cortar com a de cima)', onClick: () => void combineSelected('subtract') },
+          ]
+        : []),
       { label: 'Duplicar para a próxima tela', disabled: !canDuplicateToNext, onClick: duplicateToNextSlide },
       ...(targets.length === 1 && targets[0]!.type === 'image'
         ? [{ label: 'Trocar imagem…', onClick: () => { replaceTarget.current = targets[0]!.id; replaceInput.current?.click(); } }]
@@ -1053,7 +1061,8 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
               onDuplicate={duplicateSelected}
               onDelete={deleteSelected}
               onSelectOne={(id) => select(id)}
-              onUnite={canUnite ? () => void uniteSelected() : undefined}
+              onUnite={canUnite ? () => void combineSelected('unite') : undefined}
+              onSubtract={canUnite ? () => void combineSelected('subtract') : undefined}
             />
           ) : (
             <div className="props"><p className="muted small">Selecione uma camada no palco, na lista ou na linha do tempo para editar. Clique duas vezes num texto para escrever direto na caixa.</p></div>
