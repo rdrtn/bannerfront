@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { errorMessage } from '../api';
 import { useAuth } from '../auth';
+import { BrandLogo } from '../BrandLogo';
 
 export function Login() {
   const { login } = useAuth();
@@ -25,7 +26,7 @@ export function Login() {
   return (
     <div className="center">
       <form className="card login" onSubmit={submit}>
-        <img className="brand-logo" src="/framer-logo.png" alt="Framer" />
+        <BrandLogo className="brand-logo" />
         <p className="muted">Entre com seu e-mail e senha.</p>
         <label>
           E-mail

@@ -3,6 +3,7 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { CrumbBar } from '../Breadcrumb';
 import { useAuth } from '../auth';
 import { useTheme } from '../theme';
+import { BrandLogo } from '../BrandLogo';
 
 const LINKS: { to: string; label: string; permission?: Permission }[] = [
   { to: '/animacoes', label: 'Animações', permission: 'projects:read' },
@@ -19,7 +20,7 @@ export function Layout() {
     <div className="shell">
       <CrumbBar />
       <header className="topbar">
-        <NavLink to="/" end className="brand" title="Home"><img src="/framer-logo.png" alt="Framer" /></NavLink>
+        <NavLink to="/" end className="brand" title="Home"><BrandLogo /></NavLink>
         <nav>
           {LINKS.filter((l) => !l.permission || can(l.permission)).map((l) => (
             <NavLink key={l.to} to={l.to} className={({ isActive }) => (isActive ? 'active' : '')}>

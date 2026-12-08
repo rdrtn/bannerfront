@@ -1,6 +1,7 @@
 import { can, DEFAULT_PREFERENCES, type Permission, type Role, type UserPreferences } from '@bannerfront/shared';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, ApiError, setUnauthorizedHandler } from './api';
+import { PLAY_SPLASH_EVENT } from './Splash';
 
 export interface User {
   id: string;
@@ -40,6 +41,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (email: string, password: string) => {
     const r = await api<{ user: User }>('POST', '/api/auth/login', { email, password });
+    // A splash volta a tocar ao entrar; o evento e o setUser caem na mesma renderização, então a tela de dentro nunca aparece antes dela.
+    window.dispatchEvent(new Event(PLAY_SPLASH_EVENT));
     setUser(r.user);
   }, []);
 

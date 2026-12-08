@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 
+/** Evento que pede para tocar a splash de novo (ex.: logo depois de entrar). */
+export const PLAY_SPLASH_EVENT = 'framer:play-splash';
+
+const skipSplash = () =>
+  typeof window === 'undefined' ||
+  !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
+  !!(window as { __FRAMER_NO_SPLASH__?: boolean }).__FRAMER_NO_SPLASH__; // gancho dos testes automatizados
+
+
 /** Tempo máximo que a splash fica na tela caso a animação não avise que terminou (ex.: arquivos não carregados). */
 const MAX_MS = 5000;
 /** Pausa no logo pronto antes de começar a sumir. */
@@ -13,14 +22,21 @@ const FADE_MS = 500;
  * suas variáveis globais com as do sistema, e avisa por postMessage quando termina.
  */
 export function Splash() {
-  const [phase, setPhase] = useState<'show' | 'fade' | 'gone'>(() =>
-    typeof window === 'undefined' ||
-    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
-    (window as { __FRAMER_NO_SPLASH__?: boolean }).__FRAMER_NO_SPLASH__ // gancho dos testes automatizados
-      ? 'gone'
-      : 'show',
-  );
+  const [phase, setPhase] = useState<'show' | 'fade' | 'gone'>(() => (skipSplash() ? 'gone' : 'show'));
+  /** Muda a cada exibição para o iframe recarregar e a animação começar do zero. */
+  const [run, setRun] = useState(0);
   const frame = useRef<HTMLIFrameElement>(null);
+
+  // Toca de novo quando pedido (depois do login).
+  useEffect(() => {
+    const play = () => {
+      if (skipSplash()) return;
+      setRun((n) => n + 1);
+      setPhase('show');
+    };
+    window.addEventListener(PLAY_SPLASH_EVENT, play);
+    return () => window.removeEventListener(PLAY_SPLASH_EVENT, play);
+  }, []);
 
   useEffect(() => {
     if (phase !== 'show') return;
@@ -60,7 +76,7 @@ export function Splash() {
       onClick={() => setPhase('fade')}
       role="presentation"
     >
-      <iframe ref={frame} src="/splash/index.html" title="Framer" tabIndex={-1} aria-hidden="true" />
+      <iframe key={run} ref={frame} src="/splash/index.html" title="Framer" tabIndex={-1} aria-hidden="true" />
     </div>
   );
 }

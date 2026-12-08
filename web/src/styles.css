@@ -408,7 +408,9 @@ a.home-card:hover .muted, a.home-card:focus-visible .muted { color: rgba(255, 25
   --on-dark-bg: #3a3f4b;
   color-scheme: dark;
 }
-:root[data-theme='dark'] .topbar .brand img { filter: invert(1) hue-rotate(180deg); }
+.logo-on-dark { display: none !important; }
+:root[data-theme='dark'] .logo-on-light { display: none !important; }
+:root[data-theme='dark'] .logo-on-dark { display: block !important; }
 :root[data-theme='dark'] .modal-back { background: rgba(0, 0, 0, .6); }
 :root[data-theme='dark'] .ctx-menu { box-shadow: 0 8px 28px rgba(0, 0, 0, .6); }
 /* O banner em si é sempre claro: o tema vale para a ferramenta, não para a arte. */
