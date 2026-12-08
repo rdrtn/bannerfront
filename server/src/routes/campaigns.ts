@@ -103,8 +103,8 @@ const fieldSchemas = {
   headline: z
     .string()
     .trim()
-    .min(1, 'Informe a chamada.')
-    .refine((v) => chars(v) <= HEADLINE_MAX, `A chamada tem no máximo ${HEADLINE_MAX} caracteres.`),
+    .min(1, 'Informe o texto de chamada.')
+    .refine((v) => chars(v) <= HEADLINE_MAX, `O texto de chamada tem no máximo ${HEADLINE_MAX} caracteres.`),
   ctaText: z
     .string()
     .trim()
@@ -406,7 +406,7 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
     };
 
     // Imagem principal (obrigatória).
-    if (!form.hero) return reply.code(400).send(bad('Envie a imagem principal.'));
+    if (!form.hero) return reply.code(400).send(bad('Envie a imagem de chamada.'));
     const hero = await readHero(form.hero);
     if (!hero.ok) return reply.code(hero.status).send(hero.body);
     fields.hero = hero.field;

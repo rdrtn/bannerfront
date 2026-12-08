@@ -103,7 +103,7 @@ export function templateStatus(doc: ProjectDocument, fonts: Fonts): TemplateStat
     if (layer.templateSlot === 'headline' && layer.type === 'text') {
       const font = fonts[layer.fontId];
       if (!font) {
-        issues.push(`A fonte da chamada “${layer.name}” não está disponível.`);
+        issues.push(`A fonte do texto de chamada “${layer.name}” não está disponível.`);
         continue;
       }
       const laid = layoutText(font, HEADLINE_SAMPLE, layer.width, {
@@ -113,7 +113,7 @@ export function templateStatus(doc: ProjectDocument, fonts: Fonts): TemplateStat
         align: layer.align,
       });
       if (laid.height > layer.height + 0.5) {
-        issues.push(`Um texto de ${HEADLINE_MAX} caracteres não cabe na caixa da chamada “${layer.name}”. Aumente a caixa ou diminua a fonte.`);
+        issues.push(`Um texto de ${HEADLINE_MAX} caracteres não cabe na caixa do texto de chamada “${layer.name}”. Aumente a caixa ou diminua a fonte.`);
       }
     }
     if (layer.templateSlot === 'cta-text' && layer.type === 'button') {
@@ -138,7 +138,7 @@ export interface PackFormatStatus {
 
 export interface PackStatus {
   complete: boolean;
-  /** "Completo" ou "Falta Mobile", "Falta Billboard e Mobile", "Falta imagem principal"… */
+  /** "Completo" ou "Falta Mobile", "Falta Billboard e Mobile", "Falta imagem de chamada"… */
   label: string;
   /** Formatos que ainda não estão completos. */
   incompleteFormats: string[];
@@ -156,7 +156,7 @@ export function packStatus(formats: PackFormatStatus[]): PackStatus {
   const parts: string[] = [];
   if (incompleteFormats.length === DIVULGACAO_FORMAT_IDS.length) parts.push('os 3 formatos');
   else if (incompleteFormats.length > 0) parts.push(listLabels(incompleteFormats));
-  if (missingHero) parts.push('imagem principal');
+  if (missingHero) parts.push('imagem de chamada');
   return { complete, label: complete ? 'Completo' : `Falta ${listLabels(parts)}`, incompleteFormats, missingHero };
 }
 
@@ -261,7 +261,7 @@ export function textFitters(doc: ProjectDocument, base: ProjectDocument | null, 
       const laid = layoutText(font, text, layer.width, { fontSize: size, lineHeight: layer.lineHeight, letterSpacing: layer.letterSpacing, align: layer.align });
       if (laid.height <= layer.height + 0.5) return size;
     }
-    overflow.push(`${label}: a chamada não cabe na caixa nem com a fonte reduzida a ${min}px. Encurte o texto.`);
+    overflow.push(`${label}: o texto de chamada não cabe na caixa nem com a fonte reduzida a ${min}px. Encurte o texto.`);
     return min;
   };
   const fitButtonFor = (layer: ButtonLayer, text: string) => {

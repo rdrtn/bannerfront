@@ -87,7 +87,7 @@ export function LayersPanel(p: LayersProps) {
   return (
     <div className="layers">
       <h3>Camadas</h3>
-      {ordered.length === 0 && <p className="muted small">Nenhuma camada. Use os botões acima para adicionar chamada, texto, logotipo, imagem, botão ou forma.</p>}
+      {ordered.length === 0 && <p className="muted small">Nenhuma camada. Use os botões acima para adicionar texto de chamada, texto, logotipo, imagem, botão ou vetor.</p>}
       <ul>
         {ordered.map((l) => (
           <li

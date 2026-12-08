@@ -173,7 +173,7 @@ describe('packStatus e avulsoStatus', () => {
       { formatId: 'retangulo-medio', status: ok },
       { formatId: 'mobile', status: ok },
     ]);
-    expect(noHero).toMatchObject({ complete: false, label: 'Falta imagem principal', missingHero: true });
+    expect(noHero).toMatchObject({ complete: false, label: 'Falta imagem de chamada', missingHero: true });
   });
 
   it('template avulso precisa dos 4 campos', () => {

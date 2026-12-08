@@ -234,7 +234,7 @@ describe.skipIf(!TEST_DATABASE_URL)('templates e campanhas (precisa de TEST_DATA
       const { designer, operacional, fontId } = await setup();
       const created = (await call('POST', '/api/template-packs', designer, { name: 'Pacote' })).json().pack;
       expect(created.formats.map((f: { formatId: string }) => f.formatId)).toEqual(['billboard', 'retangulo-medio', 'mobile']);
-      expect(created.status).toMatchObject({ complete: false, label: 'Falta os 3 formatos e imagem principal' });
+      expect(created.status).toMatchObject({ complete: false, label: 'Falta os 3 formatos e imagem de chamada' });
 
       const [bill, rmd, mobile] = created.formats;
       await fillTemplate(designer, bill.projectId, fontId);

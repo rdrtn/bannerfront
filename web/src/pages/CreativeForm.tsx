@@ -311,9 +311,9 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
   if (!clientId) missing.push('o cliente');
   if (isAvulsa && !subject.trim()) missing.push('o assunto');
   if (clientId && !logoId) missing.push('o logotipo do cliente');
-  if (SLOT_USED(usedSlots, 'headline') && !headline.trim()) missing.push('a chamada');
+  if (SLOT_USED(usedSlots, 'headline') && !headline.trim()) missing.push('o texto de chamada');
   if (SLOT_USED(usedSlots, 'cta-text') && !ctaText.trim()) missing.push('o texto do botão');
-  if (!hero) missing.push('a imagem principal');
+  if (!hero) missing.push('a imagem de chamada');
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -403,7 +403,7 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
             )}
             {SLOT_USED(usedSlots, 'headline') && (
               <label>
-                Chamada
+                Texto de Chamada
                 <textarea value={headline} onChange={(e) => setHeadline(limitChars(e.target.value, HEADLINE_MAX))} rows={3} placeholder="Texto principal da animação" />
                 <span className={`counter${charCount(headline) >= HEADLINE_MAX ? ' full' : ''}`}>{charCount(headline)}/{HEADLINE_MAX}</span>
               </label>
@@ -417,7 +417,7 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
             )}
             {SLOT_USED(usedSlots, 'hero-image') && (
               <label>
-                Imagem principal
+                Imagem de Chamada
                 <input type="file" accept="image/png,image/jpeg,image/webp" ref={heroInput} onChange={(e) => void pickHero(e.target.files?.[0])} />
                 <span className="muted small">
                   {hero
@@ -458,7 +458,7 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
                   {heroLayer && heroFraming && heroDims && !playing && (
                     <div
                       className="hero-drag"
-                      title="Arraste para reposicionar a imagem principal"
+                      title="Arraste para reposicionar a imagem de chamada"
                       style={{ left: heroLayer.x * scale, top: heroLayer.y * scale, width: heroLayer.width * scale, height: heroLayer.height * scale }}
                       onPointerDown={onDown}
                       onPointerMove={onMove}
@@ -521,7 +521,7 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
                 )}
                 {heroLayer && heroFraming && heroDims ? (
                   <div className="framing">
-                    <strong className="small">Enquadramento da imagem principal ({current.source.label})</strong>
+                    <strong className="small">Enquadramento da imagem de chamada ({current.source.label})</strong>
                     <p className="muted small" style={{ margin: '.1rem 0 .4rem' }}>Arraste a imagem no banner para reposicionar e use a aproximação para aumentar. Cada formato tem o seu.</p>
                     <label className="f-inline">
                       Aproximação
@@ -537,7 +537,7 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
                     )}
                   </div>
                 ) : (
-                  <p className="muted small">{heroLayer ? 'Envie a imagem principal para ajustar o enquadramento.' : 'Este formato não usa a imagem principal.'}</p>
+                  <p className="muted small">{heroLayer ? 'Envie a imagem de chamada para ajustar o enquadramento.' : 'Este formato não usa a imagem de chamada.'}</p>
                 )}
               </>
             )}

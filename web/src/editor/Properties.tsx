@@ -36,9 +36,9 @@ const EASING_LABEL: Record<string, string> = {
 
 const SLOT_LABEL: Record<string, string> = {
   logo: 'Logotipo',
-  headline: 'Chamada',
+  headline: 'Texto de Chamada',
   'cta-text': 'Texto do botão (CTA)',
-  'hero-image': 'Imagem principal',
+  'hero-image': 'Imagem de Chamada',
 };
 
 const easingOptions = EASINGS.map((e) => ({ value: e, label: EASING_LABEL[e] ?? e }));
@@ -168,7 +168,7 @@ export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTempla
       )}
 
       {layer.type === 'shape' && (
-        <Section title="Forma">
+        <Section title="Vetor">
           <SelectField
             label="Tipo"
             value={layer.shape === 'path' ? 'rect' : layer.shape}
@@ -221,7 +221,7 @@ export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTempla
               <NumField label="Foco horizontal" value={Math.round(layer.focus.x * 100)} min={0} max={100} onChange={(v) => set('focus', { ...layer.focus, x: Math.max(0, v) / 100 })} unit="%" />
               <NumField label="Foco vertical" value={Math.round(layer.focus.y * 100)} min={0} max={100} onChange={(v) => set('focus', { ...layer.focus, y: Math.max(0, v) / 100 })} unit="%" />
               <NumField label="Aproximação" value={layer.zoom ?? 1} min={1} max={5} step={0.1} onChange={(v) => v >= 1 && set('zoom', Math.min(5, Math.round(v * 100) / 100))} unit="×" />
-              {layer.templateSlot === 'hero-image' && <p className="muted small wide">Foco e aproximação daqui são o enquadramento padrão da imagem principal nos banners criados com este template.</p>}
+              {layer.templateSlot === 'hero-image' && <p className="muted small wide">Foco e aproximação daqui são o enquadramento padrão da imagem de chamada nos banners criados com este template.</p>}
             </>
           )}
         </Section>

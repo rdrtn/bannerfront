@@ -109,7 +109,7 @@ export function Templates() {
       </div>
       <p className="muted">
         O <strong>template de divulgação</strong> é um pacote com os 3 formatos (Billboard, Retângulo Médio e Mobile); o <strong>template avulso</strong> é um
-        banner de qualquer tamanho. Cada um precisa de chamada, botão e logotipo (e a imagem principal), marcados com os botões do editor. Pacotes e
+        banner de qualquer tamanho. Cada um precisa de texto de chamada, botão e logotipo (e a imagem de chamada), marcados com os botões do editor. Pacotes e
         avulsos incompletos ficam aqui como rascunho e só aparecem no <strong>Criativos Rápidos</strong> quando ficam completos.
       </p>
 
@@ -242,7 +242,7 @@ function NewAvulso() {
 
   return (
     <form className="card grid" onSubmit={submit}>
-      <p className="muted small" style={{ margin: 0 }}>Template de um banner só, de qualquer tamanho. Ele precisa dos 4 campos: chamada, botão, logotipo e imagem principal.</p>
+      <p className="muted small" style={{ margin: 0 }}>Template de um banner só, de qualquer tamanho. Ele precisa dos 4 campos: texto de chamada, botão, logotipo e imagem de chamada.</p>
       <label>Nome do template<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={160} placeholder="Ex.: Retângulo institucional" /></label>
       <label>
         Formato

@@ -47,9 +47,9 @@ export interface ApplyResult {
 /** Rótulos dos campos, para mensagens. */
 export const SLOT_NAMES: Record<TemplateSlot, string> = {
   logo: 'Logotipo',
-  headline: 'Chamada',
+  headline: 'Texto de Chamada',
   'cta-text': 'Texto do botão',
-  'hero-image': 'Imagem principal',
+  'hero-image': 'Imagem de Chamada',
 };
 
 /**

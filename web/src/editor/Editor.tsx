@@ -158,6 +158,9 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
   const selectedLayers = doc.layers.filter((l) => selectedIds.includes(l.id));
   const selected = selectedLayers.length === 1 ? selectedLayers[0]! : null;
   const fileInput = useRef<HTMLInputElement>(null);
+  /** Seletor de arquivo do "Trocar imagem…" do botão direito; guarda a camada alvo. */
+  const replaceInput = useRef<HTMLInputElement>(null);
+  const replaceTarget = useRef<string | null>(null);
 
   // ----- encaixe do palco na área disponível -----
   const area = useRef<HTMLDivElement>(null);
@@ -242,7 +245,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
       const hasHeadline = doc.layers.some((l) => l.templateSlot === 'headline');
       layer = {
         ...layer,
-        name: hasHeadline ? `Chamada ${doc.layers.filter((l) => l.name.startsWith('Chamada')).length + 1}` : 'Chamada',
+        name: hasHeadline ? `Texto de Chamada ${doc.layers.filter((l) => l.name.startsWith('Texto de Chamada')).length + 1}` : 'Texto de Chamada',
         text: 'Sua chamada aqui',
         fontSize: size,
         fontWeight: firstFont(true)?.weight ?? 700,
@@ -298,7 +301,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
         const layer = {
           ...base,
           ...box,
-          name: slot === 'logo' ? 'Logotipo' : 'Imagem principal',
+          name: slot === 'logo' ? 'Logotipo' : 'Imagem de Chamada',
           fit: slot === 'logo' ? 'contain' : 'cover',
           templateSlot: slot,
         } as Layer;
@@ -324,7 +327,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
         const base = newLayer(doc, { type: 'text', slideId: currentSlideId, fontId });
         placeLayer({
           ...base,
-          name: 'Chamada',
+          name: 'Texto de Chamada',
           text: HEADLINE_SAMPLE,
           fontSize: size,
           fontWeight: heavy?.weight ?? 700,
@@ -378,7 +381,27 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
       form.append('file', file);
       const r = await api<{ assetId: string; asset: ProjectDocument['assets'][string] }>('POST', `/api/projects/${project.id}/assets`, form);
       if (replaceId) {
-        edit((d) => ({ ...updateLayer(d, replaceId, { assetId: r.assetId }), assets: { ...d.assets, [r.assetId]: r.asset } }));
+        const target = doc.layers.find((l) => l.id === replaceId);
+        // Mesma imagem em outras telas: mesma imagem de origem ou o mesmo campo do template.
+        const others = target && target.type === 'image'
+          ? doc.layers.filter(
+              (l) =>
+                l.type === 'image' &&
+                l.id !== replaceId &&
+                l.slideId !== target.slideId &&
+                (l.assetId === target.assetId || (!!target.templateSlot && l.templateSlot === target.templateSlot)),
+            )
+          : [];
+        const slidesCount = new Set(others.map((l) => l.slideId)).size;
+        const everywhere =
+          others.length > 0 &&
+          confirm(`Trocar a imagem também nas outras telas em que ela aparece (${slidesCount} tela${slidesCount > 1 ? 's' : ''})?\n\nOK: trocar em todas as telas. Cancelar: trocar só nesta camada.`);
+        const ids = new Set([replaceId, ...(everywhere ? others.map((l) => l.id) : [])]);
+        edit((d) => ({
+          ...d,
+          assets: { ...d.assets, [r.assetId]: r.asset },
+          layers: d.layers.map((l) => (ids.has(l.id) ? ({ ...l, assetId: r.assetId } as Layer) : l)),
+        }));
       } else {
         const layer = newLayer(doc, { type: 'image', slideId: currentSlideId, assetId: r.assetId, asset: r.asset });
         edit((d) => ({ ...d, assets: { ...d.assets, [r.assetId]: r.asset } }));
@@ -449,6 +472,37 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
     }
     edit(() => next);
     setSelectedIds(created);
+  };
+
+  /** Duplica cada camada selecionada na tela seguinte à dela, no mesmo lugar e com o mesmo tempo relativo. */
+  const nextSlideOf = (slideId: string | null) => {
+    if (!slideId) return null;
+    const ordered = [...doc.slides].sort((a, b) => a.startMs - b.startMs);
+    const i = ordered.findIndex((sl) => sl.id === slideId);
+    return i >= 0 ? (ordered[i + 1] ?? null) : null;
+  };
+  const canDuplicateToNext = selectedIds.some((id) => nextSlideOf(doc.layers.find((l) => l.id === id)?.slideId ?? null));
+  const duplicateToNextSlide = () => {
+    let next = doc;
+    const created: string[] = [];
+    const bySlide = new Map<string, string[]>();
+    for (const id of selectedIds) {
+      const sid = doc.layers.find((l) => l.id === id)?.slideId;
+      const dest = nextSlideOf(sid ?? null);
+      if (!dest) continue;
+      bySlide.set(dest.id, [...(bySlide.get(dest.id) ?? []), id]);
+    }
+    for (const [destId, ids] of bySlide) {
+      const r = pasteLayers(next, copyLayers(next, ids), { slideId: destId, offsetPx: 0, makeId: () => uid('l') });
+      next = r.doc;
+      created.push(...r.newIds);
+    }
+    if (created.length === 0) return;
+    edit(() => next);
+    const first = next.layers.find((l) => l.id === created[0]);
+    if (first?.slideId) setCurrentSlideId(first.slideId);
+    setSelectedIds(created);
+    setMessage({ kind: 'ok', text: `${created.length} camada(s) duplicada(s) na tela seguinte.` });
   };
 
   const copySelected = () => {
@@ -528,6 +582,10 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
       { label: 'Copiar', hint: 'Ctrl+C', onClick: copySelected },
       { label: 'Colar', hint: 'Ctrl+V', disabled: clip.length === 0, onClick: () => paste(false) },
       { label: 'Duplicar', hint: 'Ctrl+D', onClick: duplicateSelected },
+      { label: 'Duplicar para a próxima tela', disabled: !canDuplicateToNext, onClick: duplicateToNextSlide },
+      ...(targets.length === 1 && targets[0]!.type === 'image'
+        ? [{ label: 'Trocar imagem…', onClick: () => { replaceTarget.current = targets[0]!.id; replaceInput.current?.click(); } }]
+        : []),
       { separator: true },
       { label: targets.every((l) => l.visible) ? 'Ocultar' : 'Mostrar', onClick: () => toggleLayers(ids, 'visible') },
       { label: targets.every((l) => l.locked) ? 'Destravar' : 'Travar', onClick: () => toggleLayers(ids, 'locked') },
@@ -764,22 +822,22 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
             <div className="add-bar">
               {isTemplate ? (
                 <>
-                  <button className="accent" onClick={() => void addField('headline')} title="Texto da chamada, já marcado como campo (exemplo de 80 caracteres)">+ Chamada</button>
+                  <button className="accent" onClick={() => void addField('headline')} title="Texto de chamada, já marcado como campo (exemplo de 80 caracteres)">+ Texto de Chamada</button>
                   <button className="accent" onClick={() => void addField('cta-text')} title="Botão com o texto do CTA, já marcado como campo (exemplo de 20 caracteres)">+ Botão CTA</button>
                   <button className="accent" onClick={() => void addField('logo')} title="Placeholder do logotipo: o logotipo do cliente entra aqui">+ Logotipo</button>
-                  <button className="accent" onClick={() => void addField('hero-image')} title="Placeholder da imagem principal: a foto enviada na hora de criar o banner entra aqui">+ Imagem principal</button>
-                  <button onClick={() => addLayer('text')}>+ Texto fixo</button>
-                  <button onClick={() => fileInput.current?.click()}>+ Imagem fixa</button>
-                  <button onClick={() => addLayer('shape')}>+ Forma</button>
+                  <button className="accent" onClick={() => void addField('hero-image')} title="Placeholder da imagem de chamada: a foto enviada na hora de criar o banner entra aqui">+ Imagem de Chamada</button>
+                  <button onClick={() => addLayer('text')}>+ Texto</button>
+                  <button onClick={() => fileInput.current?.click()}>+ Imagem</button>
+                  <button onClick={() => addLayer('shape')}>+ Vetor</button>
                 </>
               ) : (
                 <>
-                  <button className="accent" onClick={() => addLayer('headline')} title="Texto principal da animação (campo “Chamada” dos templates)">+ Chamada</button>
+                  <button className="accent" onClick={() => addLayer('headline')} title="Texto principal da animação (campo “Texto de Chamada” dos templates)">+ Texto de Chamada</button>
                   <button onClick={() => addLayer('text')}>+ Texto</button>
                   <button className="accent" onClick={() => setPickingLogo(true)} title="Insere o logotipo de um cliente cadastrado">+ Logotipo</button>
                   <button onClick={() => fileInput.current?.click()}>+ Imagem</button>
                   <button onClick={() => addLayer('button')}>+ Botão</button>
-                  <button onClick={() => addLayer('shape')}>+ Forma</button>
+                  <button onClick={() => addLayer('shape')}>+ Vetor</button>
                 </>
               )}
               <input
@@ -943,6 +1001,19 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
           onCancel={() => blocker.reset()}
         />
       )}
+      <input
+        ref={replaceInput}
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          const id = replaceTarget.current;
+          replaceTarget.current = null;
+          if (file && id) void uploadImage(file, id);
+        }}
+      />
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems()} onClose={() => setMenu(null)} />}
       {pickingLogo && <LogoPicker projectClient={meta.client} onPick={(logo, client, variant) => void insertLogo(logo, client, variant)} onClose={() => setPickingLogo(false)} />}
     </div>

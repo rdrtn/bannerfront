@@ -8,7 +8,7 @@ export const TYPE_LABEL: Record<LayerType, string> = {
   text: 'Texto',
   image: 'Imagem',
   button: 'Botão',
-  shape: 'Forma',
+  shape: 'Vetor',
 };
 
 export function uid(prefix: string): string {

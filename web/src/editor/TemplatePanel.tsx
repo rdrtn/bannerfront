@@ -25,9 +25,9 @@ export interface PackView {
 
 const SLOT_LABEL: Record<string, string> = {
   logo: 'Logotipo',
-  headline: 'Chamada',
+  headline: 'Texto de Chamada',
   'cta-text': 'Texto do botão',
-  'hero-image': 'Imagem principal',
+  'hero-image': 'Imagem de Chamada',
 };
 
 /** O pacote com o formato aberto trocado pelo estado ao vivo (o que está na tela, mesmo sem salvar). */
@@ -82,10 +82,10 @@ export function TemplateStatusPanel({ status, isPack, packLabel }: { status: Tem
         Campos usados aqui: {status.slots.length ? status.slots.map((s) => SLOT_LABEL[s] ?? s).join(', ') : 'nenhum ainda'}.
       </p>
       <ul className="muted small tpl-rules">
-        <li>Chamada: o texto de exemplo tem {HEADLINE_MAX} caracteres (o máximo do formulário) e precisa caber na caixa.</li>
+        <li>Texto de Chamada: o texto de exemplo tem {HEADLINE_MAX} caracteres (o máximo do formulário) e precisa caber na caixa.</li>
         <li>Botão: o texto de exemplo tem {CTA_MAX} caracteres; a largura do botão acompanha o texto. Em “Fixar pela” (aba Camada) escolha se ele fica parado pelo centro, pela esquerda ou pela direita quando o texto for mais curto.</li>
         <li>Logotipo: a logo do cliente entra inteira e centralizada na caixa do placeholder.</li>
-        <li>Imagem principal: mínimo de {HERO_MIN.width}x{HERO_MIN.height} px, proporção livre; o enquadramento padrão (foco e aproximação) vale quando o banner for criado.</li>
+        <li>Imagem de Chamada: mínimo de {HERO_MIN.width}x{HERO_MIN.height} px, proporção livre; o enquadramento padrão (foco e aproximação) vale quando o banner for criado.</li>
         <li>Os placeholders aparecem só aqui no editor: não vão para o banner.</li>
       </ul>
     </section>
