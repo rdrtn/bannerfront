@@ -244,6 +244,31 @@ describe('texto em contornos', () => {
   });
 });
 
+describe('formas vetoriais', () => {
+  it('triângulo e vetor livre (nós) saem como path no HTML', () => {
+    const tri = build(doc([layer({ shape: 'triangle', width: 100, height: 80, x: 0, y: 0 })])).html;
+    expect(tri).toContain('<path d="M50 0L100 80L0 80L50 0Z"');
+    const free = build(
+      doc([
+        layer({
+          shape: 'path',
+          width: 200,
+          height: 100,
+          contours: [{ closed: true, nodes: [{ x: 0, y: 0, ho: [0.25, 0] }, { x: 1, y: 0, hi: [-0.25, 0] }, { x: 0.5, y: 1 }] }],
+        }),
+      ]),
+    ).html;
+    expect(free).toContain('M0 0C50 0 150 0 200 0L100 100L0 0Z');
+  });
+
+  it('path sem dados nem contornos continua sendo erro', () => {
+    const d = doc([layer({ shape: 'path', path: null })]);
+    expect(checkProject(d).some((i) => i.code === 'missing_path')).toBe(true);
+    const ok = doc([layer({ shape: 'path', path: null, contours: [{ closed: true, nodes: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }] }] })]);
+    expect(checkProject(ok).some((i) => i.code === 'missing_path')).toBe(false);
+  });
+});
+
 describe('HTML do banner', () => {
   const text = layer({
     id: 'titulo',

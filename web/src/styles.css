@@ -63,7 +63,7 @@ main { max-width: 1100px; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
 .login { width: 100%; max-width: 360px; display: grid; gap: .9rem; }
 .login { border-top: 4px solid transparent; border-image: var(--gradient) 1 0 0 0; }
 .login .brand-logo { height: 40px; width: auto; justify-self: start; }
-.grid { display: grid; gap: .8rem; max-width: 560px; }
+.grid { display: grid; gap: .8rem; }
 .row { display: flex; align-items: center; gap: .75rem; margin-bottom: 1rem; flex-wrap: wrap; }
 .row h1 { margin: 0; }
 
@@ -421,3 +421,7 @@ a.home-card:hover .muted, a.home-card:focus-visible .muted { color: rgba(255, 25
 /* O banner em si é sempre claro: o tema vale para a ferramenta, não para a arte. */
 .theme-toggle { padding: .3rem .6rem; font-size: 1rem; line-height: 1; }
 .variant .tiny { font-size: .72rem; line-height: 1; }
+
+.node-toolbar { user-select: none; max-width: 650px; position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 12; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--panel, #fff); border: 1px solid var(--border, #ddd); border-radius: 8px; padding: 4px 8px; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+.node-toolbar input[type=number] { width: 52px; margin: 0 4px; }
+.node-toolbar button { padding: 3px 8px; }

@@ -513,6 +513,8 @@ export function MultiPanel(props: {
   onDuplicate(): void;
   onDelete(): void;
   onSelectOne(id: string): void;
+  /** Só quando todas as camadas são formas: une num vetor só. */
+  onUnite?(): void;
 }) {
   return (
     <div className="props">
@@ -530,6 +532,7 @@ export function MultiPanel(props: {
           <div className="layer-actions">
             <button onClick={props.onCopy}>Copiar</button>
             <button onClick={props.onDuplicate}>Duplicar</button>
+            {props.onUnite && <button onClick={props.onUnite} title="Junta as formas selecionadas num vetor só">Unir formas</button>}
             <button className="danger" onClick={props.onDelete}>Excluir</button>
           </div>
         )}

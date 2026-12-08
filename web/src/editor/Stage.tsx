@@ -1,4 +1,5 @@
 import { buildBannerHtml, isLayerActiveAt, snapMoveToCenter, snapResizeToCenter, type Layer, type OutlineFont, type ProjectDocument } from '@bannerfront/shared';
+import { NodeEditor } from './NodeEditor';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 
 export type Box = { x: number; y: number; width: number; height: number };
@@ -115,6 +116,10 @@ interface Props {
   zoom: number;
   selectedIds: string[];
   editingId: string | null;
+  /** Vetor em edição de nós (ou null). */
+  nodeEditId: string | null;
+  onNodeEdit(id: string | null): void;
+  onContours(id: string, contours: import('@bannerfront/shared').Contour[], gesture: string): void;
   readOnly: boolean;
   onSelect(id: string | null, additive: boolean): void;
   /** Chamado várias vezes durante um arrasto; `gesture` identifica o arrasto (vira um único passo no desfazer). */
@@ -132,7 +137,7 @@ const DOUBLE_CLICK_MS = 400;
 
 /** Pré-visualização (o mesmo HTML da exportação) e caixas de seleção por cima. */
 export function Stage(props: Props) {
-  const { doc, fonts, projectId, time, playing, passMs, zoom, selectedIds, readOnly, editingId } = props;
+  const { doc, fonts, projectId, time, playing, passMs, zoom, selectedIds, readOnly, editingId, nodeEditId } = props;
   const frameA = useRef<HTMLIFrameElement>(null);
   const frameB = useRef<HTMLIFrameElement>(null);
   const [front, setFront] = useState<'a' | 'b'>('a');
@@ -385,7 +390,7 @@ export function Stage(props: Props) {
               }}
               title={layer.name}
               onPointerDown={(e) => {
-                if (e.button !== 0 || editing) return;
+                if (e.button !== 0 || editing || nodeEditId === layer.id) return;
                 e.stopPropagation();
                 if (e.shiftKey || e.ctrlKey || e.metaKey) {
                   props.onSelect(layer.id, true);
@@ -402,6 +407,12 @@ export function Stage(props: Props) {
                   props.onEdit(layer.id);
                   return;
                 }
+                if (again && !readOnly && !layer.locked && layer.type === 'shape') {
+                  lastDown.current = null;
+                  e.preventDefault();
+                  props.onNodeEdit(layer.id);
+                  return;
+                }
                 if (selected && selectedIds.length > 1) {
                   // Já faz parte de uma seleção múltipla: arrasta o grupo; um clique sem arrastar fica só com esta.
                   startDrag(e, layer, 'move', selectedIds, () => props.onSelect(layer.id, false));
@@ -415,7 +426,11 @@ export function Stage(props: Props) {
                 e.stopPropagation();
                 props.onContextMenu(layer.id, e.clientX, e.clientY);
               }}
-              onDoubleClick={() => !readOnly && !layer.locked && (layer.type === 'text' || layer.type === 'button') && props.onEdit(layer.id)}
+              onDoubleClick={() => {
+                if (readOnly || layer.locked) return;
+                if (layer.type === 'text' || layer.type === 'button') props.onEdit(layer.id);
+                else if (layer.type === 'shape') props.onNodeEdit(layer.id);
+              }}
             >
               {editing && (layer.type === 'text' || layer.type === 'button') && (
                 <InlineEditor layer={layer} zoom={zoom} onText={(t) => props.onText(layer.id, t)} onClose={() => props.onEdit(null)} />
@@ -431,6 +446,12 @@ export function Stage(props: Props) {
             </div>
           );
         })}
+        {nodeEditId &&
+          (() => {
+            const l = doc.layers.find((x) => x.id === nodeEditId);
+            if (!l || l.type !== 'shape' || l.shape !== 'path') return null;
+            return <NodeEditor layer={l} zoom={zoom} onChange={(c, g) => props.onContours(l.id, c, g)} onDone={() => props.onNodeEdit(null)} />;
+          })()}
         {selectedIds.length === 1 &&
           (() => {
             const l = doc.layers.find((x) => x.id === selectedIds[0]);

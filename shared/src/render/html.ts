@@ -1,4 +1,5 @@
 import type { Layer, ProjectDocument } from '../project';
+import { contoursToD, shapeToContours } from '../vector';
 import { layoutText, textPathData, type OutlineFont } from './text';
 import {
   buildPassStops,
@@ -43,8 +44,9 @@ function shapeMarkup(layer: Extract<Layer, { type: 'shape' }>): string {
   let body: string;
   if (layer.shape === 'ellipse') {
     body = `<ellipse cx="${num(layer.width / 2)}" cy="${num(layer.height / 2)}" rx="${num(Math.max(0, layer.width / 2 - half))}" ry="${num(Math.max(0, layer.height / 2 - half))}"${paint}/>`;
-  } else if (layer.shape === 'path') {
-    body = `<path d="${escapeHtml(layer.path ?? '')}"${paint}/>`;
+  } else if (layer.shape === 'path' || layer.shape === 'triangle') {
+    const d = layer.shape === 'triangle' || layer.contours?.length ? contoursToD(shapeToContours(layer), layer.width, layer.height) : (layer.path ?? '');
+    body = `<path d="${escapeHtml(d)}"${paint}/>`;
   } else {
     const r = Math.min(layer.radius, (layer.width - sw) / 2, (layer.height - sw) / 2);
     body = `<rect x="${num(half)}" y="${num(half)}" width="${num(Math.max(0, layer.width - sw))}" height="${num(Math.max(0, layer.height - sw))}"${r > 0 ? ` rx="${num(r)}"` : ''}${paint}/>`;

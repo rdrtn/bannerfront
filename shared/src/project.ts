@@ -212,15 +212,21 @@ const buttonLayer = layerBase.extend({
   paddingX: z.number().min(0).max(200).optional(),
 });
 
+const pt = z.tuple([z.number(), z.number()]);
+const nodeSchema = z.object({ x: z.number(), y: z.number(), hi: pt.optional(), ho: pt.optional() });
+const contourSchema = z.object({ closed: z.boolean(), nodes: z.array(nodeSchema).min(2).max(400) });
+
 const shapeLayer = layerBase.extend({
   type: z.literal('shape'),
-  shape: z.enum(['rect', 'ellipse', 'path']),
+  shape: z.enum(['rect', 'ellipse', 'triangle', 'path']),
   fill: colorSchema.nullable(),
   stroke: colorSchema.nullable(),
   strokeWidth: z.number().min(0),
   radius: z.number().min(0),
-  /** Dados do path SVG, só quando `shape` é `path`. */
+  /** Dados do path SVG, só quando `shape` é `path` e não há `contours` (formato antigo). */
   path: z.string().max(20_000).nullable(),
+  /** Vetor editável por nós, em coordenadas normalizadas da caixa da camada (ver `vector.ts`). Só com `shape` = `path`. */
+  contours: z.array(contourSchema).max(30).optional(),
 });
 
 export const layerSchema = z.discriminatedUnion('type', [imageLayer, textLayer, buttonLayer, shapeLayer]);
@@ -378,7 +384,7 @@ export function checkProject(doc: ProjectDocument): ProjectIssue[] {
     if (layer.type === 'image' && !(layer.assetId in doc.assets)) {
       error('unknown_asset', `A camada "${layer.name}" usa uma imagem que não foi enviada.`, `${at}.assetId`);
     }
-    if (layer.type === 'shape' && layer.shape === 'path' && !layer.path) {
+    if (layer.type === 'shape' && layer.shape === 'path' && !layer.path && !layer.contours?.length) {
       error('missing_path', `A camada "${layer.name}" é um path sem dados.`, `${at}.path`);
     }
     if (layer.keyframes.length > 0) {

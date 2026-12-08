@@ -100,9 +100,10 @@ interface Props {
   canTemplate: boolean;
   onChange(patch: Record<string, unknown>, coalesce?: string): void;
   onUploadImage(file: File): void;
+  onEditNodes(): void;
 }
 
-export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTemplate, onChange, onUploadImage }: Props) {
+export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTemplate, onChange, onUploadImage, onEditNodes }: Props) {
   const key = (field: string) => `${layer.id}:${field}`;
   const set = (field: string, value: unknown) => onChange({ [field]: value }, key(field));
   const fileInput = useRef<HTMLInputElement>(null);
@@ -220,13 +221,18 @@ export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTempla
         <Section title="Vetor">
           <SelectField
             label="Tipo"
-            value={layer.shape === 'path' ? 'rect' : layer.shape}
+            value={layer.shape}
             options={[
               { value: 'rect', label: 'Retângulo' },
               { value: 'ellipse', label: 'Elipse' },
+              { value: 'triangle', label: 'Triângulo' },
+              ...(layer.shape === 'path' ? [{ value: 'path', label: 'Vetor livre (nós)' }] : []),
             ]}
-            onChange={(v) => set('shape', v)}
+            onChange={(v) => v !== 'path' && set('shape', v)}
           />
+          <div className="wide">
+            <button type="button" onClick={onEditNodes} title="Mexer nos vértices e curvas (também: duplo clique na forma)">Editar nós</button>
+          </div>
           <ColorField label="Preenchimento" value={layer.fill} nullable onClear={() => set('fill', null)} onChange={(v) => set('fill', v)} />
           <ColorField label="Contorno" value={layer.stroke} nullable onClear={() => set('stroke', null)} onChange={(v) => onChange({ stroke: v, strokeWidth: layer.strokeWidth || 2 }, key('stroke'))} />
           <NumField label="Espessura" value={layer.strokeWidth} min={0} onChange={(v) => v >= 0 && set('strokeWidth', v)} unit="px" />

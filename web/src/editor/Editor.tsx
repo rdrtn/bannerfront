@@ -44,6 +44,7 @@ import { Properties, type FontOption } from './Properties';
 import { livePackStatus, PackTabs, TemplateStatusPanel, type PackView } from './TemplatePanel';
 import { Resizer, useStoredSize } from './Resizer';
 import { Stage, type Box } from './Stage';
+import { fitBoxToContours, toPathLayer, unionLayers } from './vectorOps';
 import type { ClientItem, ClientLogo, LogoVariant } from '../pages/Clients';
 import { useHistory } from './useHistory';
 
@@ -127,6 +128,8 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
+  /** Vetor em edição de nós. */
+  const [nodeEditId, setNodeEditId] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [pickingLogo, setPickingLogo] = useState(false);
   const [clip, setClip] = useState<ClipItem[]>([]);
@@ -461,6 +464,65 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
     setEditingId(null);
   };
 
+  type ShapeLayer = Extract<Layer, { type: 'shape' }>;
+  const shapeOf = (id: string): ShapeLayer | null => {
+    const l = doc.layers.find((x) => x.id === id);
+    return l && l.type === 'shape' ? l : null;
+  };
+
+  /** Liga a edição de nós; retângulo, elipse e triângulo viram vetor livre na hora. */
+  const enterNodeEdit = (id: string) => {
+    const layer = shapeOf(id);
+    if (!layer || layer.locked || readOnly) return;
+    if (layer.shape !== 'path' || !layer.contours?.length) edit((d) => ({ ...d, layers: d.layers.map((l) => (l.id === id ? toPathLayer(l as ShapeLayer) : l)) }));
+    setEditingId(null);
+    setSelectedIds([id]);
+    setTab('layer');
+    setNodeEditId(id);
+  };
+
+  /** Desliga a edição de nós e ajusta a caixa da camada ao desenho. */
+  const exitNodeEdit = () => {
+    const id = nodeEditId;
+    setNodeEditId(null);
+    if (id && shapeOf(id)) edit((d) => ({ ...d, layers: d.layers.map((l) => (l.id === id && l.type === 'shape' ? fitBoxToContours(l) : l)) }));
+  };
+
+  const setContours = (id: string, contours: import('@bannerfront/shared').Contour[], gesture: string) =>
+    edit((d) => ({ ...d, layers: d.layers.map((l) => (l.id === id && l.type === 'shape' ? ({ ...l, contours } as Layer) : l)) }), gesture);
+
+  // Sair da edição de nós quando a seleção muda para outra coisa.
+  useEffect(() => {
+    if (nodeEditId && !(selectedIds.length === 1 && selectedIds[0] === nodeEditId)) exitNodeEdit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedIds]);
+
+  const selectedShapes = selectedLayers.filter((l): l is ShapeLayer => l.type === 'shape');
+  const canUnite = selectedShapes.length >= 2 && selectedShapes.length === selectedLayers.length;
+  const uniteSelected = async () => {
+    if (!canUnite) return;
+    setMessage(null);
+    try {
+      const united = await unionLayers(selectedShapes);
+      if (!united) {
+        setMessage({ kind: 'error', text: 'Não foi possível unir essas formas.' });
+        return;
+      }
+      const ids = new Set(selectedShapes.map((l) => l.id));
+      edit((d) => {
+        const top = d.layers.reduce((at, l, i) => (ids.has(l.id) ? i : at), -1);
+        const kept = d.layers.filter((l) => !ids.has(l.id));
+        const insertAt = top - (d.layers.slice(0, top + 1).filter((l) => ids.has(l.id)).length - 1);
+        kept.splice(Math.max(0, insertAt), 0, united);
+        return { ...d, layers: kept };
+      });
+      setSelectedIds([united.id]);
+      setMessage({ kind: 'ok', text: 'Formas unidas. Use Editar nós para ajustar o contorno.' });
+    } catch (err) {
+      setMessage({ kind: 'error', text: errorMessage(err) });
+    }
+  };
+
   const duplicateSelected = () => {
     if (selectedIds.length === 0) return;
     let next = doc;
@@ -582,6 +644,8 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
       { label: 'Copiar', hint: 'Ctrl+C', onClick: copySelected },
       { label: 'Colar', hint: 'Ctrl+V', disabled: clip.length === 0, onClick: () => paste(false) },
       { label: 'Duplicar', hint: 'Ctrl+D', onClick: duplicateSelected },
+      ...(targets.length === 1 && targets[0]!.type === 'shape' ? [{ label: 'Editar nós', onClick: () => enterNodeEdit(targets[0]!.id) }] : []),
+      ...(canUnite ? [{ label: 'Unir formas', onClick: () => void uniteSelected() }] : []),
       { label: 'Duplicar para a próxima tela', disabled: !canDuplicateToNext, onClick: duplicateToNextSlide },
       ...(targets.length === 1 && targets[0]!.type === 'image'
         ? [{ label: 'Trocar imagem…', onClick: () => { replaceTarget.current = targets[0]!.id; replaceInput.current?.click(); } }]
@@ -894,6 +958,9 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
               zoom={zoom}
               selectedIds={selectedIds}
               editingId={editingId}
+              nodeEditId={nodeEditId}
+              onNodeEdit={(id) => (id ? enterNodeEdit(id) : exitNodeEdit())}
+              onContours={setContours}
               readOnly={readOnly}
               onSelect={(id, additive) => select(id, additive, false)}
               onBoxes={applyBoxes}
@@ -976,6 +1043,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
               canTemplate={can('templates:write')}
               onChange={(patch, coalesce) => edit((d) => updateLayer(d, selected.id, withButtonFit(selected, patch)), coalesce)}
               onUploadImage={(file) => void uploadImage(file, selected.id)}
+              onEditNodes={() => enterNodeEdit(selected.id)}
             />
           ) : selectedLayers.length > 1 ? (
             <MultiPanel
@@ -985,6 +1053,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
               onDuplicate={duplicateSelected}
               onDelete={deleteSelected}
               onSelectOne={(id) => select(id)}
+              onUnite={canUnite ? () => void uniteSelected() : undefined}
             />
           ) : (
             <div className="props"><p className="muted small">Selecione uma camada no palco, na lista ou na linha do tempo para editar. Clique duas vezes num texto para escrever direto na caixa.</p></div>
