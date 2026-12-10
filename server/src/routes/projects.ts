@@ -98,10 +98,28 @@ const summary = (r: ProjectRow) => ({
   updatedAt: r.updated_at.toISOString(),
 });
 
+interface AuthorRow {
+  created_by_name: string | null;
+  updated_by_name: string | null;
+}
+
 const SUMMARY_COLUMNS = 'id, name, client, client_id, is_template, campaign_id, pack_id, template_info, subject, media, kind, format_id, width, height, version, created_at, updated_at';
 
 export function registerProjectRoutes(app: FastifyInstance, { pool, config }: AppContext): void {
   const notFound = { error: 'not_found', message: 'Projeto não encontrado.' };
+
+  /** Nome de quem criou e de quem alterou por último (pode ser nulo: usuário removido ou projeto antigo). */
+  const authorsOf = async (projectId: string) => {
+    const { rows } = await pool.query<AuthorRow>(
+      `SELECT c.name AS created_by_name, u.name AS updated_by_name
+         FROM projects p
+         LEFT JOIN users c ON c.id = p.created_by
+         LEFT JOIN users u ON u.id = p.updated_by
+        WHERE p.id = $1`,
+      [projectId],
+    );
+    return { createdBy: rows[0]?.created_by_name ?? null, updatedBy: rows[0]?.updated_by_name ?? null };
+  };
   const validId = (id: string) => z.uuid().safeParse(id).success;
 
   app.get('/api/projects', { preHandler: requirePermission('projects:read') }, async (request, reply) => {
@@ -208,7 +226,7 @@ export function registerProjectRoutes(app: FastifyInstance, { pool, config }: Ap
 
     // Projetos antigos são migrados na leitura; a gravação seguinte já salva no formato atual.
     const document = projectDocumentSchema.parse(migrateProject(row.data));
-    return { project: summary(row), document, issues: checkProject(document) };
+    return { project: { ...summary(row), ...(await authorsOf(row.id)) }, document, issues: checkProject(document) };
   });
 
   app.put<{ Params: { id: string } }>('/api/projects/:id', { preHandler: requirePermission('projects:write') }, async (request, reply) => {
@@ -287,7 +305,7 @@ export function registerProjectRoutes(app: FastifyInstance, { pool, config }: Ap
     }
     // Um template do pacote mexeu: o pacote também foi atualizado.
     if (rows[0].pack_id) await pool.query('UPDATE template_packs SET updated_at = now() WHERE id = $1', [rows[0].pack_id]);
-    return { project: summary(rows[0]), issues };
+    return { project: { ...summary(rows[0]), ...(await authorsOf(rows[0].id)) }, issues };
   });
 
   app.delete<{ Params: { id: string } }>('/api/projects/:id', { preHandler: requirePermission('projects:read') }, async (request, reply) => {

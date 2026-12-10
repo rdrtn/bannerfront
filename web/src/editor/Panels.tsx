@@ -340,6 +340,8 @@ interface ProjectPanelProps {
   isTemplate?: boolean;
   /** Formato de um pacote de template: o nome é o do pacote. */
   packFormat?: boolean;
+  /** Quando e por quem foi criado e alterado pela última vez. */
+  history?: { createdAt: string | null; createdBy: string | null; updatedAt: string | null; updatedBy: string | null };
   readOnly: boolean;
   onMeta(patch: Partial<Meta>): void;
   onDoc(patch: (doc: ProjectDocument) => ProjectDocument, coalesce?: string): void;
@@ -347,7 +349,10 @@ interface ProjectPanelProps {
   extra?: ReactNode;
 }
 
-export function ProjectPanel({ doc, meta, media, isTemplate, packFormat, readOnly, onMeta, onDoc, extra }: ProjectPanelProps) {
+/** 10/12/2026 11:02 (horário do navegador). */
+const fmtDateTime = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+
+export function ProjectPanel({ doc, meta, media, isTemplate, packFormat, history, readOnly, onMeta, onDoc, extra }: ProjectPanelProps) {
   const total = projectTotalDurationMs(doc);
   const pass = projectPassDurationMs(doc);
   const issues = checkProject(doc);
@@ -424,6 +429,31 @@ export function ProjectPanel({ doc, meta, media, isTemplate, packFormat, readOnl
           <ColorField label="Cor de fundo" value={doc.canvas.background} onChange={(v) => onDoc((d) => ({ ...d, canvas: { ...d.canvas, background: v } }), 'bg')} />
         </div>
       </section>
+
+      {history && (history.createdAt || history.updatedAt) && (
+        <section className="sec">
+          <h3>Histórico</h3>
+          <dl className="history">
+            {history.createdAt && (
+              <>
+                <dt>{isTemplate ? 'Template criado em' : 'Criado em'}</dt>
+                <dd>{fmtDateTime(history.createdAt)}</dd>
+                <dt>Autor</dt>
+                <dd>{history.createdBy ?? 'Não informado'}</dd>
+              </>
+            )}
+            {history.updatedAt && (
+              <>
+                <dt>Última modificação</dt>
+                <dd>
+                  {fmtDateTime(history.updatedAt)}
+                  {history.updatedBy ? ` por ${history.updatedBy}` : ''}
+                </dd>
+              </>
+            )}
+          </dl>
+        </section>
+      )}
 
       <section className="sec">
         <h3>Repetição</h3>

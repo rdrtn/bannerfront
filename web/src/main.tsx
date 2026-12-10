@@ -5,6 +5,7 @@ import { App } from './App';
 import { AuthProvider } from './auth';
 import { BuildBadge } from './BuildBadge';
 import { CrumbsProvider } from './Breadcrumb';
+import { FeedbackProvider } from './Feedback';
 import { Splash } from './Splash';
 import { initTheme } from './theme';
 import './styles.css';
@@ -16,11 +17,13 @@ initTheme();
 function Root() {
   return (
     <AuthProvider>
-      <CrumbsProvider>
-        <App />
-        <BuildBadge />
-        <Splash />
-      </CrumbsProvider>
+      <FeedbackProvider>
+        <CrumbsProvider>
+          <App />
+          <BuildBadge />
+          <Splash />
+        </CrumbsProvider>
+      </FeedbackProvider>
     </AuthProvider>
   );
 }

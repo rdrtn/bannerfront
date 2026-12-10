@@ -219,6 +219,25 @@ describe.skipIf(!TEST_DATABASE_URL)('API (precisa de TEST_DATABASE_URL)', () => 
       expect((await call('GET', `/api/projects/${id}`, admin)).statusCode).toBe(404);
     });
 
+    it('informa quem criou, quem alterou por último e quando', async () => {
+      await createUser(env.pool, { email: 'ana@teste.com', role: 'designer', name: 'Ana Autora' });
+      await createUser(env.pool, { email: 'beto@teste.com', role: 'designer', name: 'Beto Editor' });
+      const ana = await login(env.app, 'ana@teste.com');
+      const beto = await login(env.app, 'beto@teste.com');
+
+      const created = await newProject(ana);
+      const { project, document } = created.json();
+      const first = (await call('GET', `/api/projects/${project.id}`, beto)).json().project;
+      expect(first).toMatchObject({ createdBy: 'Ana Autora', updatedBy: 'Ana Autora' });
+      expect(first.createdAt).toBe(project.createdAt);
+
+      const saved = await call('PUT', `/api/projects/${project.id}`, beto, { version: project.version, document });
+      expect(saved.json().project).toMatchObject({ createdBy: 'Ana Autora', updatedBy: 'Beto Editor' });
+      const after = (await call('GET', `/api/projects/${project.id}`, ana)).json().project;
+      expect(after).toMatchObject({ createdBy: 'Ana Autora', updatedBy: 'Beto Editor', createdAt: project.createdAt });
+      expect(new Date(after.updatedAt).getTime()).toBeGreaterThanOrEqual(new Date(project.updatedAt).getTime());
+    });
+
     it('cria no tamanho do formato e valida dimensões livres', async () => {
       const designer = await userSession(env, 'designer');
       const bill = await newProject(designer);

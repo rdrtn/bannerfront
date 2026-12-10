@@ -5,6 +5,7 @@ import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
 import type { ClientItem } from './Clients';
 import { useCrumbs } from '../Breadcrumb';
+import { useDialog } from '../Feedback';
 
 interface ProjectSummary {
   id: string;
@@ -50,8 +51,9 @@ export function Projects() {
     return () => clearTimeout(t);
   }, [load]);
 
+  const dialog = useDialog();
   async function remove(p: ProjectSummary) {
-    if (!confirm(`Excluir a animação "${p.name}"? Esta ação não pode ser desfeita.`)) return;
+    if (!(await dialog.confirm({ title: 'Excluir animação', message: `Excluir a animação "${p.name}"? Esta ação não pode ser desfeita.`, confirmLabel: 'Excluir', danger: true }))) return;
     try {
       await api('DELETE', `/api/projects/${p.id}`);
       await load();

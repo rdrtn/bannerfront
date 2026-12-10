@@ -12,6 +12,40 @@ const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
  * A ordem do array `layers` é a ordem de empilhamento: o primeiro fica atrás, o último na frente.
  */
 
+/**
+ * "Instâncias" de uma camada: as cópias dela em outras telas. Quando a camada é herdada por uma tela
+ * nova, copiada para a tela seguinte ou colada em outra tela, a cópia mantém o nome, o tipo e o campo
+ * do template (a cópia na mesma tela ganha o sufixo "cópia", então não conta). Camadas sem tela e a
+ * própria camada ficam de fora.
+ */
+export function findLayerInstances(doc: ProjectDocument, layer: Layer): Layer[] {
+  if (layer.slideId === null) return [];
+  return doc.layers.filter(
+    (l) =>
+      l.id !== layer.id &&
+      l.slideId !== null &&
+      l.slideId !== layer.slideId &&
+      l.type === layer.type &&
+      l.name === layer.name &&
+      l.templateSlot === layer.templateSlot,
+  );
+}
+
+/**
+ * As cópias, em outras telas, de todas as camadas `ids` (sem repetir e sem incluir as próprias
+ * camadas escolhidas). Usado ao excluir: "só esta" ou "em todas as telas".
+ */
+export function findInstancesOfMany(doc: ProjectDocument, ids: readonly string[]): Layer[] {
+  const chosen = new Set(ids);
+  const found = new Map<string, Layer>();
+  for (const id of ids) {
+    const layer = doc.layers.find((l) => l.id === id);
+    if (!layer) continue;
+    for (const other of findLayerInstances(doc, layer)) if (!chosen.has(other.id)) found.set(other.id, other);
+  }
+  return [...found.values()];
+}
+
 /** Move as camadas `ids` para logo à frente (`above`) ou logo atrás (`below`) de `targetId`, mantendo a ordem entre elas. */
 export function moveLayersRelative(
   doc: ProjectDocument,

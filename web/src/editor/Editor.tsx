@@ -10,6 +10,7 @@ import {
   PLACEHOLDER_FILES,
   templateStatus,
   resolveAnchor,
+  findInstancesOfMany,
   isLayerActiveAt,
   moveLayersRelative,
   normalizeSlides,
@@ -26,6 +27,7 @@ import { Link, useBlocker, useParams } from 'react-router-dom';
 import { CrumbBar, useCrumbs } from '../Breadcrumb';
 import { ApiError, api, errorMessage } from '../api';
 import { useAuth } from '../auth';
+import { useDialog, useToast } from '../Feedback';
 import { loadOutlineFont, useOutlineFonts } from './fonts';
 import {
   addSlide,
@@ -60,6 +62,11 @@ interface ProjectInfo {
   campaignId?: string | null;
   packId?: string | null;
   version: number;
+  createdAt?: string;
+  updatedAt?: string;
+  /** Nome de quem criou / de quem alterou por último (vazio se o usuário não existe mais). */
+  createdBy?: string | null;
+  updatedBy?: string | null;
 }
 
 interface Loaded {
@@ -118,12 +125,21 @@ export function Editor() {
 
 function EditorInner({ project, document: initial, fonts: fontList, pack }: Loaded) {
   const { can, preferences } = useAuth();
+  const dialog = useDialog();
+  const toast = useToast();
   const readOnly = !can('projects:write');
   const h = useHistory<ProjectDocument>(initial);
   const doc = h.doc;
 
   const [meta, setMeta] = useState<Meta>({ name: project.name, client: project.client ?? '', subject: project.subject ?? '' });
   const [saved, setSaved] = useState({ version: project.version, doc: initial, meta });
+  /** Criação e última modificação (a última muda a cada salvamento). */
+  const [history, setHistory] = useState({
+    createdAt: project.createdAt ?? null,
+    createdBy: project.createdBy ?? null,
+    updatedAt: project.updatedAt ?? null,
+    updatedBy: project.updatedBy ?? null,
+  });
   const dirty = doc !== saved.doc || meta.name !== saved.meta.name || meta.client !== saved.meta.client || meta.subject !== saved.meta.subject;
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -396,9 +412,20 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
             )
           : [];
         const slidesCount = new Set(others.map((l) => l.slideId)).size;
-        const everywhere =
-          others.length > 0 &&
-          confirm(`Trocar a imagem também nas outras telas em que ela aparece (${slidesCount} tela${slidesCount > 1 ? 's' : ''})?\n\nOK: trocar em todas as telas. Cancelar: trocar só nesta camada.`);
+        // Há a mesma imagem em outras telas: pergunta se a troca vale para todas. Cancelar = não troca nada.
+        const scope =
+          others.length === 0
+            ? 'this'
+            : await dialog.choose<'all' | 'this'>({
+                title: 'Trocar a imagem',
+                message: `Esta imagem também aparece em ${slidesCount} outra${slidesCount > 1 ? 's' : ''} tela${slidesCount > 1 ? 's' : ''}. Quer trocar nelas também?`,
+                options: [
+                  { label: 'Trocar em todas as telas', value: 'all', kind: 'primary' },
+                  { label: 'Só nesta camada', value: 'this' },
+                ],
+              });
+        if (scope === null) return;
+        const everywhere = scope === 'all';
         const ids = new Set([replaceId, ...(everywhere ? others.map((l) => l.id) : [])]);
         edit((d) => ({
           ...d,
@@ -447,18 +474,48 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
     setTime(doc.slides.reduce((end, sl) => Math.max(end, sl.startMs + sl.durationMs), 0));
   };
 
-  const deleteSlide = (slideId: string) => {
+  const deleteSlide = async (slideId: string) => {
     const slide = doc.slides.find((sl) => sl.id === slideId);
     const count = doc.layers.filter((l) => l.slideId === slideId).length;
-    if (!confirm(`Excluir a tela "${slide?.name}"${count ? ` e as ${count} camada(s) dela` : ''}?`)) return;
+    const ok = await dialog.confirm({
+      title: 'Excluir tela',
+      message: `Excluir a tela "${slide?.name}"${count ? ` e as ${count} camada(s) dela` : ''}?`,
+      confirmLabel: 'Excluir',
+      danger: true,
+    });
+    if (!ok) return;
     edit((d) => removeSlide(d, slideId));
     setCurrentSlideId(doc.slides.find((sl) => sl.id !== slideId)?.id ?? null);
     setSelectedIds((cur) => cur.filter((id) => doc.layers.find((l) => l.id === id)?.slideId !== slideId));
   };
 
-  const deleteSelected = () => {
+  const deleteSelected = async () => {
     if (selectedIds.length === 0) return;
     const gone = new Set(selectedIds);
+    // Cópias da(s) camada(s) em outras telas: pergunta se também saem.
+    const copies = findInstancesOfMany(doc, selectedIds);
+    if (copies.length > 0) {
+      const slideNames = [...new Set(copies.map((l) => l.slideId))].map((id) => doc.slides.find((sl) => sl.id === id)?.name ?? '?');
+      const many = selectedIds.length > 1;
+      const choice = await dialog.choose<'one' | 'all'>({
+        title: many ? 'Excluir camadas' : 'Excluir camada',
+        message: (
+          <>
+            <p>
+              {many ? `As ${selectedIds.length} camadas selecionadas têm` : 'Esta camada tem'} {copies.length} cópia{copies.length > 1 ? 's' : ''} em outras
+              telas: {slideNames.join(', ')}.
+            </p>
+            <p>Excluir só {many ? 'as selecionadas' : 'esta camada'} ou também {copies.length > 1 ? 'as cópias' : 'a cópia'} nas outras telas?</p>
+          </>
+        ),
+        options: [
+          { label: many ? 'Só as selecionadas' : 'Só esta camada', value: 'one', kind: 'danger' },
+          { label: 'Em todas as telas', value: 'all', kind: 'danger' },
+        ],
+      });
+      if (choice === null) return;
+      if (choice === 'all') for (const c of copies) gone.add(c.id);
+    }
     edit((d) => ({ ...d, layers: d.layers.filter((l) => !gone.has(l.id)) }));
     setSelectedIds([]);
     setEditingId(null);
@@ -525,7 +582,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
         return { ...d, layers: kept };
       });
       setSelectedIds([united.id]);
-      setMessage({ kind: 'ok', text: `${op === 'unite' ? 'Formas unidas' : op === 'intersect' ? 'Intersecção feita: ficou só a parte comum às formas' : 'Recorte feito: a forma de cima cortou as de baixo'}. Use Editar nós para ajustar o contorno.` });
+      toast(`${op === 'unite' ? 'Formas unidas' : op === 'intersect' ? 'Intersecção feita: ficou só a parte comum às formas' : 'Recorte feito: a forma de cima cortou as de baixo'}. Use Editar nós para ajustar o contorno.`);
     } catch (err) {
       setMessage({ kind: 'error', text: errorMessage(err) });
     }
@@ -572,14 +629,14 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
     const first = next.layers.find((l) => l.id === created[0]);
     if (first?.slideId) setCurrentSlideId(first.slideId);
     setSelectedIds(created);
-    setMessage({ kind: 'ok', text: `${created.length} camada(s) duplicada(s) na tela seguinte.` });
+    toast(`${created.length} camada(s) duplicada(s) na tela seguinte.`);
   };
 
   const copySelected = () => {
     if (selectedIds.length === 0) return;
     setClip(copyLayers(doc, selectedIds));
     pasteCount.current = 0;
-    setMessage({ kind: 'ok', text: `${selectedIds.length} camada(s) copiada(s). Escolha a tela e use Colar (Ctrl+V).` });
+    toast(`${selectedIds.length} camada(s) copiada(s). Escolha a tela e use Colar (Ctrl+V).`);
   };
 
   /** Cola na tela escolhida mantendo o tempo; com `atTime`, a partir do ponto vermelho da linha do tempo. */
@@ -709,7 +766,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
       setMessage({ kind: 'error', conflict, text: auto && !conflict ? `Falha no salvamento automático: ${text}` : text });
     };
     try {
-      const r = await api<{ project: { version: number } }>('PUT', `/api/projects/${project.id}`, {
+      const r = await api<{ project: { version: number; updatedAt?: string; updatedBy?: string | null } }>('PUT', `/api/projects/${project.id}`, {
         // Nome de formato de pacote vem do pacote; cliente e assunto não existem em template.
         ...(pack ? {} : { name: meta.name }),
         ...(isTemplate ? {} : { client: meta.client }),
@@ -718,9 +775,10 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
         document: doc,
       });
       setSaved({ version: r.project.version, doc, meta });
+      if (r.project.updatedAt) setHistory((h0) => ({ ...h0, updatedAt: r.project.updatedAt ?? h0.updatedAt, updatedBy: r.project.updatedBy ?? h0.updatedBy }));
       autoFailRef.current = null;
       setLastSave({ at: new Date(), auto });
-      if (!auto) setMessage({ kind: 'ok', text: 'Projeto salvo.' });
+      if (!auto) toast('Projeto salvo.');
       return true;
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
@@ -737,7 +795,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
       savingRef.current = false;
       setSaving(false);
     }
-  }, [readOnly, project.id, project.media, isTemplate, pack, meta, saved.version, doc]);
+  }, [readOnly, project.id, project.media, isTemplate, pack, meta, saved.version, doc, toast]);
 
   // Salvamento automático: a cada N minutos (preferência do usuário; 0 desliga), só se houver o que salvar.
   const autosaveMinutes = readOnly ? 0 : preferences.autosaveMinutes;
@@ -800,6 +858,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
       void save();
       return;
     }
+    if (target.closest('.modal')) return; // janelas abertas (confirmações, ícones, logotipos) cuidam das próprias teclas
     if ((e.key === ' ' || e.code === 'Space') && !mod && !e.altKey && !e.shiftKey) {
       // Barra de espaço reproduz/pausa. Fica de fora: campos de texto e listas, edição de texto no palco e janelas abertas.
       const input = target as HTMLInputElement;
@@ -1060,6 +1119,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
               media={project.media}
               isTemplate={isTemplate}
               packFormat={!!pack}
+              history={history}
               readOnly={readOnly}
               onMeta={(patch) => setMeta((m) => ({ ...m, ...patch }))}
               onDoc={edit}

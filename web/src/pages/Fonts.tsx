@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
+import { useDialog } from '../Feedback';
 
 interface FontItem {
   id: string;
@@ -39,8 +40,9 @@ export function Fonts() {
   }, []);
   useEffect(() => void load(), [load]);
 
+  const dialog = useDialog();
   async function remove(f: FontItem) {
-    if (!confirm(`Remover a fonte ${f.family} ${f.style}?`)) return;
+    if (!(await dialog.confirm({ title: 'Remover fonte', message: `Remover a fonte ${f.family} ${f.style}?`, confirmLabel: 'Remover', danger: true }))) return;
     try {
       await api('DELETE', `/api/fonts/${f.id}`);
       await load();

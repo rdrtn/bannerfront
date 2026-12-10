@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copyLayers, createEmptyProject, moveLayersRelative, pasteLayers, shiftLayers, slideAt, snapMoveToCenter, snapResizeToCenter, type Layer, type ProjectDocument } from './index';
+import { copyLayers, createEmptyProject, findInstancesOfMany, findLayerInstances, moveLayersRelative, pasteLayers, shiftLayers, slideAt, snapMoveToCenter, snapResizeToCenter, type Layer, type ProjectDocument } from './index';
 
 const layer = (id: string, slideId: string | null, startMs: number, endMs: number): Layer => ({
   id,
@@ -144,5 +144,50 @@ describe('guias de centro', () => {
     expect(snapResizeToCenter({ x: 488, y: 0, width: 100, height: 50 }, 'w', canvas, 6)).toMatchObject({ x: 485, width: 103, snapX: true });
     expect(snapResizeToCenter({ x: 0, y: 0, width: 50, height: 128 }, 's', canvas, 6)).toMatchObject({ height: 125, snapY: true });
     expect(snapResizeToCenter({ x: 0, y: 120, width: 50, height: 60 }, 'n', canvas, 6)).toMatchObject({ y: 125, height: 55, snapY: true });
+  });
+});
+
+describe('instâncias de uma camada em outras telas', () => {
+  const named = (id: string, name: string, slideId: string | null, extra: Partial<Layer> = {}): Layer => ({ ...layer(id, slideId, 0, 1000), name, ...extra }) as Layer;
+  const three = (): ProjectDocument => {
+    const d = doc();
+    d.slides.push({ id: 's3', name: 'Tela 3', startMs: 5000, durationMs: 1000 });
+    d.layers = [
+      named('l1', 'Logo', 's1'),
+      named('l2', 'Logo', 's2'),
+      named('l3', 'Logo', 's3'),
+      named('t1', 'Título', 's1'),
+      named('t2', 'Título', 's2'),
+      named('x', 'Logo', null),
+    ];
+    return d;
+  };
+
+  it('acha as cópias com o mesmo nome e tipo nas outras telas', () => {
+    const d = three();
+    expect(findLayerInstances(d, d.layers[0]!).map((l) => l.id)).toEqual(['l2', 'l3']);
+    expect(findLayerInstances(d, d.layers[3]!).map((l) => l.id)).toEqual(['t2']);
+  });
+
+  it('não conta a própria camada, a cópia na mesma tela, camadas de outro tipo nem camadas sem tela', () => {
+    const d = three();
+    d.layers.push(named('l1b', 'Logo', 's1')); // mesma tela
+    d.layers.push(named('img', 'Logo', 's2', { type: 'image', assetId: 'a', fit: 'cover', focus: { x: 0.5, y: 0.5 } } as unknown as Partial<Layer>));
+    expect(findLayerInstances(d, d.layers[0]!).map((l) => l.id)).toEqual(['l2', 'l3']);
+    expect(findLayerInstances(d, d.layers.find((l) => l.id === 'x')!)).toEqual([]); // sem tela: não tem "outras telas"
+  });
+
+  it('o campo do template separa camadas de mesmo nome', () => {
+    const d = three();
+    d.layers[1] = named('l2', 'Logo', 's2', { templateSlot: 'logo' });
+    expect(findLayerInstances(d, d.layers[0]!).map((l) => l.id)).toEqual(['l3']);
+  });
+
+  it('várias camadas: junta as cópias sem repetir e sem incluir as escolhidas', () => {
+    const d = three();
+    expect(findInstancesOfMany(d, ['l1', 't1']).map((l) => l.id).sort()).toEqual(['l2', 'l3', 't2']);
+    // escolher a camada e a cópia dela: a cópia já está escolhida, só sobra l3
+    expect(findInstancesOfMany(d, ['l1', 'l2']).map((l) => l.id)).toEqual(['l3']);
+    expect(findInstancesOfMany(d, ['nao-existe'])).toEqual([]);
   });
 });

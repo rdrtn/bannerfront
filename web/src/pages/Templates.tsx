@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
 import { useCrumbs } from '../Breadcrumb';
+import { useDialog } from '../Feedback';
 
 interface PackItem {
   id: string;
@@ -52,8 +53,9 @@ export function Templates() {
   }, []);
   useEffect(() => void load(), [load]);
 
+  const dialog = useDialog();
   async function removePack(p: PackItem) {
-    if (!confirm(`Excluir o pacote "${p.name}" e os 3 formatos dele? Os banners já criados com ele não mudam.`)) return;
+    if (!(await dialog.confirm({ title: 'Excluir pacote', message: `Excluir o pacote "${p.name}" e os 3 formatos dele? Os banners já criados com ele não mudam.`, confirmLabel: 'Excluir', danger: true }))) return;
     try {
       await api('DELETE', `/api/template-packs/${p.id}`);
       await load();
@@ -81,7 +83,7 @@ export function Templates() {
     await load();
   }
   async function removeAvulso(t: AvulsoItem) {
-    if (!confirm(`Excluir o template "${t.name}"? Os banners já criados com ele não mudam.`)) return;
+    if (!(await dialog.confirm({ title: 'Excluir template', message: `Excluir o template "${t.name}"? Os banners já criados com ele não mudam.`, confirmLabel: 'Excluir', danger: true }))) return;
     try {
       await api('DELETE', `/api/projects/${t.id}`);
       await load();

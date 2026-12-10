@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
 import { useCrumbs } from '../Breadcrumb';
+import { useDialog } from '../Feedback';
 
 export type LogoVariant = 'color' | 'black' | 'white';
 export type MonoVariant = Exclude<LogoVariant, 'color'>;
@@ -160,8 +161,9 @@ function ClientRow({ client, open, onToggle, onChanged, onError }: { client: Cli
     }
   }
 
+  const dialog = useDialog();
   async function remove() {
-    if (!confirm(`Excluir o cliente "${client.name}" e os ${client.logos.length} logotipo(s) dele? Os banners já criados não são afetados.`)) return;
+    if (!(await dialog.confirm({ title: 'Excluir cliente', message: `Excluir o cliente "${client.name}" e os ${client.logos.length} logotipo(s) dele? Os banners já criados não são afetados.`, confirmLabel: 'Excluir', danger: true }))) return;
     try {
       await api('DELETE', `/api/clients/${client.id}`);
       await onChanged();
@@ -223,8 +225,9 @@ function ClientLogos({ client, onChanged, onError }: { client: ClientItem; onCha
     }
   }
 
+  const dialog = useDialog();
   async function removeLogo(logo: ClientLogo) {
-    if (!confirm(`Remover o logotipo "${logo.label}" (e as versões preta e branca dele)?`)) return;
+    if (!(await dialog.confirm({ title: 'Remover logotipo', message: `Remover o logotipo "${logo.label}" (e as versões preta e branca dele)?`, confirmLabel: 'Remover', danger: true }))) return;
     try {
       await api('DELETE', `/api/clients/${client.id}/logos/${logo.id}`);
       await onChanged();

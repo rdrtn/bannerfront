@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
 import { useCrumbs } from '../Breadcrumb';
+import { useDialog } from '../Feedback';
 
 interface Report {
   ok: boolean;
@@ -63,8 +64,9 @@ export function CampaignDetail() {
   }, [id]);
   useEffect(() => void load(), [load]);
 
+  const dialog = useDialog();
   async function remove() {
-    if (!data || !confirm(`Excluir a campanha "${data.campaign.name}" e os banners dela? Esta ação não pode ser desfeita.`)) return;
+    if (!data || !(await dialog.confirm({ title: 'Excluir campanha', message: `Excluir a campanha "${data.campaign.name}" e os banners dela? Esta ação não pode ser desfeita.`, confirmLabel: 'Excluir', danger: true }))) return;
     try {
       await api('DELETE', `/api/campaigns/${id}`);
       navigate('/criativos-rapidos');
