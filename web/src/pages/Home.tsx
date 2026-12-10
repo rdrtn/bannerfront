@@ -51,7 +51,7 @@ const GROUPS: HomeGroup[] = [
     title: 'Mídia de divulgação',
     cards: [
       { title: 'Criar banner usando template', description: 'Os 3 banners da campanha a partir de um template.', icon: 'banner', to: '/criativos-rapidos/novo?midia=divulgacao', permission: 'pieces:create' },
-      { title: 'Criar novo template', description: 'Monte o template dos 3 formatos da divulgação.', icon: 'template', to: '/templates?novo=divulgacao', permission: 'templates:write' },
+      { title: 'Criar ou editar um template', description: 'Monte o template dos 3 formatos da divulgação.', icon: 'template', to: '/templates?novo=divulgacao', permission: 'templates:write' },
     ],
   },
   {

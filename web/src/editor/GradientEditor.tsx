@@ -85,6 +85,7 @@ export function GradientEditor(props: { value: Gradient; onChange(g: Gradient): 
         ))}
       </div>
       <SelectField
+        half={g.type === 'linear'}
         label="Tipo"
         value={g.type}
         options={[

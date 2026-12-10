@@ -34,12 +34,12 @@ export function NumField(props: {
 }
 
 /** Seletor de cor: o quadradinho abre o seletor (ColorPopover), que traz os códigos HEX e RGB para copiar. */
-export function ColorField(props: { label: string; value: string | null; onChange(v: string): void; nullable?: boolean; onClear?(): void; disabled?: boolean }) {
+export function ColorField(props: { label: string; value: string | null; onChange(v: string): void; nullable?: boolean; onClear?(): void; disabled?: boolean; /** Caixa de cor ao lado do texto, em vez de embaixo. */ inline?: boolean; className?: string }) {
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => setOpen(false), []);
   return (
-    <div className="f">
+    <div className={`f${props.inline ? ' f-row' : ''}${props.className ? ' ' + props.className : ''}`}>
       <span>{props.label}</span>
       <span className="unit-wrap">
         <button
@@ -70,9 +70,11 @@ export function SelectField<T extends string>(props: {
   options: { value: T; label: string }[];
   onChange(v: T): void;
   disabled?: boolean;
+  /** Dividir a linha com outro campo (padrão: ocupa a linha inteira do card). */
+  half?: boolean;
 }) {
   return (
-    <label className="f">
+    <label className={props.half ? 'f' : 'f wide'}>
       <span>{props.label}</span>
       <select value={props.value} disabled={props.disabled} onChange={(e) => props.onChange(e.target.value as T)}>
         {props.options.map((o) => (

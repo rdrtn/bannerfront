@@ -33,6 +33,7 @@ import { ApiError, api, errorMessage } from '../api';
 import { useAuth } from '../auth';
 import { useDialog, useToast } from '../Feedback';
 import { IconPicker } from './IconPicker';
+import { ToolIcon, type ToolIconName } from './ToolIcon';
 import { loadOutlineFont, useOutlineFonts } from './fonts';
 import {
   addSlide,
@@ -1071,28 +1072,37 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
         <aside className="ed-left">
           {!readOnly && (
             <div className="add-bar">
+              <h3>Elementos</h3>
               {isTemplate ? (
                 <>
-                  <button className="accent" onClick={() => void addField('headline')} title="Texto de chamada, já marcado como campo (exemplo de 80 caracteres)">+ Texto de Chamada</button>
-                  <button className="accent" onClick={() => void addField('cta-text')} title="Botão com o texto do CTA, já marcado como campo (exemplo de 20 caracteres)">+ Botão CTA</button>
-                  <button className="accent" onClick={() => void addField('logo')} title="Placeholder do logotipo: o logotipo do cliente entra aqui">+ Logotipo</button>
-                  <button className="accent" onClick={() => void addField('hero-image')} title="Placeholder da imagem de chamada: a foto enviada na hora de criar o banner entra aqui">+ Imagem de Chamada</button>
-                  <button onClick={() => addLayer('text')}>+ Texto</button>
-                  <button onClick={() => fileInput.current?.click()}>+ Imagem</button>
-                  <button onClick={() => addLayer('shape')}>+ Vetor</button>
-                  <button onClick={() => setPickingIcon(true)} title="Escolhe um ícone da biblioteca e coloca no canvas">+ Ícone</button>
+                  <AddGroup title="Imagens">
+                    <AddButton accent icon="logo" onClick={() => void addField('logo')} title="Placeholder do logotipo: o logotipo do cliente entra aqui">Logotipo</AddButton>
+                    <AddButton accent icon="hero" onClick={() => void addField('hero-image')} title="Placeholder da imagem de chamada: a foto enviada na hora de criar o banner entra aqui">Chamada</AddButton>
+                    <AddButton icon="image" onClick={() => fileInput.current?.click()} title="Envia uma imagem (PNG, JPG ou WebP)">Imagem</AddButton>
+                  </AddGroup>
+                  <AddGroup title="Texto">
+                    <AddButton accent icon="headline" onClick={() => void addField('headline')} title="Texto de chamada, já marcado como campo (exemplo de 80 caracteres)">Chamada</AddButton>
+                    <AddButton accent icon="cta" onClick={() => void addField('cta-text')} title="Botão com o texto do CTA, já marcado como campo (exemplo de 20 caracteres)">Botão CTA</AddButton>
+                    <AddButton icon="text" onClick={() => addLayer('text')}>Texto</AddButton>
+                  </AddGroup>
                 </>
               ) : (
                 <>
-                  <button className="accent" onClick={() => addLayer('headline')} title="Texto principal da animação (campo “Texto de Chamada” dos templates)">+ Texto de Chamada</button>
-                  <button onClick={() => addLayer('text')}>+ Texto</button>
-                  <button className="accent" onClick={() => setPickingLogo(true)} title="Insere o logotipo de um cliente cadastrado">+ Logotipo</button>
-                  <button onClick={() => fileInput.current?.click()}>+ Imagem</button>
-                  <button onClick={() => addLayer('button')}>+ Botão</button>
-                  <button onClick={() => addLayer('shape')}>+ Vetor</button>
-                  <button onClick={() => setPickingIcon(true)} title="Escolhe um ícone da biblioteca e coloca no canvas">+ Ícone</button>
+                  <AddGroup title="Imagens">
+                    <AddButton accent icon="logo" onClick={() => setPickingLogo(true)} title="Insere o logotipo de um cliente cadastrado">Logotipo</AddButton>
+                    <AddButton icon="image" onClick={() => fileInput.current?.click()} title="Envia uma imagem (PNG, JPG ou WebP)">Imagem</AddButton>
+                  </AddGroup>
+                  <AddGroup title="Texto">
+                    <AddButton accent icon="headline" onClick={() => addLayer('headline')} title="Texto principal da animação (campo “Chamada” dos templates)">Chamada</AddButton>
+                    <AddButton icon="cta" onClick={() => addLayer('button')} title="Botão visual com texto">Botão</AddButton>
+                    <AddButton icon="text" onClick={() => addLayer('text')}>Texto</AddButton>
+                  </AddGroup>
                 </>
               )}
+              <AddGroup title="Vetor">
+                <AddButton icon="shape" onClick={() => addLayer('shape')} title="Retângulo, elipse, triângulo ou desenho livre (editável nó a nó)">Shape</AddButton>
+                <AddButton icon="icon" onClick={() => setPickingIcon(true)} title="Escolhe um ícone da biblioteca e coloca no canvas">Ícone</AddButton>
+              </AddGroup>
               <input
                 ref={fileInput}
                 type="file"
@@ -1293,5 +1303,24 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
       )}
       {pickingLogo && <LogoPicker projectClient={meta.client} onPick={(logo, client, variant) => void insertLogo(logo, client, variant)} onClose={() => setPickingLogo(false)} />}
     </div>
+  );
+}
+
+/** Grupo de botões do card "Elementos", com sublabel. */
+function AddGroup({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="add-group">
+      <div className="add-group-label">{title}</div>
+      <div className="add-grid">{children}</div>
+    </div>
+  );
+}
+
+function AddButton(props: { icon: ToolIconName; accent?: boolean; title?: string; onClick(): void; children: React.ReactNode }) {
+  return (
+    <button type="button" className={props.accent ? 'accent' : undefined} title={props.title} onClick={props.onClick}>
+      <ToolIcon name={props.icon} />
+      <span>{props.children}</span>
+    </button>
   );
 }

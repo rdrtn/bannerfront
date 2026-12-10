@@ -165,7 +165,7 @@ export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTempla
             <span>Conteúdo</span>
             <textarea value={layer.text} rows={3} maxLength={2000} onChange={(e) => set('text', e.target.value)} />
           </label>
-          <SelectField label="Fonte" value={layer.fontId} options={withBlankFont} onChange={pickFont} />
+          <SelectField half label="Fonte" value={layer.fontId} options={withBlankFont} onChange={pickFont} />
           <NumField label="Tamanho" value={layer.fontSize} min={1} onChange={(v) => v > 0 && set('fontSize', v)} unit="px" />
           <ColorField label="Cor" value={layer.color} onChange={(v) => set('color', v)} />
           <div className="wide">
@@ -203,7 +203,7 @@ export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTempla
             <span>Texto</span>
             <input value={layer.label} maxLength={200} onChange={(e) => set('label', e.target.value)} />
           </label>
-          <SelectField label="Fonte" value={layer.fontId} options={withBlankFont} onChange={pickFont} />
+          <SelectField half label="Fonte" value={layer.fontId} options={withBlankFont} onChange={pickFont} />
           <NumField label="Tamanho" value={layer.fontSize} min={1} onChange={(v) => v > 0 && set('fontSize', v)} unit="px" />
           <ColorField label="Cor do texto" value={layer.textColor} onChange={(v) => set('textColor', v)} />
           <ColorField label="Cor do botão" value={layer.fill} onChange={(v) => set('fill', v)} />
@@ -436,7 +436,7 @@ export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTempla
         {layer.exit && (
           <>
             <NumField label="Duração" value={layer.exit.durationMs / 1000} min={0} step={0.1} onChange={(v) => v >= 0 && setExit({ durationMs: Math.round(v * 1000) })} unit="s" />
-            <SelectField label="Aceleração" value={layer.exit.easing} options={easingOptions} onChange={(v) => setExit({ easing: v })} />
+            <SelectField half label="Aceleração" value={layer.exit.easing} options={easingOptions} onChange={(v) => setExit({ easing: v })} />
           </>
         )}
         <p className="muted small wide">A saída termina no fim do tempo da camada.</p>

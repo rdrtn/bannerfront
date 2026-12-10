@@ -532,7 +532,7 @@ export function ProjectPanel({ doc, meta, media, isTemplate, packFormat, history
               <p className="muted small wide">A borda é interna e fica acima da animação, para delimitar o espaço do banner.</p>
             </>
           )}
-          <ColorField label="Cor de fundo" value={doc.canvas.background} onChange={(v) => onDoc((d) => ({ ...d, canvas: { ...d.canvas, background: v } }), 'bg')} />
+          <ColorField inline className="wide bg-field" label="Cor de fundo" value={doc.canvas.background} onChange={(v) => onDoc((d) => ({ ...d, canvas: { ...d.canvas, background: v } }), 'bg')} />
         </div>
       </section>
 
@@ -541,6 +541,7 @@ export function ProjectPanel({ doc, meta, media, isTemplate, packFormat, history
         <div className="fields">
           <SelectField
             label="Loop"
+            half={doc.loop.mode === 'count'}
             value={doc.loop.mode}
             options={[
               { value: 'count', label: 'Número de vezes' },
