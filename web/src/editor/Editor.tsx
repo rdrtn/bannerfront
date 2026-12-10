@@ -944,7 +944,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
       void save();
       return;
     }
-    if (target.closest('.modal')) return; // janelas abertas (confirmações, ícones, logotipos) cuidam das próprias teclas
+    if (target.closest('.modal, .color-pop')) return; // janelas abertas (confirmações, ícones, logotipos) cuidam das próprias teclas
     if ((e.key === ' ' || e.code === 'Space') && !mod && !e.altKey && !e.shiftKey) {
       // Barra de espaço reproduz/pausa. Fica de fora: campos de texto e listas, edição de texto no palco e janelas abertas.
       const input = target as HTMLInputElement;
@@ -953,7 +953,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
         target.tagName === 'TEXTAREA' ||
         target.tagName === 'SELECT' ||
         (target.tagName === 'INPUT' && !['checkbox', 'radio', 'range', 'button'].includes(input.type));
-      if (textEntry || pickingLogo || pickingIcon || editingId || target.closest('.modal')) return;
+      if (textEntry || pickingLogo || pickingIcon || editingId || target.closest('.modal, .color-pop')) return;
       e.preventDefault();
       if (e.repeat) return;
       // Botão, caixa de marcação ou barra de tempo com foco: tira o foco para o espaço não acionar o controle também.

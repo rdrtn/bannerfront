@@ -1,7 +1,5 @@
-import { colorToRgbString } from '@bannerfront/shared';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { copyText } from '../clipboard';
-import { useToast } from '../Feedback';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { ColorPopover } from './ColorPicker';
 
 export function NumField(props: {
   label: string;
@@ -35,23 +33,25 @@ export function NumField(props: {
   );
 }
 
-/** Seletor de cor com o código da cor à vista: HEX e RGB, cada um com um clique para copiar. */
+/** Seletor de cor: o quadradinho abre o seletor (ColorPopover), que traz os códigos HEX e RGB para copiar. */
 export function ColorField(props: { label: string; value: string | null; onChange(v: string): void; nullable?: boolean; onClear?(): void; disabled?: boolean }) {
-  const toast = useToast();
-  const hex = props.value ? props.value.toLowerCase() : null;
-  const rgb = props.value ? colorToRgbString(props.value) : null;
-  const copy = async (text: string, what: string) => {
-    toast((await copyText(text)) ? `${what} copiado: ${text}` : 'Não foi possível copiar.', 'info');
-  };
+  const [open, setOpen] = useState(false);
+  const btn = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => setOpen(false), []);
   return (
-    <label className="f">
+    <div className="f">
       <span>{props.label}</span>
       <span className="unit-wrap">
-        <input
-          type="color"
-          value={props.value ? props.value.slice(0, 7) : '#000000'}
+        <button
+          ref={btn}
+          type="button"
+          className="color-swatch"
           disabled={props.disabled}
-          onChange={(e) => props.onChange(e.target.value)}
+          aria-label={`${props.label}: escolher cor`}
+          aria-expanded={open}
+          title={props.value ? `${props.label}: ${props.value.toLowerCase()}` : props.label}
+          style={{ background: props.value ?? undefined }}
+          onClick={() => setOpen((o) => !o)}
         />
         {props.nullable && (
           <button type="button" className="mini" disabled={props.disabled} onClick={props.onClear}>
@@ -59,13 +59,8 @@ export function ColorField(props: { label: string; value: string | null; onChang
           </button>
         )}
       </span>
-      {hex && rgb && (
-        <span className="color-values">
-          <button type="button" className="chip" title="Copiar HEX" onClick={() => void copy(hex, 'HEX')}>{hex}</button>
-          <button type="button" className="chip" title="Copiar RGB" onClick={() => void copy(rgb, 'RGB')}>{rgb}</button>
-        </span>
-      )}
-    </label>
+      {open && btn.current && <ColorPopover anchor={btn.current} value={props.value ?? '#000000'} onChange={props.onChange} onClose={close} />}
+    </div>
   );
 }
 
