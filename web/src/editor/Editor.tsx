@@ -782,6 +782,12 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
     }
   };
 
+  /** Reproduzir/pausar; se a animação já chegou ao fim, recomeça do zero. */
+  const togglePlay = () => {
+    if (!playing && passMs > 0 && time >= passMs - 50) setTime(0);
+    setPlaying((p) => !p);
+  };
+
   // ----- teclado -----
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e) => {
@@ -792,6 +798,22 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
     if (mod && key === 's') {
       e.preventDefault();
       void save();
+      return;
+    }
+    if ((e.key === ' ' || e.code === 'Space') && !mod && !e.altKey && !e.shiftKey) {
+      // Barra de espaço reproduz/pausa. Fica de fora: campos de texto e listas, edição de texto no palco e janelas abertas.
+      const input = target as HTMLInputElement;
+      const textEntry =
+        target.isContentEditable ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        (target.tagName === 'INPUT' && !['checkbox', 'radio', 'range', 'button'].includes(input.type));
+      if (textEntry || pickingLogo || editingId || target.closest('.modal')) return;
+      e.preventDefault();
+      if (e.repeat) return;
+      // Botão, caixa de marcação ou barra de tempo com foco: tira o foco para o espaço não acionar o controle também.
+      if (['BUTTON', 'SUMMARY', 'INPUT'].includes(target.tagName)) target.blur();
+      togglePlay();
       return;
     }
     if (typing || pickingLogo) return;
@@ -955,10 +977,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
               setPlaying(false);
               setTime(ms);
             }}
-            onPlay={() => {
-              if (!playing && passMs > 0 && time >= passMs - 50) setTime(0);
-              setPlaying((p) => !p);
-            }}
+            onPlay={togglePlay}
           />
           <div className="stage-area" ref={area}>
             <Stage
