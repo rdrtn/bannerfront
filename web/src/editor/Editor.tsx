@@ -1,4 +1,5 @@
 import {
+  adaptClipToFormat,
   copyLayers,
   CTA_SAMPLE,
   defaultHeadlineFontSize,
@@ -26,12 +27,13 @@ import {
   type ProjectDocument,
   type ShapeModelData,
 } from '@bannerfront/shared';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useBlocker, useParams } from 'react-router-dom';
 import { CrumbBar, useCrumbs } from '../Breadcrumb';
 import { ApiError, api, errorMessage } from '../api';
 import { useAuth } from '../auth';
 import { useDialog, useToast } from '../Feedback';
+import { clipStore } from './clipStore';
 import { HtmlPanel } from './HtmlPanel';
 import { IconPicker } from './IconPicker';
 import { ToolIcon, type ToolIconName } from './ToolIcon';
@@ -196,9 +198,15 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
       toast(errorMessage(err), 'error');
     }
   };
-  const [clip, setClip] = useState<ClipItem[]>([]);
+  // A cópia mora fora do editor (clipStore): vale ao trocar de formato do pacote e entre abas do navegador.
+  const layerClip = useSyncExternalStore(clipStore.subscribe, clipStore.getLayers);
+  const clip: ClipItem[] = layerClip?.items ?? [];
   /** Estilo copiado ("Copiar estilo" / "Copiar estilo e animação"). */
-  const [styleClip, setStyleClip] = useState<StyleClip | null>(null);
+  const storedStyle = useSyncExternalStore(clipStore.subscribe, clipStore.getStyle);
+  const styleClip: StyleClip | null = storedStyle?.clip ?? null;
+  /** O que foi copiado veio de outro formato (outro projeto)? */
+  const clipIsForeign = !!layerClip && layerClip.source.projectId !== project.id;
+  const clipDiffersInSize = !!layerClip && (layerClip.source.width !== doc.canvas.width || layerClip.source.height !== doc.canvas.height);
   /** Camada com o nome em edição na linha do tempo. */
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const pasteCount = useRef(0);
@@ -686,25 +694,82 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
 
   const copySelected = () => {
     if (selectedIds.length === 0) return;
-    setClip(copyLayers(doc, selectedIds));
+    const items = copyLayers(doc, selectedIds);
+    const assets: ProjectDocument['assets'] = {};
+    for (const it of items) {
+      if (it.layer.type === 'image' && doc.assets[it.layer.assetId]) assets[it.layer.assetId] = doc.assets[it.layer.assetId]!;
+    }
+    clipStore.setLayers({
+      items,
+      source: { projectId: project.id, name: findFormat(project.formatId)?.label ?? project.name, width: doc.canvas.width, height: doc.canvas.height },
+      assets,
+    });
     pasteCount.current = 0;
-    toast(`${selectedIds.length} camada(s) copiada(s). Escolha a tela e use Colar (Ctrl+V).`);
+    toast(
+      project.packId
+        ? `${selectedIds.length} camada(s) copiada(s). Cole aqui ou em outro formato do pacote (Ctrl+V).`
+        : `${selectedIds.length} camada(s) copiada(s). Escolha a tela e use Colar (Ctrl+V).`,
+    );
   };
 
-  /** Cola na tela escolhida mantendo o tempo; com `atTime`, a partir do ponto vermelho da linha do tempo. */
-  const paste = (atTime: boolean) => {
-    if (clip.length === 0) return;
+  /**
+   * Cola na tela escolhida mantendo o tempo; com `atTime`, a partir do ponto vermelho da linha do tempo.
+   * Se a cópia veio de outro formato, leva as imagens junto e adapta ao tamanho deste banner:
+   * `scale` (padrão) proporcional; `keep` mantém os pixels e só encaixa dentro do banner.
+   */
+  const paste = async (atTime: boolean, mode: 'scale' | 'keep' = 'scale') => {
+    const lc = clipStore.getLayers();
+    if (!lc || lc.items.length === 0 || readOnly) return;
+    const foreign = lc.source.projectId !== project.id;
+
+    // Imagens que ainda não existem neste projeto: copia os arquivos no servidor.
+    const newAssets: ProjectDocument['assets'] = {};
+    if (foreign) {
+      const need = [...new Set(lc.items.flatMap((c) => (c.layer.type === 'image' && !(c.layer.assetId in doc.assets) ? [c.layer.assetId] : [])))];
+      if (need.length > 0) {
+        try {
+          await api('POST', `/api/projects/${project.id}/assets/import`, { fromProjectId: lc.source.projectId, assetIds: need });
+        } catch (err) {
+          toast(errorMessage(err), 'error');
+          return;
+        }
+        for (const id of need) if (lc.assets[id]) newAssets[id] = lc.assets[id]!;
+      }
+    }
+
+    const cur = latest.current.doc; // depois do envio das imagens, o documento pode ter mudado
+    let items = adaptClipToFormat(lc.items, { width: lc.source.width, height: lc.source.height }, cur.canvas, mode);
+    let droppedSlots = 0;
+    if (foreign) {
+      // Campo do template (chamada, botão, logo…) só pode existir uma vez no formato.
+      const taken = new Set(cur.layers.map((l) => l.templateSlot).filter(Boolean));
+      items = items.map((it) => {
+        if (!it.layer.templateSlot || !taken.has(it.layer.templateSlot)) return it;
+        droppedSlots += 1;
+        return { ...it, layer: { ...it.layer, templateSlot: null } as Layer };
+      });
+    }
     pasteCount.current += 1;
-    const slideId = atTime ? (slideAt(doc, time)?.id ?? currentSlideId) : currentSlideId;
-    const r = pasteLayers(doc, clip, {
+    const slideId = atTime ? (slideAt(cur, time)?.id ?? currentSlideId) : currentSlideId;
+    const r = pasteLayers(cur, items, {
       slideId,
       atTimeMs: atTime ? Math.round(time) : undefined,
       offsetPx: 10 * pasteCount.current,
+      fromOtherProject: foreign,
       makeId: () => uid('l'),
     });
-    edit(() => r.doc);
+    edit(() => (Object.keys(newAssets).length > 0 ? { ...r.doc, assets: { ...r.doc.assets, ...newAssets } } : r.doc));
     setSelectedIds(r.newIds);
     setTab('layer');
+    if (foreign) {
+      const sized = lc.source.width !== cur.canvas.width || lc.source.height !== cur.canvas.height;
+      toast(
+        `${r.newIds.length} camada(s) coladas de ${lc.source.name}` +
+          (sized ? (mode === 'scale' ? ', ajustadas ao tamanho deste formato.' : ', no mesmo tamanho em pixels.') : '.') +
+          (droppedSlots > 0 ? ` ${droppedSlots} já tinha(m) o campo do template neste formato e ficaram como camada comum.` : ''),
+        droppedSlots > 0 ? 'info' : 'ok',
+      );
+    }
   };
 
   const moveSelected = (where: 'up' | 'down' | 'top' | 'bottom') => edit((d) => shiftLayers(d, selectedIds, where));
@@ -749,7 +814,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
   const copyStyle = (withAnimation: boolean) => {
     const source = doc.layers.find((l) => l.id === selectedIds[0]);
     if (!source || selectedIds.length !== 1) return;
-    setStyleClip(extractStyle(source, withAnimation));
+    clipStore.setStyle({ clip: extractStyle(source, withAnimation), from: findFormat(project.formatId)?.label ?? project.name });
     toast(withAnimation ? 'Estilo e animação copiados. Selecione outra camada e use Colar estilo.' : 'Estilo copiado. Selecione outra camada e use Colar estilo.');
   };
 
@@ -785,7 +850,10 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
       { label: 'Enviar para trás', onClick: () => moveSelected('bottom') },
       { separator: true },
       { label: 'Copiar', hint: 'Ctrl+C', onClick: copySelected },
-      { label: 'Colar', hint: 'Ctrl+V', disabled: clip.length === 0, onClick: () => paste(false) },
+      { label: clipIsForeign ? `Colar de ${layerClip!.source.name}${clipDiffersInSize ? ' (ajustar ao formato)' : ''}` : 'Colar', hint: 'Ctrl+V', disabled: clip.length === 0, onClick: () => void paste(false) },
+      ...(clipIsForeign && clipDiffersInSize
+        ? [{ label: 'Colar mantendo o tamanho em pixels', disabled: clip.length === 0, onClick: () => void paste(false, 'keep') }]
+        : []),
       { label: 'Duplicar', hint: 'Ctrl+D', onClick: duplicateSelected },
       ...(targets.length === 1 && targets[0]!.type === 'shape' ? [{ label: 'Editar nós', onClick: () => enterNodeEdit(targets[0]!.id) }] : []),
       ...(canUnite
@@ -988,7 +1056,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
       copySelected();
     } else if (mod && key === 'v') {
       e.preventDefault();
-      paste(e.shiftKey);
+      void paste(e.shiftKey);
     } else if (mod && key === 'd' && selectedIds.length > 0) {
       e.preventDefault();
       duplicateSelected();
@@ -1183,6 +1251,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
             currentSlideId={currentSlideId}
             readOnly={readOnly}
             canPaste={clip.length > 0}
+            pasteFrom={clipIsForeign ? layerClip!.source.name : null}
             renamingId={renamingId}
             onStartRename={setRenamingId}
             onRename={renameLayer}
@@ -1196,7 +1265,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
             onContextMenu={openMenu}
             onReorder={reorder}
             onCopy={copySelected}
-            onPaste={paste}
+            onPaste={(atTime) => void paste(atTime)}
             onDuplicate={duplicateSelected}
             onSlide={(id) => {
               setCurrentSlideId(id);

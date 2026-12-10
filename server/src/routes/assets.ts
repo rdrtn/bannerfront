@@ -57,6 +57,41 @@ export function registerAssetRoutes(app: FastifyInstance, { pool, config }: AppC
     });
   });
 
+  /**
+   * Copia imagens de outro projeto para este (copiar e colar camadas entre formatos). Mantém os mesmos ids,
+   * então o cliente só precisa acrescentar os registros em `assets` ao colar. Quem já existe aqui é ignorado.
+   */
+  app.post<{ Params: { id: string }; Body: { fromProjectId?: string; assetIds?: string[] } }>(
+    '/api/projects/:id/assets/import',
+    { preHandler: requirePermission('projects:write') },
+    async (request, reply) => {
+      const { fromProjectId, assetIds } = request.body ?? {};
+      if (!z.uuid().safeParse(request.params.id).success) return reply.code(404).send(notFound);
+      const body = z.object({ fromProjectId: z.uuid(), assetIds: z.array(z.string().min(1).max(64)).min(1).max(100) }).safeParse({ fromProjectId, assetIds });
+      if (!body.success) return reply.code(400).send({ error: 'invalid_request', message: 'Informe o projeto de origem e as imagens.' });
+      const found = await pool.query('SELECT id FROM projects WHERE id = ANY($1::uuid[])', [[request.params.id, body.data.fromProjectId]]);
+      if (found.rowCount !== new Set([request.params.id, body.data.fromProjectId]).size) return reply.code(404).send(notFound);
+
+      const copied: string[] = [];
+      const missing: string[] = [];
+      for (const assetId of body.data.assetIds) {
+        const source = await findAsset(config, body.data.fromProjectId, assetId);
+        if (!source) {
+          missing.push(assetId);
+          continue;
+        }
+        if (await findAsset(config, request.params.id, assetId)) continue;
+        await fs.mkdir(assetsDir(config, request.params.id), { recursive: true });
+        await fs.copyFile(source.file, assetPath(config, request.params.id, assetId, source.ext));
+        copied.push(assetId);
+      }
+      if (missing.length > 0) {
+        return reply.code(404).send({ error: 'not_found', message: 'Uma das imagens copiadas não existe mais no formato de origem.' });
+      }
+      return { copied };
+    },
+  );
+
   app.get<{ Params: { id: string; assetId: string } }>(
     '/api/projects/:id/assets/:assetId',
     { preHandler: requirePermission('projects:read') },

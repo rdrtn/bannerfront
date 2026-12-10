@@ -132,6 +132,8 @@ export interface PasteOptions {
   atTimeMs?: number;
   /** Deslocamento em px quando se cola na mesma tela de origem (para a cópia não ficar escondida). */
   offsetPx?: number;
+  /** A cópia veio de outro projeto (outro formato): os ids de tela podem coincidir, mas não é a mesma tela, então nada de sufixo "cópia" nem deslocamento. */
+  fromOtherProject?: boolean;
   makeId(): string;
 }
 
@@ -161,7 +163,7 @@ export function pasteLayers(
     while (existing.has(id)) id = options.makeId();
     existing.add(id);
 
-    const same = item.sourceSlideId === (dest?.id ?? null) && (options.atTimeMs === undefined);
+    const same = !options.fromOtherProject && item.sourceSlideId === (dest?.id ?? null) && options.atTimeMs === undefined;
     const offset = same ? (options.offsetPx ?? 10) : 0;
     return {
       ...clone(item.layer),
@@ -245,4 +247,108 @@ export function snapResizeToCenter(
     snapY = true;
   }
   return { x, y, width, height, snapX, snapY };
+}
+
+// ---------------------------------------------------------------------------
+// Copiar entre formatos
+// ---------------------------------------------------------------------------
+
+export interface CanvasSize {
+  width: number;
+  height: number;
+}
+
+const round1 = (v: number) => Math.round(v * 10) / 10;
+
+/**
+ * Adapta uma camada de um formato para outro mantendo o desenho proporcional.
+ * O centro acompanha cada eixo (x pela largura, y pela altura). Formas e imagens esticam com a caixa;
+ * texto, botão e ícone escalam pelo menor dos dois fatores (a proporção deles não deforma).
+ */
+export function scaleLayerToFormat(layer: Layer, from: CanvasSize, to: CanvasSize): Layer {
+  const sx = to.width / from.width;
+  const sy = to.height / from.height;
+  if (!Number.isFinite(sx) || !Number.isFinite(sy) || (sx === 1 && sy === 1)) return layer;
+  const k = Math.min(sx, sy);
+  const next = clone(layer) as Layer & Record<string, unknown>;
+
+  const cx = (layer.x + layer.width / 2) * sx;
+  const cy = (layer.y + layer.height / 2) * sy;
+  let w = layer.width * sx;
+  let h = layer.height * sy;
+  switch (layer.type) {
+    case 'text':
+      h = layer.height * k;
+      next.fontSize = Math.max(1, round1(layer.fontSize * k));
+      next.letterSpacing = round1(layer.letterSpacing * k);
+      break;
+    case 'button':
+      w = layer.width * k;
+      h = layer.height * k;
+      next.fontSize = Math.max(1, round1(layer.fontSize * k));
+      next.radius = round1(layer.radius * k);
+      if (layer.paddingX !== undefined) next.paddingX = Math.min(200, round1(layer.paddingX * k));
+      break;
+    case 'icon':
+      w = layer.width * k;
+      h = layer.height * k;
+      break;
+    case 'shape':
+      next.strokeWidth = round1(layer.strokeWidth * k);
+      next.radius = round1(layer.radius * k);
+      if (layer.pattern) next.pattern = { ...layer.pattern, zoom: Math.max(0.1, round1(layer.pattern.zoom * k)), spacing: round1(layer.pattern.spacing * k) };
+      break;
+  }
+  next.width = Math.max(1, round1(w));
+  next.height = Math.max(1, round1(h));
+  next.x = round1(cx - (next.width as number) / 2);
+  next.y = round1(cy - (next.height as number) / 2);
+
+  if (layer.enter?.from) {
+    const f = layer.enter.from;
+    next.enter = {
+      ...layer.enter,
+      from: {
+        ...(f.x !== undefined ? { x: round1(f.x * sx) } : {}),
+        ...(f.y !== undefined ? { y: round1(f.y * sy) } : {}),
+        ...(f.width !== undefined ? { width: Math.max(1, round1(f.width * sx)) } : {}),
+        ...(f.height !== undefined ? { height: Math.max(1, round1(f.height * sy)) } : {}),
+      },
+    };
+  }
+  if (layer.keyframes.length > 0) {
+    next.keyframes = layer.keyframes.map((kf) => ({
+      ...kf,
+      ...(kf.x !== undefined ? { x: round1(kf.x * sx) } : {}),
+      ...(kf.y !== undefined ? { y: round1(kf.y * sy) } : {}),
+    }));
+  }
+  return next as Layer;
+}
+
+/** Mantém o tamanho da camada e só a empurra para dentro do banner de destino (se ela couber). */
+export function keepLayerInside(layer: Layer, to: CanvasSize): Layer {
+  const maxX = to.width - layer.width;
+  const maxY = to.height - layer.height;
+  const x = maxX >= 0 ? Math.min(Math.max(layer.x, 0), maxX) : layer.x;
+  const y = maxY >= 0 ? Math.min(Math.max(layer.y, 0), maxY) : layer.y;
+  return x === layer.x && y === layer.y ? layer : ({ ...layer, x: round1(x), y: round1(y) } as Layer);
+}
+
+/**
+ * Prepara o que foi copiado para colar num banner de outro tamanho.
+ * `scale`: proporcional ao formato de destino; `keep`: mesmo tamanho em pixels, só encaixado dentro do banner.
+ * Se os formatos têm o mesmo tamanho, nada muda.
+ */
+export function adaptClipToFormat(
+  clip: readonly ClipItem[],
+  from: CanvasSize,
+  to: CanvasSize,
+  mode: 'scale' | 'keep',
+): ClipItem[] {
+  if (from.width === to.width && from.height === to.height) return [...clip];
+  return clip.map((item) => ({
+    ...item,
+    layer: mode === 'scale' ? scaleLayerToFormat(item.layer, from, to) : keepLayerInside(item.layer, to),
+  }));
 }

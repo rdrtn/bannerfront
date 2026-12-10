@@ -196,6 +196,8 @@ interface TimelineProps {
   currentSlideId: string | null;
   readOnly: boolean;
   canPaste: boolean;
+  /** Nome do formato de onde veio a cópia, quando é outro formato (só informativo). */
+  pasteFrom?: string | null;
   /** Camada com o nome em edição (duplo clique ou menu Renomear). */
   renamingId: string | null;
   onStartRename(id: string): void;
@@ -389,6 +391,7 @@ export function Timeline(p: TimelineProps) {
           <button disabled={!p.canPaste} onClick={() => p.onPaste(true)} title="Ctrl+Shift+V: cola começando no ponto vermelho">Colar no ponto vermelho</button>
           <button disabled={!has} onClick={p.onDuplicate} title="Ctrl+D">Duplicar</button>
           <span className="muted small">{has ? `${p.selectedIds.length} selecionada(s)` : 'Shift+clique seleciona várias camadas'}</span>
+          {p.pasteFrom && <span className="muted small paste-from">Cópia de {p.pasteFrom}: cole aqui, ajusta ao formato</span>}
         </div>
       )}
 

@@ -122,6 +122,30 @@ describe.skipIf(!TEST_DATABASE_URL)('imagens e exportação (precisa de TEST_DAT
       expect(Buffer.compare(got.rawPayload, data)).toBe(0);
     });
 
+    it('copia imagens de um projeto para outro mantendo o id (colar entre formatos)', async () => {
+      const designer = await userSession(env, 'designer');
+      const operacional = await userSession(env, 'operacional');
+      const make = async (formatId: string) =>
+        (await call('POST', '/api/projects', designer, { name: formatId, client: 'A', subject: 'B', kind: 'basic', formatId })).json().project.id as string;
+      const from = await make('billboard');
+      const to = await make('billboard');
+      const data = await photo(400, 300);
+      const up = (await upload(designer, `/api/projects/${from}/assets`, {}, { name: 'x.jpg', data })).json();
+
+      const res = await call('POST', `/api/projects/${to}/assets/import`, designer, { fromProjectId: from, assetIds: [up.assetId] });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().copied).toEqual([up.assetId]);
+      const got = await call('GET', `/api/projects/${to}/assets/${up.assetId}`, designer);
+      expect(Buffer.compare(got.rawPayload, data)).toBe(0);
+
+      // repetir não copia de novo
+      expect((await call('POST', `/api/projects/${to}/assets/import`, designer, { fromProjectId: from, assetIds: [up.assetId] })).json().copied).toEqual([]);
+      // imagem inexistente, projeto inexistente e quem só lê
+      expect((await call('POST', `/api/projects/${to}/assets/import`, designer, { fromProjectId: from, assetIds: ['a000000000'] })).statusCode).toBe(404);
+      expect((await call('POST', `/api/projects/${to}/assets/import`, designer, { fromProjectId: '00000000-0000-4000-8000-000000000000', assetIds: [up.assetId] })).statusCode).toBe(404);
+      expect((await call('POST', `/api/projects/${to}/assets/import`, operacional, { fromProjectId: from, assetIds: [up.assetId] })).statusCode).toBe(403);
+    });
+
     it('recusa o que não é imagem, SVG e envio por quem só lê', async () => {
       const designer = await userSession(env, 'designer');
       const operacional = await userSession(env, 'operacional');

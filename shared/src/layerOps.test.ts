@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copyLayers, createEmptyProject, findInstancesOfMany, findLayerInstances, moveLayersRelative, pasteLayers, shiftLayers, slideAt, snapMoveToCenter, snapResizeToCenter, type Layer, type ProjectDocument } from './index';
+import { adaptClipToFormat, copyLayers, createEmptyProject, keepLayerInside, scaleLayerToFormat, findInstancesOfMany, findLayerInstances, moveLayersRelative, pasteLayers, shiftLayers, slideAt, snapMoveToCenter, snapResizeToCenter, type Layer, type ProjectDocument } from './index';
 
 const layer = (id: string, slideId: string | null, startMs: number, endMs: number): Layer => ({
   id,
@@ -189,5 +189,60 @@ describe('instâncias de uma camada em outras telas', () => {
     // escolher a camada e a cópia dela: a cópia já está escolhida, só sobra l3
     expect(findInstancesOfMany(d, ['l1', 'l2']).map((l) => l.id)).toEqual(['l3']);
     expect(findInstancesOfMany(d, ['nao-existe'])).toEqual([]);
+  });
+});
+
+describe('copiar entre formatos', () => {
+  const big = { width: 970, height: 250 };
+  const small = { width: 320, height: 100 };
+  const base = (): Layer => ({ ...layer('t', 's1', 0, 1000), x: 100, y: 50, width: 200, height: 100 });
+
+  it('escala forma e posição pelo fator de cada eixo', () => {
+    const out = scaleLayerToFormat(base(), big, small);
+    const sx = 320 / 970;
+    const sy = 100 / 250;
+    expect(out.width).toBeCloseTo(200 * sx, 0);
+    expect(out.height).toBeCloseTo(100 * sy, 0);
+    expect(out.x + out.width / 2).toBeCloseTo((100 + 100) * sx, 0);
+    expect(out.y + out.height / 2).toBeCloseTo((50 + 50) * sy, 0);
+  });
+
+  it('texto escala a fonte pelo menor fator e mantém a proporção', () => {
+    const text = { ...base(), type: 'text', text: 'oi', fontId: 'f', fontSize: 40, fontWeight: 400, color: '#000', lineHeight: 1.2, letterSpacing: 2, align: 'left', animateBy: 'none' } as unknown as Layer;
+    const out = scaleLayerToFormat(text, big, small) as Layer & { fontSize: number };
+    expect(out.fontSize).toBeCloseTo(40 * (320 / 970), 0);
+  });
+
+  it('escala a posição inicial da entrada', () => {
+    const l = { ...base(), enter: { preset: 'fade-in', durationMs: 500, delayMs: 0, easing: 'ease', from: { x: -100, y: 10 } } } as unknown as Layer;
+    const out = scaleLayerToFormat(l, big, small);
+    expect(out.enter?.from?.x).toBeCloseTo(-100 * (320 / 970), 0);
+    expect(out.enter?.from?.y).toBeCloseTo(4, 0);
+  });
+
+  it('mesmo tamanho não muda nada', () => {
+    const l = base();
+    expect(scaleLayerToFormat(l, big, big)).toBe(l);
+    const clip = copyLayers(doc(), ['a']);
+    expect(adaptClipToFormat(clip, big, big, 'scale')[0]!.layer).toEqual(clip[0]!.layer);
+  });
+
+  it('keep mantém o tamanho e empurra para dentro do banner', () => {
+    const l = { ...base(), x: 800, y: 200 };
+    const out = keepLayerInside(l, small);
+    expect(out.width).toBe(200);
+    expect(out.x).toBe(120);
+    expect(out.y).toBe(0);
+  });
+});
+
+describe('colar vindo de outro projeto', () => {
+  it('não põe sufixo "cópia" nem desloca, mesmo com o mesmo id de tela', () => {
+    const d = doc();
+    const clip = copyLayers(d, ['a']);
+    const same = pasteLayers(d, clip, { slideId: 's1', offsetPx: 10, makeId: () => 'n1' });
+    expect(same.doc.layers.at(-1)).toMatchObject({ name: 'a cópia', x: 20 });
+    const other = pasteLayers(d, clip, { slideId: 's1', offsetPx: 10, fromOtherProject: true, makeId: () => 'n2' });
+    expect(other.doc.layers.at(-1)).toMatchObject({ name: 'a', x: 10 });
   });
 });
