@@ -213,6 +213,60 @@ describe.skipIf(!TEST_DATABASE_URL)('imagens e exportação (precisa de TEST_DAT
       expect(html).toContain('<div class="bd" style="border:3px solid #112233"></div>');
     });
 
+    it('a conferência do rascunho mostra o HTML gerado, o peso e as imagens com as camadas que as usam', async () => {
+      const designer = await userSession(env, 'designer');
+      const { id } = await projectWithPhoto(designer);
+      const current = (await call('GET', `/api/projects/${id}`, designer)).json();
+      // rascunho sem salvar: a camada da foto some e o nome da camada muda
+      const draft = { ...current.document, layers: current.document.layers.map((l: { name: string }) => ({ ...l, name: 'Foto principal' })) };
+      const res = await call('POST', `/api/projects/${id}/export/preview`, designer, { document: draft });
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      expect(body.generatedHtml).toContain('<!DOCTYPE html>');
+      expect(body.generatedHash).toMatch(/^[0-9a-f]{16}$/);
+      expect(body.report.htmlEdited).toBe(false);
+      const files = body.report.files as { name: string; bytes: number; layers?: string[] }[];
+      expect(files[0]).toMatchObject({ name: 'index.html' });
+      expect(files[1]).toMatchObject({ name: '1.jpg', layers: ['Foto principal'] });
+      expect(body.report.totalBytes).toBe(files.reduce((n, f) => n + f.bytes, 0));
+      // não grava nada
+      expect((await call('GET', `/api/projects/${id}`, designer)).json().document.layers[0].name).toBe('foto0');
+      // documento inválido
+      expect((await call('POST', `/api/projects/${id}/export/preview`, designer, { document: { oi: 1 } })).json().report.errors).toHaveLength(1);
+    });
+
+    it('o HTML editado à mão vale no ZIP, pesa no relatório e avisa quando o desenho mudou depois', async () => {
+      const designer = await userSession(env, 'designer');
+      const { id } = await projectWithPhoto(designer);
+      const current = (await call('GET', `/api/projects/${id}`, designer)).json();
+      const preview = (await call('POST', `/api/projects/${id}/export/preview`, designer, { document: current.document })).json();
+      const edited = preview.generatedHtml.replace('<body', '<!-- editado por mim --><body');
+      const withOverride = { ...current.document, htmlOverride: { html: edited, baseHash: preview.generatedHash } };
+      expect((await call('PUT', `/api/projects/${id}`, designer, { version: current.project.version, document: withOverride })).statusCode).toBe(200);
+
+      const zip = unzipSync(new Uint8Array((await call('GET', `/api/projects/${id}/export/download`, designer)).rawPayload));
+      expect(Buffer.from(zip['index.html']!).toString('utf8')).toContain('<!-- editado por mim -->');
+      const report = (await call('GET', `/api/projects/${id}/export/report`, designer)).json().report;
+      expect(report.htmlEdited).toBe(true);
+      expect(report.files[0].bytes).toBe(Buffer.byteLength(edited));
+      expect(report.warnings.join(' ')).not.toContain('editado à mão');
+
+      // o desenho muda depois: o ZIP continua com o HTML editado e o relatório avisa
+      const moved = { ...withOverride, layers: withOverride.layers.map((l: { x: number }) => ({ ...l, x: 40 })) };
+      const v2 = (await call('GET', `/api/projects/${id}`, designer)).json().project.version;
+      expect((await call('PUT', `/api/projects/${id}`, designer, { version: v2, document: moved })).statusCode).toBe(200);
+      const after = (await call('GET', `/api/projects/${id}/export/report`, designer)).json().report;
+      expect(after.warnings.join(' ')).toContain('editado à mão');
+
+      // referência a arquivo que não existe e a recurso externo viram avisos
+      const broken = { ...moved, htmlOverride: { html: edited.replace('src="1.jpg"', 'src="9.png"') + '<img src="https://exemplo.com/a.png">', baseHash: 'x' } };
+      const v3 = (await call('GET', `/api/projects/${id}`, designer)).json().project.version;
+      expect((await call('PUT', `/api/projects/${id}`, designer, { version: v3, document: broken })).statusCode).toBe(200);
+      const warn = (await call('GET', `/api/projects/${id}/export/report`, designer)).json().report.warnings.join(' | ');
+      expect(warn).toContain('"9.png"');
+      expect(warn).toContain('recurso externo');
+    });
+
     it('mídia avulsa leva o assunto no nome', async () => {
       const designer = await userSession(env, 'designer');
       const { id } = await projectWithPhoto(designer, { media: 'avulsa' });

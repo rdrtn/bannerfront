@@ -357,6 +357,20 @@ export function resolveBorder(canvas: { border?: CanvasBorder | undefined }): { 
   return b.mode === 'default' ? { ...DEFAULT_BORDER } : { width: b.width, color: b.color };
 }
 
+/** Tamanho máximo do HTML editado à mão (em caracteres). */
+export const HTML_OVERRIDE_MAX = 600_000;
+
+/**
+ * HTML da peça editado à mão na aba HTML: vale no ZIP no lugar do HTML gerado.
+ * `baseHash` é a impressão digital do HTML gerado quando a edição foi feita; se o desenho mudar
+ * depois, o hash deixa de bater e o editor avisa que o HTML editado ficou para trás.
+ */
+export const htmlOverrideSchema = z.object({
+  html: z.string().min(1).max(HTML_OVERRIDE_MAX),
+  baseHash: z.string().max(64),
+});
+export type HtmlOverride = z.infer<typeof htmlOverrideSchema>;
+
 export const projectDocumentSchema = z.object({
   schemaVersion: z.literal(PROJECT_SCHEMA_VERSION),
   kind: z.enum(['basic', 'advanced']),
@@ -364,6 +378,7 @@ export const projectDocumentSchema = z.object({
   formatId: z.string().min(1).max(64),
   /** Tipo de mídia escolhido na aba Projeto. Ausente = vale o tipo com que o projeto foi criado. */
   mediaType: z.enum(MEDIA_TYPES).optional(),
+  htmlOverride: htmlOverrideSchema.optional(),
   canvas: z.object({
     width: z.number().int().min(CUSTOM_MIN_SIZE).max(CUSTOM_MAX_SIZE),
     height: z.number().int().min(CUSTOM_MIN_SIZE).max(CUSTOM_MAX_SIZE),

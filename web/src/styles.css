@@ -286,7 +286,8 @@ body.resizing-col iframe, body.resizing-row iframe { pointer-events: none; }
 /* barra de caminho (todas as telas) */
 .crumbbar { display: flex; align-items: center; gap: .9rem; padding: .35rem 1.25rem; background: var(--gradient); color: #fff; border-bottom: 1px solid var(--line); font-size: .85rem; min-height: 2.4rem; }
 .home-btn { display: inline-flex; align-items: center; gap: .4rem; padding: .2rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--accent); text-decoration: none; white-space: nowrap; }
-.home-btn:hover { background: var(--accent-soft); }
+.home-btn { transition: background-color .15s, color .15s, border-color .15s; }
+.home-btn:hover, .home-btn:focus-visible { background: var(--accent); border-color: var(--accent); color: #fff; }
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .3); }
 .crumb { display: inline-flex; align-items: center; }
 .crumb .sep { margin: 0 .45rem; color: rgba(255, 255, 255, .75); }
@@ -526,3 +527,32 @@ button.danger-solid:hover:not(:disabled), button.danger-solid:active:not(:disabl
 .f.f-row { display: flex; align-items: center; justify-content: flex-start; gap: .75rem; }
 .f.f-row > span:first-child { flex: none; }
 .f.wide.bg-field { margin-top: .6rem; padding-top: .8rem; border-top: 1px solid var(--line); }
+
+/* Barras da linha do tempo: alças de tempo e cor alternada por tela */
+.bar .bar-name { pointer-events: none; }
+.bar { overflow: visible; }
+.bar .bar-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-handle { position: absolute; top: 0; bottom: 0; width: 8px; cursor: ew-resize; touch-action: none; z-index: 2; }
+.bar-handle.l { left: -2px; } .bar-handle.r { right: -2px; }
+.bar-handle::after { content: ''; position: absolute; top: 4px; bottom: 4px; left: 3px; width: 2px; border-radius: 1px; background: currentColor; opacity: 0; transition: opacity .12s; }
+.bar:hover .bar-handle::after, .bar.on .bar-handle::after { opacity: .45; }
+.bar-handle:hover::after { opacity: .9 !important; }
+.bar-tip { position: absolute; left: 0; top: -24px; padding: 1px 6px; border-radius: 4px; background: #1c2330; color: #fff; font-size: .72rem; white-space: nowrap; pointer-events: none; z-index: 5; }
+.tl-row.slide-a, .tl-label.slide-a { background: var(--track); }
+.tl-row.slide-b, .tl-label.slide-b { background: color-mix(in srgb, var(--accent) 16%, var(--track)); }
+.tl-label.slide-b { box-shadow: inset 3px 0 0 var(--accent-line); }
+.tl-label.slide-a { box-shadow: inset 3px 0 0 var(--line); }
+.tl-label.on { background: var(--accent-soft); }
+
+/* Aba HTML */
+.html-status { display: flex; align-items: center; gap: .6rem; margin-bottom: .5rem; }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .72rem; font-weight: 600; border: 1px solid var(--line); background: var(--chip); color: var(--text); }
+.pill.edited { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+.html-stale { margin: .5rem 0; padding: .55rem .7rem; border-radius: 8px; background: var(--warn-bg); color: var(--warn-fg); font-size: .82rem; }
+.html-stale p { margin: 0 0 .4rem; }
+.html-editor { width: 100%; box-sizing: border-box; min-height: 340px; height: 340px; resize: vertical; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; overflow: auto; tab-size: 2; padding: .55rem .65rem; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: var(--text); }
+.html-actions { margin-top: .6rem; }
+.html-panel .row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.html-panel table.files { width: 100%; border-collapse: collapse; font-size: .82rem; margin-top: .5rem; }
+.html-panel table.files th, .html-panel table.files td { padding: .3rem .2rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; word-break: break-word; }
+.html-panel table.files .right { text-align: right; white-space: nowrap; }

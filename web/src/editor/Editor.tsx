@@ -32,6 +32,7 @@ import { CrumbBar, useCrumbs } from '../Breadcrumb';
 import { ApiError, api, errorMessage } from '../api';
 import { useAuth } from '../auth';
 import { useDialog, useToast } from '../Feedback';
+import { HtmlPanel } from './HtmlPanel';
 import { IconPicker } from './IconPicker';
 import { ToolIcon, type ToolIconName } from './ToolIcon';
 import { loadOutlineFont, useOutlineFonts } from './fonts';
@@ -205,7 +206,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [zoomMode, setZoomMode] = useState<'fit' | number>('fit');
-  const [tab, setTab] = useState<'project' | 'layer' | 'export'>('project');
+  const [tab, setTab] = useState<'project' | 'layer' | 'export' | 'html'>('project');
   const [warnings, setWarnings] = useState<string[]>([]);
   const [message, setMessage] = useState<{ kind: 'error' | 'ok'; text: string; conflict?: boolean } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -1185,6 +1186,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
             renamingId={renamingId}
             onStartRename={setRenamingId}
             onRename={renameLayer}
+            onTiming={(id, timing) => edit((d) => ({ ...d, layers: d.layers.map((l) => (l.id === id ? ({ ...l, timing } as Layer) : l)) }), `timing:${id}`)}
             onStopRename={() => setRenamingId(null)}
             onTime={(ms) => {
               setPlaying(false);
@@ -1218,8 +1220,11 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
               Camada{selectedIds.length > 1 ? ` (${selectedIds.length})` : ''}
             </button>
             {!isTemplate && <button className={tab === 'export' ? 'on' : ''} onClick={() => setTab('export')}>Exportar</button>}
+            {!isTemplate && <button className={tab === 'html' ? 'on' : ''} onClick={() => setTab('html')}>HTML</button>}
           </div>
-          {tab === 'export' && !isTemplate ? (
+          {tab === 'html' && !isTemplate ? (
+            <HtmlPanel projectId={project.id} doc={doc} readOnly={readOnly} onDoc={edit} />
+          ) : tab === 'export' && !isTemplate ? (
             <ExportPanel projectId={project.id} dirty={dirty} report={report} busy={reportBusy} error={reportError} onCheck={() => void checkExport()} />
           ) : tab === 'project' ? (
             <ProjectPanel

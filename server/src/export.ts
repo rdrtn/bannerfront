@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import {
   buildBannerHtml,
   checkProject,
+  htmlFingerprint,
   findFormat,
   maxBytesFor,
   migrateProject,
@@ -36,6 +37,8 @@ export interface ExportRow {
 export interface ExportFile {
   name: string;
   bytes: number;
+  /** Camadas que usam o arquivo (só para imagens). */
+  layers?: string[];
 }
 
 export interface ExportReport {
@@ -53,12 +56,24 @@ export interface ExportReport {
   passMs: number;
   /** Duração total com os loops; null se infinito. */
   totalDurationMs: number | null;
+  /** O index.html do pacote é o que foi editado à mão na aba HTML. */
+  htmlEdited: boolean;
 }
 
 export interface ExportResult {
   report: ExportReport;
   /** ZIP pronto; ausente quando há erros. */
   zip: Uint8Array | null;
+  /** HTML que o editor gera a partir do desenho (sem a edição à mão), e a impressão digital dele. */
+  generatedHtml: string | null;
+  generatedHash: string | null;
+}
+
+export interface BuildExportOptions {
+  /** Usa este documento (rascunho do editor) em vez do salvo no banco. */
+  document?: unknown;
+  /** Só conferência: não exige assunto/nome de ZIP válidos. */
+  preview?: boolean;
 }
 
 /** Qualidades tentadas em ordem até caber no peso máximo. */
@@ -108,7 +123,7 @@ export async function loadFonts(pool: Pool, config: Config, doc: ProjectDocument
 type ImageLayer = Extract<Layer, { type: 'image' }>;
 
 /** Gera o ZIP do banner e o relatório de peso. Não altera nada no banco. */
-export async function buildExport(pool: Pool, config: Config, row: ExportRow): Promise<ExportResult> {
+export async function buildExport(pool: Pool, config: Config, row: ExportRow, options: BuildExportOptions = {}): Promise<ExportResult> {
   const empty: ExportReport = {
     ok: false,
     errors: [],
@@ -121,13 +136,15 @@ export async function buildExport(pool: Pool, config: Config, row: ExportRow): P
     imageQuality: null,
     passMs: 0,
     totalDurationMs: null,
+    htmlEdited: false,
   };
+  const noHtml = { generatedHtml: null, generatedHash: null };
 
   let doc: ProjectDocument;
   try {
-    doc = projectDocumentSchema.parse(migrateProject(row.data));
+    doc = projectDocumentSchema.parse(migrateProject(options.document ?? row.data));
   } catch {
-    return { report: { ...empty, errors: ['O projeto salvo está inválido.'] }, zip: null };
+    return { report: { ...empty, errors: ['O projeto salvo está inválido.'] }, zip: null, ...noHtml };
   }
 
   const issues = checkProject(doc);
@@ -138,9 +155,9 @@ export async function buildExport(pool: Pool, config: Config, row: ExportRow): P
   const base: ExportReport = { ...empty, maxBytes, passMs, totalDurationMs: projectTotalDurationMs(doc) };
 
   const zipName = zipNameFor(row, doc);
-  if (zipName.error) errors.push(zipName.error);
+  if (zipName.error && !options.preview) errors.push(zipName.error);
   if (doc.layers.every((l) => !l.visible)) errors.push('O projeto não tem nenhuma camada visível.');
-  if (errors.length > 0) return { report: { ...base, errors, warnings, zipName: zipName.name }, zip: null };
+  if (errors.length > 0) return { report: { ...base, errors, warnings, zipName: zipName.name }, zip: null, ...noHtml };
 
   // Imagens usadas por camadas visíveis, na ordem do primeiro uso.
   const usage = new Map<string, ImageUse[]>();
@@ -200,24 +217,45 @@ export async function buildExport(pool: Pool, config: Config, row: ExportRow): P
       : doc;
     const built = buildBannerHtml({
       doc: renderDoc,
-      title: zipName.name!,
+      title: zipName.name ?? row.name,
       assetSrc: (id) => names.get(id) ?? null,
       fonts,
       mode: 'export',
     });
     best = { files, html: built.html, names, quality, htmlWarnings: built.warnings };
-    const total = Buffer.byteLength(built.html) + [...files.values()].reduce((s, b) => s + b.length, 0);
+    const total = Buffer.byteLength(doc.htmlOverride?.html ?? built.html) + [...files.values()].reduce((s, b) => s + b.length, 0);
     if (total <= maxBytes) break;
   }
 
   const out = best!;
-  const htmlBuf = Buffer.from(out.html, 'utf8');
+  const generatedHash = htmlFingerprint(out.html);
+  // HTML editado à mão na aba HTML vale no lugar do gerado.
+  const override = doc.htmlOverride;
+  const finalHtml = override ? override.html : out.html;
+  const htmlBuf = Buffer.from(finalHtml, 'utf8');
+  const layersByFile = new Map<string, string[]>();
+  for (const l of doc.layers) {
+    if (!l.visible || l.type !== 'image') continue;
+    const file = out.names.get(l.assetId);
+    if (file) layersByFile.set(file, [...(layersByFile.get(file) ?? []), l.name]);
+  }
   const fileList: ExportFile[] = [{ name: 'index.html', bytes: htmlBuf.length }];
-  for (const [name, data] of out.files) fileList.push({ name, bytes: data.length });
+  for (const [name, data] of out.files) fileList.push({ name, bytes: data.length, layers: layersByFile.get(name) ?? [] });
   const totalBytes = fileList.reduce((s, f) => s + f.bytes, 0);
   const overBudget = totalBytes > maxBytes;
 
   warnings.push(...out.htmlWarnings);
+  if (override) {
+    if (override.baseHash !== generatedHash) {
+      warnings.push('O HTML foi editado à mão e o desenho mudou depois: o ZIP leva o HTML editado, sem as mudanças mais recentes. Abra a aba HTML para regerar ou revisar.');
+    }
+    for (const m of finalHtml.matchAll(/\bsrc\s*=\s*["']([^"']+)["']/gi)) {
+      const ref = m[1]!.trim();
+      if (/^data:/i.test(ref)) continue;
+      if (/^(https?:)?\/\//i.test(ref)) warnings.push(`O HTML editado carrega um recurso externo (${ref.slice(0, 80)}); os pacotes de mídia devem ser autossuficientes.`);
+      else if (!out.files.has(ref)) warnings.push(`O HTML editado aponta para "${ref.slice(0, 80)}", que não existe no pacote.`);
+    }
+  }
   if (overBudget) {
     warnings.push(
       `O banner pesa ${(totalBytes / 1000).toFixed(1)} KB e o limite do formato é ${(maxBytes / 1000).toFixed(0)} KB, mesmo com as imagens no menor ajuste automático. Reduza imagens, textos ou o número de camadas.`,
@@ -238,8 +276,11 @@ export async function buildExport(pool: Pool, config: Config, row: ExportRow): P
       totalBytes,
       overBudget,
       imageQuality: out.quality,
+      htmlEdited: !!override,
     },
     zip,
+    generatedHtml: out.html,
+    generatedHash,
   };
 }
 

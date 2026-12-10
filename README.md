@@ -145,6 +145,16 @@ Os criativos são **cópias independentes**: editar ou apagar o template depois 
 
 > **Atualização da Fase 2:** a migração `006` apaga os dados de teste da ACSO criados na Fase 2 (templates, campanhas, criativos e as imagens deles). O script `seed-acso.mjs` foi removido; crie os templates novos pelo editor.
 
+## Linha do tempo, cores por tela e aba HTML (Fase 3, etapa 4)
+
+- **Redimensionar na linha do tempo:** cada barra de camada tem uma alça em cada ponta. Arraste a alça esquerda (início) ou a direita (fim) para ajustar o tempo; os valores aparecem numa dica enquanto arrasta, andam de 0,1 em 0,1 s e **grudam** nas bordas das telas, no 0 e no fim da animação (segure **Alt** para desligar o encaixe). Cada arrasto vale **um único** Ctrl+Z. Camadas travadas ou no modo só leitura não têm alças.
+- **Cor por tela:** as linhas de camada da linha do tempo alternam duas cores (cor sim, cor não) conforme a tela da camada, para ver rápido a qual tela cada elemento pertence.
+- **Botão "Voltar à Home"** da barra do topo fica com o texto branco ao passar o mouse, nos temas claro e escuro.
+- **Aba HTML (coluna direita, só em banners, não em templates):**
+  - *HTML da peça:* editor de texto com o `index.html` que vai no ZIP. É **editável e vale na exportação**: se você alterar o texto, a sua versão substitui o HTML gerado no ZIP (limite de 600 KB). O estado aparece como *Gerado automaticamente* ou *Editado à mão*. Se o desenho mudar depois da edição, o sistema avisa que o ZIP está levando um HTML desatualizado e oferece **Regerar a partir do desenho** (descarta a edição) ou **Manter o editado**. **Voltar ao HTML gerado** descarta a edição (Ctrl+Z desfaz). **Copiar HTML** copia o texto.
+  - *Peso e recursos:* peso total contra o limite do formato e a lista de arquivos do pacote (o `index.html` e cada imagem, com o peso e **em quais camadas** ela é usada). O cálculo usa o rascunho do editor, sem precisar salvar. Os avisos da exportação aparecem aqui também, inclusive os do HTML editado à mão: referência a arquivo que não existe no pacote e recurso externo (`http(s)`).
+  - A edição fica no projeto (`htmlOverride`), vai junto no Salvar e é aplicada no download do ZIP e no relatório de exportação. Rota de conferência sem salvar: `POST /api/projects/:id/export/preview`.
+
 ## Sistema
 
 O menu **Sistema** tem abas por perfil: *Fontes* e *Preferências* para todos; *Usuários*, *Banners* e *Geral* (contagens, limpeza de temporários e registro de atividades) só para o Admin. Em *Preferências* cada pessoa escolhe o **tema** da ferramenta (Automático, que segue o sistema operacional, Claro ou Escuro; o botão ☾/☀ no topo troca rápido, e a escolha fica salva no navegador) e o intervalo do salvamento automático do editor (ou desliga). Os banners e as pré-visualizações mantêm as cores reais da arte nos dois temas.

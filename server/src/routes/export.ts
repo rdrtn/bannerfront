@@ -23,6 +23,19 @@ export function registerExportRoutes(app: FastifyInstance, { pool, config }: App
     return { report };
   });
 
+  /**
+   * Conferência do rascunho do editor (sem salvar): peso, recursos e o HTML que o desenho gera.
+   * Não grava nada; é o que a aba HTML do editor usa.
+   */
+  app.post<{ Params: { id: string } }>('/api/projects/:id/export/preview', { preHandler: requirePermission('projects:read') }, async (request, reply) => {
+    const row = await load(request.params.id);
+    if (!row) return reply.code(404).send(notFound);
+    const body = z.object({ document: z.unknown() }).safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: 'invalid_request', message: 'Envie o documento do projeto.' });
+    const { report, generatedHtml, generatedHash } = await buildExport(pool, config, row, { document: body.data.document, preview: true });
+    return { report, generatedHtml, generatedHash };
+  });
+
   app.get<{ Params: { id: string } }>('/api/projects/:id/export/download', { preHandler: requirePermission('projects:read') }, async (request, reply) => {
     const row = await load(request.params.id);
     if (!row) return reply.code(404).send(notFound);

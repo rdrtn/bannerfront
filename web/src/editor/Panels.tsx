@@ -201,6 +201,8 @@ interface TimelineProps {
   onStartRename(id: string): void;
   onRename(id: string, name: string): void;
   onStopRename(): void;
+  /** Muda início e/ou fim da camada (arrastar as bordas da barra na linha do tempo). */
+  onTiming(id: string, timing: { startMs: number; endMs: number }): void;
   onTime(ms: number): void;
   onSelect(id: string, additive: boolean): void;
   onContextMenu(id: string, x: number, y: number): void;
@@ -279,6 +281,11 @@ function RenameInput(props: { value: string; onCommit(name: string): void; onCan
   );
 }
 
+/** Passo e ímã do ajuste de tempo arrastando a barra na linha do tempo. */
+const TIME_STEP_MS = 100;
+const SNAP_MS = 150;
+const MIN_BAR_MS = 100;
+
 export function Timeline(p: TimelineProps) {
   const pass = Math.max(1000, projectPassDurationMs(p.doc));
   const pct = (ms: number) => `${(Math.min(ms, pass) / pass) * 100}%`;
@@ -290,6 +297,52 @@ export function Timeline(p: TimelineProps) {
   const [height, setHeight, resetHeight] = useStoredSize('timeline-h');
   const [labelW, setLabelW, resetLabelW] = useStoredSize('timeline-labels');
   const labels = labelW ?? 170;
+
+  const [dragTip, setDragTip] = useState<{ id: string; text: string } | null>(null);
+  const slideIndex = (slideId: string | null) => (slideId ? p.doc.slides.findIndex((sl) => sl.id === slideId) : -1);
+  const zebra = (slideId: string | null) => {
+    const i = slideIndex(slideId);
+    return i < 0 ? '' : i % 2 === 0 ? ' slide-a' : ' slide-b';
+  };
+
+  /**
+   * Arrastar uma borda da barra muda o início ou o fim da camada. Anda de 0,1 em 0,1 s e "gruda"
+   * no começo/fim das telas (Alt desliga o ímã). Um passo só no Desfazer.
+   */
+  const startResize = (e: React.PointerEvent<HTMLElement>, layer: Layer, edge: 'start' | 'end') => {
+    if (p.readOnly || layer.locked || e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const handle = e.currentTarget;
+    const row = handle.closest('.tl-row') as HTMLElement | null;
+    if (!row) return;
+    handle.setPointerCapture(e.pointerId);
+    const rect = row.getBoundingClientRect();
+    const edges = [0, pass, ...p.doc.slides.flatMap((sl) => [sl.startMs, sl.startMs + sl.durationMs])];
+    const { startMs, endMs } = layer.timing;
+    const move = (ev: PointerEvent) => {
+      let ms = ((ev.clientX - rect.left) / rect.width) * pass;
+      ms = Math.round(ms / TIME_STEP_MS) * TIME_STEP_MS;
+      if (!ev.altKey) {
+        const near = edges.find((x) => Math.abs(x - ms) <= SNAP_MS && x <= pass);
+        if (near !== undefined) ms = near;
+      }
+      let next = { startMs, endMs };
+      if (edge === 'start') next = { startMs: Math.max(0, Math.min(ms, endMs - MIN_BAR_MS)), endMs };
+      else next = { startMs, endMs: Math.min(pass, Math.max(ms, startMs + MIN_BAR_MS)) };
+      setDragTip({ id: layer.id, text: `${fmtSeconds(next.startMs)} – ${fmtSeconds(next.endMs)} s` });
+      p.onTiming(layer.id, next);
+    };
+    const up = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+      handle.removeEventListener('pointercancel', up);
+      setDragTip(null);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+    handle.addEventListener('pointercancel', up);
+  };
 
   const seek = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -357,7 +410,7 @@ export function Timeline(p: TimelineProps) {
           {ordered.map((l) => (
             <div
               key={l.id}
-              className={`tl-label${p.selectedIds.includes(l.id) ? ' on' : ''}${l.visible ? '' : ' off'}${dnd.dropClass(l.id)}`}
+              className={`tl-label${zebra(l.slideId)}${p.selectedIds.includes(l.id) ? ' on' : ''}${l.visible ? '' : ' off'}${dnd.dropClass(l.id)}`}
               {...dnd.rowProps(l.id)}
               {...(p.renamingId === l.id ? { draggable: false } : {})}
               onClick={(e) => p.onSelect(l.id, isAdditive(e))}
@@ -397,7 +450,7 @@ export function Timeline(p: TimelineProps) {
             ))}
           </div>
           {ordered.map((l) => (
-            <div key={l.id} className={`tl-row${dnd.dropClass(l.id)}`} onClick={seek} {...dnd.rowProps(l.id)} draggable={false}>
+            <div key={l.id} className={`tl-row${zebra(l.slideId)}${dnd.dropClass(l.id)}`} onClick={seek} {...dnd.rowProps(l.id)} draggable={false}>
               <button
                 className={`bar layer t-${l.type}${p.selectedIds.includes(l.id) ? ' on' : ''}${l.visible ? '' : ' off'}`}
                 style={{ left: pct(l.timing.startMs), width: `${(Math.max(0, Math.min(l.timing.endMs, pass) - l.timing.startMs) / pass) * 100}%` }}
@@ -414,9 +467,16 @@ export function Timeline(p: TimelineProps) {
                   e.stopPropagation();
                   p.onContextMenu(l.id, e.clientX, e.clientY);
                 }}
-                title={`${l.name}: ${fmtSeconds(l.timing.startMs)}–${fmtSeconds(l.timing.endMs)} s (clique duas vezes para renomear)`}
+                title={`${l.name}: ${fmtSeconds(l.timing.startMs)}–${fmtSeconds(l.timing.endMs)} s${l.slideId ? ` · ${p.doc.slides.find((sl) => sl.id === l.slideId)?.name ?? ''}` : ''}\nArraste as bordas para mudar o tempo (Alt desliga o ímã). Clique duas vezes para renomear.`}
               >
-                {l.name}
+                {!p.readOnly && !l.locked && (
+                  <span className="bar-handle l" onPointerDown={(e) => startResize(e, l, 'start')} onClick={(e) => e.stopPropagation()} aria-hidden="true" />
+                )}
+                <span className="bar-name">{l.name}</span>
+                {!p.readOnly && !l.locked && (
+                  <span className="bar-handle r" onPointerDown={(e) => startResize(e, l, 'end')} onClick={(e) => e.stopPropagation()} aria-hidden="true" />
+                )}
+                {dragTip?.id === l.id && <span className="bar-tip">{dragTip.text}</span>}
               </button>
             </div>
           ))}
@@ -612,13 +672,14 @@ export interface ExportReportView {
   errors: string[];
   warnings: string[];
   zipName: string | null;
-  files: { name: string; bytes: number }[];
+  files: { name: string; bytes: number; layers?: string[] }[];
   totalBytes: number;
   maxBytes: number;
   overBudget: boolean;
   imageQuality: number | null;
   passMs: number;
   totalDurationMs: number | null;
+  htmlEdited?: boolean;
 }
 
 const kb = (bytes: number) => `${(bytes / 1000).toFixed(1).replace('.', ',')} KB`;
