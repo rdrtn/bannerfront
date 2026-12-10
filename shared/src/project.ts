@@ -301,6 +301,15 @@ export const loopSchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('infinite') }),
 ]);
 
+/** Tipo de mídia informado na aba Projeto (rótulo informativo: não muda nome do ZIP nem regras). */
+export const MEDIA_TYPES = ['divulgacao', 'apoio', 'avulsa'] as const;
+export type MediaType = (typeof MEDIA_TYPES)[number];
+export const MEDIA_TYPE_LABEL: Record<MediaType, string> = {
+  divulgacao: 'Mídia de Divulgação',
+  apoio: 'Mídia de Apoio',
+  avulsa: 'Mídia Avulsa',
+};
+
 /** Borda padrão: 1px sólida #8c8c8c. */
 export const DEFAULT_BORDER = { width: 1, color: '#8c8c8c' } as const;
 export const BORDER_MAX_WIDTH = 50;
@@ -332,6 +341,8 @@ export const projectDocumentSchema = z.object({
   kind: z.enum(['basic', 'advanced']),
   /** Id de um formato da tabela ou `custom` (dimensões livres). */
   formatId: z.string().min(1).max(64),
+  /** Tipo de mídia escolhido na aba Projeto. Ausente = vale o tipo com que o projeto foi criado. */
+  mediaType: z.enum(MEDIA_TYPES).optional(),
   canvas: z.object({
     width: z.number().int().min(CUSTOM_MIN_SIZE).max(CUSTOM_MAX_SIZE),
     height: z.number().int().min(CUSTOM_MIN_SIZE).max(CUSTOM_MAX_SIZE),

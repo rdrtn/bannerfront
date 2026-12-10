@@ -415,6 +415,17 @@ describe('HTML do banner', () => {
     expect(html).toContain('class="a" id="a0"');
   });
 
+  it('tipo de mídia: opcional no documento, só aceita os três tipos', () => {
+    const d = doc([layer({})]);
+    expect(projectDocumentSchema.safeParse(d).success).toBe(true); // projetos antigos, sem o campo
+    for (const mediaType of ['divulgacao', 'apoio', 'avulsa']) {
+      expect(projectDocumentSchema.safeParse({ ...d, mediaType }).success).toBe(true);
+    }
+    expect(projectDocumentSchema.safeParse({ ...d, mediaType: 'outra' }).success).toBe(false);
+    // é só um rótulo: não aparece no HTML exportado
+    expect(build({ ...d, mediaType: 'apoio' }).html).not.toContain('apoio');
+  });
+
   describe('borda interna do banner', () => {
     const withBorder = (border: unknown) => {
       const d = doc([layer({ enter: fade('fade-in') })]);

@@ -2,6 +2,8 @@ import {
   BORDER_MAX_WIDTH,
   checkProject,
   DEFAULT_BORDER,
+  MEDIA_TYPE_LABEL,
+  MEDIA_TYPES,
   dimensionsLabel,
   projectPassDurationMs,
   projectTotalDurationMs,
@@ -371,6 +373,12 @@ export function ProjectPanel({ doc, meta, media, isTemplate, packFormat, readOnl
           {media === 'avulsa' && !isTemplate && (
             <label className="f wide"><span>Assunto</span><DraftInput value={meta.subject} maxLength={120} onCommit={(v) => onMeta({ subject: v })} /></label>
           )}
+          <SelectField
+            label="Tipo de Mídia"
+            value={doc.mediaType ?? media}
+            options={MEDIA_TYPES.map((m) => ({ value: m, label: MEDIA_TYPE_LABEL[m] }))}
+            onChange={(v) => onDoc((d) => ({ ...d, mediaType: v }))}
+          />
           <p className="muted small wide">Tamanho: {dimensionsLabel(doc.canvas.width, doc.canvas.height)} (não muda depois de criado).</p>
           <label className="wide" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
             <input
