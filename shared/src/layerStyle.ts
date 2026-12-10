@@ -27,7 +27,8 @@ type StyleKey =
   | 'align'
   | 'paddingX'
   | 'fit'
-  | 'zoom';
+  | 'zoom'
+  | 'iconStroke';
 
 /** O que cada tipo de camada aceita receber. */
 const ACCEPTS: Record<Layer['type'], readonly StyleKey[]> = {
@@ -35,6 +36,7 @@ const ACCEPTS: Record<Layer['type'], readonly StyleKey[]> = {
   text: ['opacity', 'fontId', 'fontSize', 'fontWeight', 'textColor', 'lineHeight', 'letterSpacing', 'align'],
   button: ['opacity', 'fontId', 'fontSize', 'fontWeight', 'textColor', 'fill', 'radius', 'paddingX'],
   image: ['opacity', 'fit', 'zoom'],
+  icon: ['opacity', 'fill', 'iconStroke'],
 };
 
 export interface StyleClip {
@@ -88,6 +90,9 @@ export function extractStyle(layer: Layer, withAnimation = false): StyleClip {
         ...(layer.paddingX !== undefined ? { paddingX: layer.paddingX } : {}),
       });
       break;
+    case 'icon':
+      Object.assign(style, { fill: layer.color, ...(layer.strokeWidth !== undefined ? { iconStroke: layer.strokeWidth } : {}) });
+      break;
     case 'image':
       Object.assign(style, { fit: layer.fit, ...(layer.zoom !== undefined ? { zoom: layer.zoom } : {}) });
       break;
@@ -110,7 +115,10 @@ export function applyStyle(layer: Layer, clip: StyleClip): Layer {
   for (const key of ACCEPTS[layer.type]) {
     if (!(key in style)) continue;
     const value = clone(style[key]);
-    if (key === 'textColor') next[layer.type === 'text' ? 'color' : 'textColor'] = value;
+    if (key === 'fill' && layer.type === 'icon') {
+      if (value !== null) next.color = value; // ícone não tem "sem cor"
+    } else if (key === 'iconStroke') next.strokeWidth = value;
+    else if (key === 'textColor') next[layer.type === 'text' ? 'color' : 'textColor'] = value;
     else next[key] = value;
   }
   // Preenchimento vindo de outro tipo (botão, por exemplo) não pode ficar escondido por um degradê antigo.

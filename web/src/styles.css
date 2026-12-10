@@ -493,3 +493,14 @@ button.danger-solid:hover:not(:disabled), button.danger-solid:active:not(:disabl
 /* Código da cor (HEX e RGB) no seletor de cor */
 .color-values { display: grid; gap: 3px; justify-items: start; }
 .chip { padding: 1px 6px; border-radius: 999px; font-size: .72rem; font-weight: 400; font-variant-numeric: tabular-nums; background: var(--track); border: 1px solid var(--line); color: var(--text); }
+
+/* Modelos de forma (card Vetor) */
+.shape-models { display: grid; gap: .5rem; min-width: 0; }
+.model-save { display: grid; gap: .4rem; min-width: 0; }
+.model-save input { min-width: 0; width: 100%; box-sizing: border-box; }
+.model-title { font-weight: 600; margin-top: .25rem; }
+.model-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; max-height: 220px; overflow-y: auto; }
+.model-list li { display: flex; align-items: center; gap: .5rem; padding: .25rem .4rem; border: 1px solid var(--line); border-radius: 8px; }
+.model-thumb { flex: none; color: var(--muted); border-radius: 4px; background: #8881; }
+.model-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .85rem; }
+.bar.layer.t-icon { background: #bfe0ea; }

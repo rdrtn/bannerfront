@@ -105,6 +105,23 @@ function shapeMarkup(layer: Extract<Layer, { type: 'shape' }>, index: number): s
   return `${svgOpen(layer.width, layer.height)}${defs ? `<defs>${defs}</defs>` : ''}${body}</svg>`;
 }
 
+/** Ícone da camada Ícone: cabe na caixa sem deformar (centralizado), na cor escolhida. */
+function iconMarkup(layer: Extract<Layer, { type: 'icon' }>): string | null {
+  const { icon } = layer;
+  if (!isSafeIconBody(icon.body)) return null;
+  const [vw, vh] = icon.viewBox;
+  const { hex, alpha } = parseColor(layer.color);
+  const op = alpha < 1 ? ` ${icon.style === 'stroke' ? 'stroke' : 'fill'}-opacity="${num(alpha)}"` : '';
+  const paint =
+    icon.style === 'stroke'
+      ? `fill="none" stroke="${hex}"${op} stroke-width="${num(layer.strokeWidth ?? 2)}" stroke-linecap="round" stroke-linejoin="round"`
+      : `fill="${hex}"${op}`;
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${num(layer.width)}" height="${num(layer.height)}" viewBox="0 0 ${num(vw)} ${num(vh)}" ` +
+    `preserveAspectRatio="xMidYMid meet" style="overflow:visible"><g ${paint}>${icon.body}</g></svg>`
+  );
+}
+
 function textMarkup(layer: Extract<Layer, { type: 'text' }>, font: OutlineFont): string {
   const style = {
     fontSize: layer.fontSize,
@@ -164,6 +181,9 @@ export function buildBannerHtml(options: BuildHtmlOptions): BuiltHtml {
     switch (layer.type) {
       case 'shape':
         content = shapeMarkup(layer, i);
+        break;
+      case 'icon':
+        content = iconMarkup(layer);
         break;
       case 'text': {
         const font = fonts[layer.fontId];
@@ -234,7 +254,9 @@ export function buildBannerHtml(options: BuildHtmlOptions): BuiltHtml {
     options.mode === 'preview' ? `href="#" onclick="return false"` : `href="javascript:window.open(window.clickTag,'_blank');void(0);"`;
 
   // Créditos das bibliotecas de ícones usadas (exigência da licença do Font Awesome Free).
-  const libs = new Set(doc.layers.flatMap((l) => (l.type === 'shape' && l.pattern && l.visible ? [l.pattern.icon.lib] : [])));
+  const libs = new Set(
+    doc.layers.flatMap((l) => (!l.visible ? [] : l.type === 'shape' && l.pattern ? [l.pattern.icon.lib] : l.type === 'icon' ? [l.icon.lib] : [])),
+  );
   const credits = [
     libs.has('fontawesome') ? 'Font Awesome Free (https://fontawesome.com/license/free, CC BY 4.0)' : '',
     libs.has('lucide') ? 'Lucide (https://lucide.dev/license, ISC)' : '',

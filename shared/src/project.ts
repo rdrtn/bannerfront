@@ -217,6 +217,18 @@ const nodeSchema = z.object({ x: z.number(), y: z.number(), hi: pt.optional(), h
 const contourSchema = z.object({ closed: z.boolean(), nodes: z.array(nodeSchema).min(2).max(400) });
 
 /**
+ * Modelo de forma salvo pela equipe: o desenho (contornos normalizados na caixa 0–1) e a proporção
+ * largura/altura em que ele foi desenhado. Só geometria: cores, contorno e animação não entram.
+ */
+export const SHAPE_MODEL_NAME_MAX = 80;
+export const shapeModelDataSchema = z.object({
+  contours: z.array(contourSchema).min(1).max(30),
+  /** Largura dividida pela altura da camada original. */
+  ratio: z.number().min(0.01).max(100),
+});
+export type ShapeModelData = z.infer<typeof shapeModelDataSchema>;
+
+/**
  * Degradê de uma forma: substitui o preenchimento sólido. `angle` segue o CSS (0° = de baixo para cima,
  * 90° = da esquerda para a direita); no radial ele não é usado.
  */
@@ -277,7 +289,16 @@ const shapeLayer = layerBase.extend({
   pattern: patternSchema.nullable().optional(),
 });
 
-export const layerSchema = z.discriminatedUnion('type', [imageLayer, textLayer, buttonLayer, shapeLayer]);
+/** Ícone solto no canvas (Lucide ou Font Awesome Free): posição, tamanho, cor e animação livres. */
+const iconLayer = layerBase.extend({
+  type: z.literal('icon'),
+  icon: iconSchema,
+  color: colorSchema,
+  /** Espessura do traço dos ícones de linha (Lucide), na grade de 24 px do ícone. Ausente = 2. */
+  strokeWidth: z.number().min(0.25).max(6).optional(),
+});
+
+export const layerSchema = z.discriminatedUnion('type', [imageLayer, textLayer, buttonLayer, shapeLayer, iconLayer]);
 export type Layer = z.infer<typeof layerSchema>;
 
 export const slideSchema = z.object({

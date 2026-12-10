@@ -466,3 +466,39 @@ describe('HTML do banner', () => {
     expect(checkProject(doc([photo, text, button])).filter((i) => i.severity === 'error')).toEqual([]);
   });
 });
+
+describe('camada Ícone', () => {
+  const lucide = { lib: 'lucide', name: 'star', style: 'stroke', viewBox: [24, 24], body: '<path d="M12 2l3 7h7l-5.5 4.5L18 21l-6-4-6 4 1.5-7.5L2 9h7z"/>' };
+  const fa = { lib: 'fontawesome', name: 'heart (sólido)', style: 'fill', viewBox: [512, 512], body: '<path d="M1 1L5 5z"/>' };
+  const iconLayer = (icon: unknown, extra: Record<string, unknown> = {}) =>
+    layer({ type: 'icon', icon, color: '#ff0000', strokeWidth: undefined, shape: undefined, fill: undefined, stroke: undefined, radius: undefined, path: undefined, ...extra });
+
+  it('é aceita pelo esquema e desenha o ícone na caixa, sem deformar', () => {
+    const d = doc([iconLayer(lucide, { x: 20, y: 30, width: 48, height: 48 })]);
+    expect(projectDocumentSchema.safeParse(d).success).toBe(true);
+    const { html } = build(d);
+    expect(html).toContain('left:20px;top:30px;width:48px;height:48px');
+    expect(html).toContain('viewBox="0 0 24 24"');
+    expect(html).toContain('preserveAspectRatio="xMidYMid meet"');
+    expect(html).toContain('stroke="#ff0000"');
+    expect(html).toContain('stroke-width="2"');
+    expect(html).toContain('Lucide');
+  });
+
+  it('ícone preenchido (Font Awesome) usa fill, cor com transparência e crédito da licença', () => {
+    const { html } = build(doc([iconLayer(fa, { color: '#ff000080', strokeWidth: 3 })]));
+    expect(html).toContain('fill="#ff0000" fill-opacity="0.5"');
+    expect(html).not.toContain('stroke-width');
+    expect(html).toContain('Font Awesome Free');
+  });
+
+  it('corpo de ícone inseguro (script) é recusado pelo esquema', () => {
+    expect(() => doc([iconLayer({ ...lucide, body: '<script>alert(1)</script>' })])).toThrow();
+  });
+
+  it('camada oculta não leva crédito nem desenho', () => {
+    const { html } = build(doc([iconLayer(lucide, { visible: false })]));
+    expect(html).not.toContain('<g fill');
+    expect(html).not.toContain('Lucide');
+  });
+});

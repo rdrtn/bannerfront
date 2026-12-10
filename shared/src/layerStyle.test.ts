@@ -92,3 +92,19 @@ describe('copiar estilo', () => {
     expect(clip.animation!.enter).toEqual(fade);
   });
 });
+
+describe('camada Ícone e copiar estilo', () => {
+  const icon = (extra: Record<string, unknown> = {}): Layer =>
+    ({ ...base, type: 'icon', icon: pattern.icon, color: '#123456', ...extra }) as unknown as Layer;
+
+  it('copia cor, traço e opacidade entre ícones', () => {
+    const to = applyStyle(icon({ color: '#000000' }), extractStyle(icon({ color: '#abcdef', strokeWidth: 3, opacity: 0.4 })));
+    expect(to).toMatchObject({ color: '#abcdef', strokeWidth: 3, opacity: 0.4, x: 10, width: 100 });
+  });
+
+  it('a cor de uma forma vira a cor do ícone e vice-versa; forma sem cor não apaga a do ícone', () => {
+    expect(applyStyle(icon(), extractStyle(shape({ fill: '#00ff00' })))).toMatchObject({ color: '#00ff00' });
+    expect(applyStyle(icon(), extractStyle(shape({ fill: null })))).toMatchObject({ color: '#123456' });
+    expect(applyStyle(shape(), extractStyle(icon({ color: '#ff00ff' })))).toMatchObject({ fill: '#ff00ff' });
+  });
+});

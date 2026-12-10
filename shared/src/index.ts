@@ -12,3 +12,4 @@ export * from './slots';
 export * from './templates';
 export * from './version';
 export * from './vector';
+export * from './shapeModel';

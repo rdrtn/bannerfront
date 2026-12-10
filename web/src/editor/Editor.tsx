@@ -24,6 +24,7 @@ import {
   type Layer,
   type StyleClip,
   type ProjectDocument,
+  type ShapeModelData,
 } from '@bannerfront/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useBlocker, useParams } from 'react-router-dom';
@@ -31,6 +32,7 @@ import { CrumbBar, useCrumbs } from '../Breadcrumb';
 import { ApiError, api, errorMessage } from '../api';
 import { useAuth } from '../auth';
 import { useDialog, useToast } from '../Feedback';
+import { IconPicker } from './IconPicker';
 import { loadOutlineFont, useOutlineFonts } from './fonts';
 import {
   addSlide,
@@ -46,6 +48,7 @@ import { LeaveDialog } from './LeaveDialog';
 import { LogoPicker } from './LogoPicker';
 import { ExportPanel, LayersPanel, MultiPanel, PlaybackBar, ProjectPanel, Timeline, type ExportReportView, type Meta } from './Panels';
 import { Properties, type FontOption } from './Properties';
+import type { ShapeModelItem } from './ShapeModels';
 import { livePackStatus, PackTabs, TemplateStatusPanel, type PackView } from './TemplatePanel';
 import { Resizer, useStoredSize } from './Resizer';
 import { Stage, type Box } from './Stage';
@@ -127,7 +130,7 @@ export function Editor() {
 }
 
 function EditorInner({ project, document: initial, fonts: fontList, pack }: Loaded) {
-  const { can, preferences } = useAuth();
+  const { can, preferences, user } = useAuth();
   const dialog = useDialog();
   const toast = useToast();
   const readOnly = !can('projects:write');
@@ -151,6 +154,46 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
   const [nodeEditId, setNodeEditId] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [pickingLogo, setPickingLogo] = useState(false);
+  const [pickingIcon, setPickingIcon] = useState(false);
+
+  // ----- modelos de forma (compartilhados pela equipe) -----
+  const [shapeModels, setShapeModels] = useState<ShapeModelItem[] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    api<{ models: ShapeModelItem[] }>('GET', '/api/shape-models')
+      .then((r) => !cancelled && setShapeModels(r.models))
+      .catch(() => !cancelled && setShapeModels([]));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const saveShapeModel = async (name: string, data: ShapeModelData): Promise<boolean> => {
+    try {
+      const r = await api<{ model: ShapeModelItem }>('POST', '/api/shape-models', { name, data });
+      setShapeModels((list) => [...(list ?? []), r.model].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')));
+      toast(`Modelo “${r.model.name}” salvo.`, 'ok');
+      return true;
+    } catch (err) {
+      toast(errorMessage(err), 'error');
+      return false;
+    }
+  };
+  const deleteShapeModel = async (model: ShapeModelItem) => {
+    const ok = await dialog.confirm({
+      title: 'Excluir modelo',
+      message: `Excluir o modelo “${model.name}” para toda a equipe? As formas que já o usam não mudam.`,
+      confirmLabel: 'Excluir modelo',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api('DELETE', `/api/shape-models/${model.id}`);
+      setShapeModels((list) => (list ?? []).filter((m) => m.id !== model.id));
+      toast('Modelo excluído.', 'ok');
+    } catch (err) {
+      toast(errorMessage(err), 'error');
+    }
+  };
   const [clip, setClip] = useState<ClipItem[]>([]);
   /** Estilo copiado ("Copiar estilo" / "Copiar estilo e animação"). */
   const [styleClip, setStyleClip] = useState<StyleClip | null>(null);
@@ -910,7 +953,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
         target.tagName === 'TEXTAREA' ||
         target.tagName === 'SELECT' ||
         (target.tagName === 'INPUT' && !['checkbox', 'radio', 'range', 'button'].includes(input.type));
-      if (textEntry || pickingLogo || editingId || target.closest('.modal')) return;
+      if (textEntry || pickingLogo || pickingIcon || editingId || target.closest('.modal')) return;
       e.preventDefault();
       if (e.repeat) return;
       // Botão, caixa de marcação ou barra de tempo com foco: tira o foco para o espaço não acionar o controle também.
@@ -918,7 +961,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
       togglePlay();
       return;
     }
-    if (typing || pickingLogo) return;
+    if (typing || pickingLogo || pickingIcon) return;
     if (mod && key === 'z') {
       e.preventDefault();
       if (e.shiftKey) h.redo();
@@ -1037,6 +1080,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
                   <button onClick={() => addLayer('text')}>+ Texto</button>
                   <button onClick={() => fileInput.current?.click()}>+ Imagem</button>
                   <button onClick={() => addLayer('shape')}>+ Vetor</button>
+                  <button onClick={() => setPickingIcon(true)} title="Escolhe um ícone da biblioteca e coloca no canvas">+ Ícone</button>
                 </>
               ) : (
                 <>
@@ -1046,6 +1090,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
                   <button onClick={() => fileInput.current?.click()}>+ Imagem</button>
                   <button onClick={() => addLayer('button')}>+ Botão</button>
                   <button onClick={() => addLayer('shape')}>+ Vetor</button>
+                  <button onClick={() => setPickingIcon(true)} title="Escolhe um ícone da biblioteca e coloca no canvas">+ Ícone</button>
                 </>
               )}
               <input
@@ -1191,6 +1236,10 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
               onChange={(patch, coalesce) => edit((d) => updateLayer(d, selected.id, withButtonFit(selected, patch)), coalesce)}
               onUploadImage={(file) => void uploadImage(file, selected.id)}
               onEditNodes={() => enterNodeEdit(selected.id)}
+              shapeModels={shapeModels}
+              canDeleteModel={(m) => m.mine || user?.role === 'admin'}
+              onSaveModel={saveShapeModel}
+              onDeleteModel={(m) => void deleteShapeModel(m)}
             />
           ) : selectedLayers.length > 1 ? (
             <MultiPanel
@@ -1233,6 +1282,15 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
         }}
       />
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems()} onClose={() => setMenu(null)} />}
+      {pickingIcon && (
+        <IconPicker
+          onClose={() => setPickingIcon(false)}
+          onPick={(icon) => {
+            setPickingIcon(false);
+            placeLayer(newLayer(doc, { type: 'icon', slideId: currentSlideId, icon }));
+          }}
+        />
+      )}
       {pickingLogo && <LogoPicker projectClient={meta.client} onPick={(logo, client, variant) => void insertLogo(logo, client, variant)} onClose={() => setPickingLogo(false)} />}
     </div>
   );

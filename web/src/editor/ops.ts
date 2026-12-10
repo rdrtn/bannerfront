@@ -1,4 +1,4 @@
-import { deleteSlideAndClose, projectPassDurationMs, setSlideDuration, type Layer, type ProjectDocument } from '@bannerfront/shared';
+import { deleteSlideAndClose, projectPassDurationMs, setSlideDuration, type Layer, type PatternIcon, type ProjectDocument } from '@bannerfront/shared';
 
 export type LayerType = Layer['type'];
 type Slide = ProjectDocument['slides'][number];
@@ -9,6 +9,7 @@ export const TYPE_LABEL: Record<LayerType, string> = {
   image: 'Imagem',
   button: 'Botão',
   shape: 'Vetor',
+  icon: 'Ícone',
 };
 
 export function uid(prefix: string): string {
@@ -23,6 +24,7 @@ export interface NewLayerInput {
   fontId?: string;
   assetId?: string;
   asset?: Asset;
+  icon?: PatternIcon;
 }
 
 /** Duração padrão da entrada de uma camada nova. */
@@ -102,6 +104,15 @@ export function newLayer(doc: ProjectDocument, input: NewLayerInput): Layer {
         radius: 0,
         path: null,
       };
+    case 'icon': {
+      const icon = input.icon!;
+      const side = Math.max(16, Math.min(64, cw - 10, ch - 10));
+      const [vw, vh] = icon.viewBox;
+      // Caixa com a proporção do ícone (Font Awesome nem sempre é quadrado).
+      const w = vw >= vh ? side : Math.max(8, round((side * vw) / vh));
+      const h = vh > vw ? side : Math.max(8, round((side * vh) / vw));
+      return { ...base, name: icon.name.replace(/ \(.*\)$/, ''), ...centered(w, h), type: 'icon', icon, color: '#111111' };
+    }
     case 'image': {
       const a = input.asset!;
       const scale = Math.min(1, cw / a.width, ch / a.height);

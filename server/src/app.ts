@@ -15,6 +15,7 @@ import { registerAuthRoutes } from './routes/auth.js';
 import { registerExportRoutes } from './routes/export.js';
 import { registerFontRoutes } from './routes/fonts.js';
 import { registerProjectRoutes } from './routes/projects.js';
+import { registerShapeModelRoutes } from './routes/shapeModels.js';
 import { registerSystemRoutes } from './routes/system.js';
 import { registerTemplateRoutes } from './routes/templates.js';
 import { registerUserRoutes } from './routes/users.js';
@@ -91,6 +92,7 @@ export async function buildApp(ctx: AppContext, options: { logger?: boolean } = 
   registerUserRoutes(app, ctx);
   registerProjectRoutes(app, ctx);
   registerFontRoutes(app, ctx);
+  registerShapeModelRoutes(app, ctx);
   registerAssetRoutes(app, ctx);
   registerClientRoutes(app, ctx);
   registerTemplateRoutes(app, ctx);

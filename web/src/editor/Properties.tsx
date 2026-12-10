@@ -1,10 +1,11 @@
-import { EASINGS, ENTER_PRESETS, EXIT_PRESETS, TEMPLATE_SLOTS, layoutText, resolveAnchor, type Layer, type OutlineFont, type ProjectDocument } from '@bannerfront/shared';
+import { EASINGS, ENTER_PRESETS, EXIT_PRESETS, TEMPLATE_SLOTS, layoutText, resolveAnchor, type Layer, type OutlineFont, type ProjectDocument, type ShapeModelData } from '@bannerfront/shared';
 import { useRef, useState } from 'react';
 import { GradientEditor } from './GradientEditor';
 import { IconPicker } from './IconPicker';
 import { iconSvg } from './icons';
 import { ColorField, DraftInput, NumField, Section, SelectField } from './fields';
 import { fmtSeconds } from './ops';
+import { ShapeModels, type ShapeModelItem } from './ShapeModels';
 
 export interface FontOption {
   id: string;
@@ -104,9 +105,14 @@ interface Props {
   onChange(patch: Record<string, unknown>, coalesce?: string): void;
   onUploadImage(file: File): void;
   onEditNodes(): void;
+  /** Modelos de forma da equipe (`null` enquanto carrega). */
+  shapeModels: ShapeModelItem[] | null;
+  canDeleteModel(model: ShapeModelItem): boolean;
+  onSaveModel(name: string, data: ShapeModelData): Promise<boolean>;
+  onDeleteModel(model: ShapeModelItem): void;
 }
 
-export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTemplate, onChange, onUploadImage, onEditNodes }: Props) {
+export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTemplate, onChange, onUploadImage, onEditNodes, shapeModels, canDeleteModel, onSaveModel, onDeleteModel }: Props) {
   const key = (field: string) => `${layer.id}:${field}`;
   const set = (field: string, value: unknown) => onChange({ [field]: value }, key(field));
   const fileInput = useRef<HTMLInputElement>(null);
@@ -239,6 +245,14 @@ export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTempla
           <div className="wide">
             <button type="button" onClick={onEditNodes} title="Mexer nos vértices e curvas (também: duplo clique na forma)">Editar nós</button>
           </div>
+          <ShapeModels
+            layer={layer}
+            models={shapeModels}
+            canDelete={canDeleteModel}
+            onApply={(patch) => onChange(patch, key('model'))}
+            onSave={onSaveModel}
+            onDelete={onDeleteModel}
+          />
           <SelectField
             label="Preenchimento"
             value={layer.gradient ? layer.gradient.type : 'solid'}
@@ -305,6 +319,30 @@ export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTempla
                   { pattern: layer.pattern ? { ...layer.pattern, icon } : { icon, color: '#ffffff', zoom: 1, spacing: 12, angle: 0, opacity: 1 } },
                   key('pattern'),
                 );
+              }}
+            />
+          )}
+        </Section>
+      )}
+
+      {layer.type === 'icon' && (
+        <Section title="Ícone">
+          <div className="wide pattern-icon">
+            <span className="pattern-swatch" dangerouslySetInnerHTML={{ __html: iconSvg(layer.icon, 28, layer.color.slice(0, 7)) }} />
+            <span className="small">{layer.icon.name}</span>
+            <button type="button" onClick={() => setPickingIcon(true)}>Trocar ícone</button>
+          </div>
+          <ColorField label="Cor" value={layer.color} onChange={(v) => set('color', v)} />
+          {layer.icon.style === 'stroke' && (
+            <NumField label="Espessura do traço" value={layer.strokeWidth ?? 2} min={0.25} max={6} step={0.25} onChange={(v) => v >= 0.25 && set('strokeWidth', Math.min(6, v))} />
+          )}
+          <p className="muted small wide">O ícone se ajusta à caixa sem deformar. Redimensione no palco ou em Largura e Altura (Shift nos cantos mantém a proporção).</p>
+          {pickingIcon && (
+            <IconPicker
+              onClose={() => setPickingIcon(false)}
+              onPick={(icon) => {
+                setPickingIcon(false);
+                onChange({ icon }, key('icon'));
               }}
             />
           )}
