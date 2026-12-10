@@ -1,5 +1,7 @@
 import {
+  BORDER_MAX_WIDTH,
   checkProject,
+  DEFAULT_BORDER,
   dimensionsLabel,
   projectPassDurationMs,
   projectTotalDurationMs,
@@ -347,6 +349,12 @@ export function ProjectPanel({ doc, meta, media, isTemplate, packFormat, readOnl
   const total = projectTotalDurationMs(doc);
   const pass = projectPassDurationMs(doc);
   const issues = checkProject(doc);
+  type CustomBorder = Extract<NonNullable<ProjectDocument['canvas']['border']>, { mode: 'custom' }>;
+  const setBorder = (border: ProjectDocument['canvas']['border'], coalesce?: string) =>
+    onDoc((d) => {
+      const { border: _old, ...canvas } = d.canvas;
+      return { ...d, canvas: border ? { ...canvas, border } : canvas };
+    }, coalesce);
   return (
     <fieldset className="props" disabled={readOnly}>
       {extra}
@@ -364,6 +372,47 @@ export function ProjectPanel({ doc, meta, media, isTemplate, packFormat, readOnl
             <label className="f wide"><span>Assunto</span><DraftInput value={meta.subject} maxLength={120} onCommit={(v) => onMeta({ subject: v })} /></label>
           )}
           <p className="muted small wide">Tamanho: {dimensionsLabel(doc.canvas.width, doc.canvas.height)} (não muda depois de criado).</p>
+          <label className="wide" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+            <input
+              type="checkbox"
+              checked={!!doc.canvas.border}
+              onChange={(e) => setBorder(e.target.checked ? { mode: 'default' } : undefined)}
+            />
+            <span>Borda interna no banner</span>
+          </label>
+          {doc.canvas.border && (
+            <>
+              <SelectField
+                label="Modo da borda"
+                value={doc.canvas.border.mode}
+                options={[
+                  { value: 'default', label: 'Borda padrão' },
+                  { value: 'custom', label: 'Borda personalizada' },
+                ]}
+                onChange={(v) => setBorder(v === 'default' ? { mode: 'default' } : { mode: 'custom', width: DEFAULT_BORDER.width, color: DEFAULT_BORDER.color })}
+              />
+              {doc.canvas.border.mode === 'default' ? (
+                <p className="muted small wide">Borda inset de {DEFAULT_BORDER.width}px sólida na cor {DEFAULT_BORDER.color}.</p>
+              ) : (
+                <>
+                  <NumField
+                    label="Largura da borda"
+                    value={doc.canvas.border.width}
+                    min={1}
+                    max={BORDER_MAX_WIDTH}
+                    unit="px"
+                    onChange={(v) => v >= 1 && setBorder({ ...(doc.canvas.border as CustomBorder), width: Math.min(BORDER_MAX_WIDTH, Math.round(v)) }, 'border')}
+                  />
+                  <ColorField
+                    label="Cor da borda"
+                    value={doc.canvas.border.color}
+                    onChange={(v) => setBorder({ ...(doc.canvas.border as CustomBorder), color: v }, 'border')}
+                  />
+                </>
+              )}
+              <p className="muted small wide">A borda é interna e fica acima da animação, para delimitar o espaço do banner.</p>
+            </>
+          )}
           <ColorField label="Cor de fundo" value={doc.canvas.background} onChange={(v) => onDoc((d) => ({ ...d, canvas: { ...d.canvas, background: v } }), 'bg')} />
         </div>
       </section>
@@ -517,6 +566,8 @@ export function MultiPanel(props: {
   onUnite?(): void;
   /** Só quando todas as camadas são formas: a de cima corta as de baixo. */
   onSubtract?(): void;
+  /** Só quando todas as camadas são formas: fica só a parte em que todas se sobrepõem. */
+  onIntersect?(): void;
 }) {
   return (
     <div className="props">
@@ -536,6 +587,7 @@ export function MultiPanel(props: {
             <button onClick={props.onDuplicate}>Duplicar</button>
             {props.onUnite && <button onClick={props.onUnite} title="Junta as formas selecionadas num vetor só">Unir formas</button>}
             {props.onSubtract && <button onClick={props.onSubtract} title="A forma que está mais acima corta as de baixo (a de cima some e deixa o recorte)">Subtrair</button>}
+            {props.onIntersect && <button onClick={props.onIntersect} title="Fica só a parte em que as formas selecionadas se sobrepõem">Intersecção</button>}
             <button className="danger" onClick={props.onDelete}>Excluir</button>
           </div>
         )}

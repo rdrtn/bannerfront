@@ -46,10 +46,10 @@ export function fitBoxToContours(layer: ShapeLayer): ShapeLayer {
   return { ...layer, x: layer.x + b.x * layer.width, y: layer.y + b.y * layer.height, width: w, height: h, contours };
 }
 
-export type ShapeOp = 'unite' | 'subtract';
+export type ShapeOp = 'unite' | 'subtract' | 'intersect';
 
 /**
- * Combina formas num contorno só (pontos simplificados pela própria operação). `unite`: junta tudo. `subtract`: a última forma da lista (a que
+ * Combina formas num contorno só (pontos simplificados pela própria operação). `unite`: junta tudo. `intersect`: só a parte em que todas as formas se sobrepõem. `subtract`: a última forma da lista (a que
  * está mais acima) corta as anteriores; a forma que corta some e o resultado fica com o estilo da
  * primeira. Devolve `null` se não sobrar nada (a forma de cima cobria tudo) ou se a operação falhar.
  */
@@ -79,6 +79,8 @@ export async function combineLayers(layers: ShapeLayer[], op: ShapeOp): Promise<
   let result: paper.PathItem = items[0]!;
   if (op === 'unite') {
     for (const next of items.slice(1)) result = result.unite(next);
+  } else if (op === 'intersect') {
+    for (const next of items.slice(1)) result = result.intersect(next);
   } else {
     // Tudo o que está abaixo vira uma coisa só e a forma de cima é subtraída dela.
     for (const next of items.slice(1, -1)) result = result.unite(next);
@@ -112,7 +114,7 @@ export async function combineLayers(layers: ShapeLayer[], op: ShapeOp): Promise<
   return {
     ...first,
     id: uid('l'),
-    name: op === 'unite' ? 'União' : 'Recorte',
+    name: op === 'unite' ? 'União' : op === 'intersect' ? 'Interseção' : 'Recorte',
     x: Math.round(b.x * 100) / 100,
     y: Math.round(b.y * 100) / 100,
     width: Math.round(b.width * 100) / 100,

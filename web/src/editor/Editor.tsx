@@ -507,7 +507,12 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
       if (!united) {
         setMessage({
           kind: 'error',
-          text: op === 'unite' ? 'Não foi possível unir essas formas.' : 'Não sobrou nada: a forma de cima cobre tudo o que está abaixo dela (ou as formas não se tocam o bastante). Ajuste e tente de novo.',
+          text:
+            op === 'unite'
+              ? 'Não foi possível unir essas formas.'
+              : op === 'intersect'
+                ? 'As formas não se sobrepõem: não sobrou nada da intersecção. Ajuste a posição e tente de novo.'
+                : 'Não sobrou nada: a forma de cima cobre tudo o que está abaixo dela. Ajuste e tente de novo.',
         });
         return;
       }
@@ -520,7 +525,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
         return { ...d, layers: kept };
       });
       setSelectedIds([united.id]);
-      setMessage({ kind: 'ok', text: op === 'unite' ? 'Formas unidas. Use Editar nós para ajustar o contorno.' : 'Recorte feito: a forma de cima cortou as de baixo. Use Editar nós para ajustar o contorno.' });
+      setMessage({ kind: 'ok', text: `${op === 'unite' ? 'Formas unidas' : op === 'intersect' ? 'Intersecção feita: ficou só a parte comum às formas' : 'Recorte feito: a forma de cima cortou as de baixo'}. Use Editar nós para ajustar o contorno.` });
     } catch (err) {
       setMessage({ kind: 'error', text: errorMessage(err) });
     }
@@ -652,6 +657,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
         ? [
             { label: 'Unir formas', onClick: () => void combineSelected('unite') },
             { label: 'Subtrair (cortar com a de cima)', onClick: () => void combineSelected('subtract') },
+            { label: 'Intersecção (só a parte comum)', onClick: () => void combineSelected('intersect') },
           ]
         : []),
       { label: 'Duplicar para a próxima tela', disabled: !canDuplicateToNext, onClick: duplicateToNextSlide },
@@ -1063,6 +1069,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
               onSelectOne={(id) => select(id)}
               onUnite={canUnite ? () => void combineSelected('unite') : undefined}
               onSubtract={canUnite ? () => void combineSelected('subtract') : undefined}
+              onIntersect={canUnite ? () => void combineSelected('intersect') : undefined}
             />
           ) : (
             <div className="props"><p className="muted small">Selecione uma camada no palco, na lista ou na linha do tempo para editar. Clique duas vezes num texto para escrever direto na caixa.</p></div>

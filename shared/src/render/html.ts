@@ -1,4 +1,4 @@
-import { isSafeIconBody, type Layer, type ProjectDocument } from '../project';
+import { isSafeIconBody, resolveBorder, type Layer, type ProjectDocument } from '../project';
 import { contoursToD, shapeToContours } from '../vector';
 import { layoutText, textPathData, type OutlineFont } from './text';
 import {
@@ -240,6 +240,10 @@ export function buildBannerHtml(options: BuildHtmlOptions): BuiltHtml {
     libs.has('lucide') ? 'Lucide (https://lucide.dev/license, ISC)' : '',
   ].filter(Boolean);
 
+  // Borda interna: fica por último dentro de #ad (acima da animação) e não intercepta o clique.
+  const border = resolveBorder(doc.canvas);
+  const borderHtml = border ? `<div class="bd" style="border:${border.width}px solid ${border.color}"></div>` : '';
+
   const html =
     `<!DOCTYPE html>${credits.length ? `<!-- Icones: ${credits.join('; ')} -->` : ''}<html lang="pt-BR"><head><meta charset="utf-8">` +
     `<meta name="ad.size" content="width=${width},height=${height}">` +
@@ -247,9 +251,10 @@ export function buildBannerHtml(options: BuildHtmlOptions): BuiltHtml {
     `<style>html,body{margin:0;padding:0;overflow:hidden}a{display:block;text-decoration:none;cursor:pointer}` +
     `#ad{position:relative;overflow:hidden;width:${width}px;height:${height}px;background:${doc.canvas.background.slice(0, 7)}}` +
     `.l{position:absolute}.l svg,.l img{display:block}.a{width:100%;height:100%;opacity:0}` +
+    (border ? `.bd{position:absolute;left:0;top:0;right:0;bottom:0;box-sizing:border-box;pointer-events:none}` : '') +
     `${css.join('')}</style>` +
     `<script>var clickTag="";</script></head><body>` +
-    `<a ${href}><div id="ad">${parts.join('')}</div></a>` +
+    `<a ${href}><div id="ad">${parts.join('')}${borderHtml}</div></a>` +
     `<script>window.addEventListener("load",function(){document.getElementById("ad").className="go"});</script>` +
     `</body></html>`;
 

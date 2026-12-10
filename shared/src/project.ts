@@ -301,6 +301,32 @@ export const loopSchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('infinite') }),
 ]);
 
+/** Borda padrão: 1px sólida #8c8c8c. */
+export const DEFAULT_BORDER = { width: 1, color: '#8c8c8c' } as const;
+export const BORDER_MAX_WIDTH = 50;
+
+/**
+ * Borda interna (inset) do banner, desenhada por cima de toda a animação, para delimitar
+ * visualmente o espaço do anúncio. Ausente = sem borda. `default` usa DEFAULT_BORDER;
+ * `custom` traz largura e cor próprias.
+ */
+export const borderSchema = z.discriminatedUnion('mode', [
+  z.object({ mode: z.literal('default') }),
+  z.object({
+    mode: z.literal('custom'),
+    width: z.number().int().min(1).max(BORDER_MAX_WIDTH),
+    color: colorSchema,
+  }),
+]);
+export type CanvasBorder = z.infer<typeof borderSchema>;
+
+/** Largura e cor efetivas da borda do banner, ou `null` se não houver. */
+export function resolveBorder(canvas: { border?: CanvasBorder | undefined }): { width: number; color: string } | null {
+  const b = canvas.border;
+  if (!b) return null;
+  return b.mode === 'default' ? { ...DEFAULT_BORDER } : { width: b.width, color: b.color };
+}
+
 export const projectDocumentSchema = z.object({
   schemaVersion: z.literal(PROJECT_SCHEMA_VERSION),
   kind: z.enum(['basic', 'advanced']),
@@ -310,6 +336,7 @@ export const projectDocumentSchema = z.object({
     width: z.number().int().min(CUSTOM_MIN_SIZE).max(CUSTOM_MAX_SIZE),
     height: z.number().int().min(CUSTOM_MIN_SIZE).max(CUSTOM_MAX_SIZE),
     background: colorSchema,
+    border: borderSchema.optional(),
   }),
   loop: loopSchema,
   slides: z.array(slideSchema).max(50),

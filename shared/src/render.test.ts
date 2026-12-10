@@ -415,6 +415,42 @@ describe('HTML do banner', () => {
     expect(html).toContain('class="a" id="a0"');
   });
 
+  describe('borda interna do banner', () => {
+    const withBorder = (border: unknown) => {
+      const d = doc([layer({ enter: fade('fade-in') })]);
+      return { ...d, canvas: { ...d.canvas, border } } as ProjectDocument;
+    };
+
+    it('sem borda, não escreve nada de borda no HTML', () => {
+      const { html } = build(doc([layer({})]));
+      expect(html).not.toContain('class="bd"');
+      expect(html).not.toContain('.bd{');
+    });
+
+    it('borda padrão: 1px sólida #8c8c8c, por cima das camadas e sem pegar o clique', () => {
+      const { html } = build(withBorder({ mode: 'default' }));
+      expect(html).toContain('<div class="bd" style="border:1px solid #8c8c8c"></div>');
+      expect(html).toContain('.bd{position:absolute;left:0;top:0;right:0;bottom:0;box-sizing:border-box;pointer-events:none}');
+      // fica depois de todas as camadas, ainda dentro de #ad
+      expect(html.indexOf('class="bd"')).toBeGreaterThan(html.indexOf('id="a0"'));
+      expect(html).toMatch(/class="bd"[^>]*><\/div><\/div><\/a>/);
+    });
+
+    it('borda personalizada usa a largura e a cor escolhidas', () => {
+      const { html } = build(withBorder({ mode: 'custom', width: 4, color: '#ff0000' }));
+      expect(html).toContain('style="border:4px solid #ff0000"');
+    });
+
+    it('valida o esquema: largura de 1 a 50 e cor hexadecimal; projetos antigos (sem borda) continuam válidos', () => {
+      expect(projectDocumentSchema.safeParse(withBorder({ mode: 'custom', width: 4, color: '#ff0000' })).success).toBe(true);
+      expect(projectDocumentSchema.safeParse(withBorder({ mode: 'default' })).success).toBe(true);
+      expect(projectDocumentSchema.safeParse(withBorder({ mode: 'custom', width: 0, color: '#ff0000' })).success).toBe(false);
+      expect(projectDocumentSchema.safeParse(withBorder({ mode: 'custom', width: 51, color: '#ff0000' })).success).toBe(false);
+      expect(projectDocumentSchema.safeParse(withBorder({ mode: 'custom', width: 2, color: 'vermelho' })).success).toBe(false);
+      expect(projectDocumentSchema.safeParse(doc([layer({})])).success).toBe(true);
+    });
+  });
+
   it('o JSON de exemplo passa na verificação do projeto', () => {
     expect(checkProject(doc([photo, text, button])).filter((i) => i.severity === 'error')).toEqual([]);
   });

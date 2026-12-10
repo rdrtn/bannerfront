@@ -197,6 +197,21 @@ describe.skipIf(!TEST_DATABASE_URL)('imagens e exportação (precisa de TEST_DAT
       expect(html.match(/src="1\.jpg"/g)).toHaveLength(3);
     });
 
+    it('a borda interna do banner é salva e vai no HTML do ZIP', async () => {
+      const designer = await userSession(env, 'designer');
+      const { id } = await projectWithPhoto(designer);
+      const current = (await call('GET', `/api/projects/${id}`, designer)).json();
+      const document = { ...current.document, canvas: { ...current.document.canvas, border: { mode: 'custom', width: 3, color: '#112233' } } };
+      expect((await call('PUT', `/api/projects/${id}`, designer, { version: current.project.version, document })).statusCode).toBe(200);
+      // largura fora do limite é recusada
+      const bad = { ...document, canvas: { ...document.canvas, border: { mode: 'custom', width: 0, color: '#112233' } } };
+      expect((await call('PUT', `/api/projects/${id}`, designer, { version: current.project.version + 1, document: bad })).statusCode).toBe(422);
+
+      const files = unzipSync(new Uint8Array((await call('GET', `/api/projects/${id}/export/download`, designer)).rawPayload));
+      const html = Buffer.from(files['index.html']!).toString('utf8');
+      expect(html).toContain('<div class="bd" style="border:3px solid #112233"></div>');
+    });
+
     it('mídia avulsa leva o assunto no nome', async () => {
       const designer = await userSession(env, 'designer');
       const { id } = await projectWithPhoto(designer, { media: 'avulsa' });
