@@ -430,31 +430,6 @@ export function ProjectPanel({ doc, meta, media, isTemplate, packFormat, history
         </div>
       </section>
 
-      {history && (history.createdAt || history.updatedAt) && (
-        <section className="sec">
-          <h3>Histórico</h3>
-          <dl className="history">
-            {history.createdAt && (
-              <>
-                <dt>{isTemplate ? 'Template criado em' : 'Criado em'}</dt>
-                <dd>{fmtDateTime(history.createdAt)}</dd>
-                <dt>Autor</dt>
-                <dd>{history.createdBy ?? 'Não informado'}</dd>
-              </>
-            )}
-            {history.updatedAt && (
-              <>
-                <dt>Última modificação</dt>
-                <dd>
-                  {fmtDateTime(history.updatedAt)}
-                  {history.updatedBy ? ` por ${history.updatedBy}` : ''}
-                </dd>
-              </>
-            )}
-          </dl>
-        </section>
-      )}
-
       <section className="sec">
         <h3>Repetição</h3>
         <div className="fields">
@@ -490,6 +465,31 @@ export function ProjectPanel({ doc, meta, media, isTemplate, packFormat, history
               <li key={n} className={i.severity}>{i.message}</li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {history && (history.createdAt || history.updatedAt) && (
+        <section className="sec">
+          <h3>Histórico</h3>
+          <dl className="history">
+            {history.createdAt && (
+              <>
+                <dt>{isTemplate ? 'Template criado em' : 'Criado em'}</dt>
+                <dd>{fmtDateTime(history.createdAt)}</dd>
+                <dt>Autor</dt>
+                <dd>{history.createdBy ?? 'Não informado'}</dd>
+              </>
+            )}
+            {history.updatedAt && (
+              <>
+                <dt>Última modificação</dt>
+                <dd>
+                  {fmtDateTime(history.updatedAt)}
+                  {history.updatedBy ? ` por ${history.updatedBy}` : ''}
+                </dd>
+              </>
+            )}
+          </dl>
         </section>
       )}
     </fieldset>
