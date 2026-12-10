@@ -10,7 +10,7 @@ import {
   type Layer,
   type ProjectDocument,
 } from '@bannerfront/shared';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Resizer, useStoredSize } from './Resizer';
 import { ColorField, DraftInput, NumField, SelectField } from './fields';
 import { TYPE_LABEL, fmtSeconds } from './ops';
@@ -73,6 +73,8 @@ const isAdditive = (e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }
 interface LayersProps {
   doc: ProjectDocument;
   selectedIds: string[];
+  /** Tela em foco no editor: o card dela fica destacado. */
+  currentSlideId: string | null;
   readOnly: boolean;
   onSelect(id: string, additive: boolean): void;
   onContextMenu(id: string, x: number, y: number): void;
@@ -83,39 +85,91 @@ interface LayersProps {
   onDelete(): void;
 }
 
+/**
+ * Lista de camadas, agrupadas em um card por tela (de cima para baixo dentro de cada tela). A lista tem
+ * altura própria, com rolagem interna e uma alça embaixo para mudar a altura: assim ela nunca empurra
+ * os botões de ação para fora da tela.
+ */
 export function LayersPanel(p: LayersProps) {
   const ordered = [...p.doc.layers].reverse(); // de cima (frente) para baixo
-  const slideName = (id: string | null) => p.doc.slides.find((s) => s.id === id)?.name;
   const dnd = useLayerDnD(p.selectedIds, p.readOnly, p.onReorder);
   const has = p.selectedIds.length > 0;
+  const scroll = useRef<HTMLDivElement>(null);
+  const [height, setHeight, resetHeight] = useStoredSize('layers-h');
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+
+  const groups: { key: string; name: string; layers: Layer[] }[] = p.doc.slides.map((sl) => ({
+    key: sl.id,
+    name: sl.name,
+    layers: ordered.filter((l) => l.slideId === sl.id),
+  }));
+  const loose = ordered.filter((l) => l.slideId === null || !p.doc.slides.some((sl) => sl.id === l.slideId));
+  if (loose.length > 0) groups.push({ key: '_none', name: 'Sem tela', layers: loose });
+
+  const toggleGroup = (key: string) =>
+    setCollapsed((cur) => {
+      const next = new Set(cur);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+
   return (
     <div className="layers">
       <h3>Camadas</h3>
       {ordered.length === 0 && <p className="muted small">Nenhuma camada. Use os botões acima para adicionar texto de chamada, texto, logotipo, imagem, botão ou vetor.</p>}
-      <ul>
-        {ordered.map((l) => (
-          <li
-            key={l.id}
-            className={`${p.selectedIds.includes(l.id) ? 'on' : ''}${dnd.dropClass(l.id)}`}
-            {...dnd.rowProps(l.id)}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              p.onContextMenu(l.id, e.clientX, e.clientY);
-            }}
-          >
-            <button className="icon" title={l.visible ? 'Ocultar' : 'Mostrar'} disabled={p.readOnly} onClick={() => p.onToggle(l.id, 'visible')}>
-              {l.visible ? '👁' : '—'}
-            </button>
-            <button className="icon" title={l.locked ? 'Destravar' : 'Travar'} disabled={p.readOnly} onClick={() => p.onToggle(l.id, 'locked')}>
-              {l.locked ? '🔒' : '🔓'}
-            </button>
-            <button className="name" onClick={(e) => p.onSelect(l.id, isAdditive(e))} title="Shift+clique seleciona várias; arraste para mudar a ordem; botão direito abre o menu">
-              <span className={`tag t-${l.type}`}>{TYPE_LABEL[l.type]}</span> {l.name}
-              {slideName(l.slideId) && <small className="muted"> · {slideName(l.slideId)}</small>}
-            </button>
-          </li>
-        ))}
-      </ul>
+      <div className="layers-scroll" ref={scroll} style={height !== null ? { height, maxHeight: 'none' } : undefined}>
+        {groups.map((g) => {
+          const closed = collapsed.has(g.key);
+          return (
+            <section key={g.key} className={`layer-group${g.key === p.currentSlideId ? ' current' : ''}`}>
+              <button className="group-head" aria-expanded={!closed} onClick={() => toggleGroup(g.key)} title={closed ? 'Mostrar as camadas desta tela' : 'Recolher as camadas desta tela'}>
+                <span className="caret">{closed ? '▸' : '▾'}</span>
+                <strong>{g.name}</strong>
+                <small className="muted">{g.layers.length}</small>
+              </button>
+              {!closed &&
+                (g.layers.length === 0 ? (
+                  <p className="muted small group-empty">Sem camadas nesta tela.</p>
+                ) : (
+                  <ul>
+                    {g.layers.map((l) => (
+                      <li
+                        key={l.id}
+                        className={`${p.selectedIds.includes(l.id) ? 'on' : ''}${dnd.dropClass(l.id)}`}
+                        {...dnd.rowProps(l.id)}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          p.onContextMenu(l.id, e.clientX, e.clientY);
+                        }}
+                      >
+                        <button className="icon" title={l.visible ? 'Ocultar' : 'Mostrar'} disabled={p.readOnly} onClick={() => p.onToggle(l.id, 'visible')}>
+                          {l.visible ? '👁' : '—'}
+                        </button>
+                        <button className="icon" title={l.locked ? 'Destravar' : 'Travar'} disabled={p.readOnly} onClick={() => p.onToggle(l.id, 'locked')}>
+                          {l.locked ? '🔒' : '🔓'}
+                        </button>
+                        <button className="name" onClick={(e) => p.onSelect(l.id, isAdditive(e))} title="Shift+clique seleciona várias; arraste para mudar a ordem; botão direito abre o menu">
+                          <span className={`tag t-${l.type}`}>{TYPE_LABEL[l.type]}</span> {l.name}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ))}
+            </section>
+          );
+        })}
+      </div>
+      <Resizer
+        axis="row"
+        grow={1}
+        className="layers-resizer"
+        min={80}
+        max={() => Math.max(160, window.innerHeight * 0.8)}
+        start={() => scroll.current?.offsetHeight ?? 200}
+        onChange={setHeight}
+        onReset={resetHeight}
+        title="Arraste para mudar a altura da lista de camadas. Clique duas vezes para voltar ao padrão."
+      />
       {has && !p.readOnly && (
         <div className="layer-actions">
           <button title="Trazer para frente" onClick={() => p.onMove('up')}>↑</button>
@@ -142,6 +196,11 @@ interface TimelineProps {
   currentSlideId: string | null;
   readOnly: boolean;
   canPaste: boolean;
+  /** Camada com o nome em edição (duplo clique ou menu Renomear). */
+  renamingId: string | null;
+  onStartRename(id: string): void;
+  onRename(id: string, name: string): void;
+  onStopRename(): void;
   onTime(ms: number): void;
   onSelect(id: string, additive: boolean): void;
   onContextMenu(id: string, x: number, y: number): void;
@@ -180,6 +239,43 @@ export function PlaybackBar(p: PlaybackBarProps) {
       />
       <span className="muted small time">{fmtSeconds(p.time)} / {fmtSeconds(pass)} s</span>
     </div>
+  );
+}
+
+/** Campo para renomear no próprio lugar: Enter ou sair do campo grava, Esc cancela. Nome vazio não grava. */
+function RenameInput(props: { value: string; onCommit(name: string): void; onCancel(): void }) {
+  const [text, setText] = useState(props.value);
+  const ref = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+  useEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+    ref.current?.scrollIntoView({ block: 'nearest' });
+  }, []);
+  const finish = (save: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    const name = text.trim();
+    if (save && name && name !== props.value) props.onCommit(name);
+    else props.onCancel();
+  };
+  return (
+    <input
+      ref={ref}
+      className="rename-input"
+      value={text}
+      maxLength={120}
+      aria-label="Nome da camada"
+      onChange={(e) => setText(e.target.value)}
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') finish(true);
+        else if (e.key === 'Escape') finish(false);
+      }}
+      onBlur={() => finish(true)}
+    />
   );
 }
 
@@ -263,16 +359,22 @@ export function Timeline(p: TimelineProps) {
               key={l.id}
               className={`tl-label${p.selectedIds.includes(l.id) ? ' on' : ''}${l.visible ? '' : ' off'}${dnd.dropClass(l.id)}`}
               {...dnd.rowProps(l.id)}
+              {...(p.renamingId === l.id ? { draggable: false } : {})}
               onClick={(e) => p.onSelect(l.id, isAdditive(e))}
+              onDoubleClick={() => !p.readOnly && p.onStartRename(l.id)}
               onContextMenu={(e) => {
                 e.preventDefault();
                 p.onContextMenu(l.id, e.clientX, e.clientY);
               }}
-              title="Arraste para mudar a ordem (acima = mais à frente)"
+              title="Arraste para mudar a ordem (acima = mais à frente). Clique duas vezes para renomear."
             >
               <span className="grip">⋮⋮</span>
               <span className={`tag t-${l.type}`}>{TYPE_LABEL[l.type]}</span>
-              <span className="lname">{l.name}</span>
+              {p.renamingId === l.id ? (
+                <RenameInput value={l.name} onCommit={(name) => p.onRename(l.id, name)} onCancel={p.onStopRename} />
+              ) : (
+                <span className="lname">{l.name}</span>
+              )}
             </div>
           ))}
         </div>
@@ -303,12 +405,16 @@ export function Timeline(p: TimelineProps) {
                   e.stopPropagation();
                   p.onSelect(l.id, isAdditive(e));
                 }}
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  if (!p.readOnly) p.onStartRename(l.id);
+                }}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
                   p.onContextMenu(l.id, e.clientX, e.clientY);
                 }}
-                title={`${l.name}: ${fmtSeconds(l.timing.startMs)}–${fmtSeconds(l.timing.endMs)} s`}
+                title={`${l.name}: ${fmtSeconds(l.timing.startMs)}–${fmtSeconds(l.timing.endMs)} s (clique duas vezes para renomear)`}
               >
                 {l.name}
               </button>

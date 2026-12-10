@@ -472,3 +472,24 @@ button.danger-solid:hover:not(:disabled), button.danger-solid:active:not(:disabl
 .history { display: grid; grid-template-columns: auto 1fr; gap: .25rem .75rem; margin: 0; font-size: .85rem; }
 .history dt { color: var(--muted); }
 .history dd { margin: 0; }
+
+/* Camadas: lista com rolagem própria, agrupada por tela (um card por tela) */
+.layers-scroll { max-height: 45vh; overflow-y: auto; display: grid; gap: .6rem; align-content: start; padding: 2px; margin: 0 -2px; }
+.layer-group { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: .35rem .4rem .45rem; }
+.layer-group.current { border-color: var(--accent-line); box-shadow: 0 0 0 1px var(--accent-line); }
+.layer-group .group-head { display: flex; align-items: center; gap: .4rem; width: 100%; border: 0; background: none; padding: .2rem .3rem; text-align: left; font-size: .8rem; border-radius: 6px; }
+.layer-group .group-head strong { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layer-group .group-head .caret { width: .8rem; color: var(--muted); }
+.layer-group ul { margin-top: .2rem; }
+.layer-group .group-empty { margin: .2rem .3rem; }
+.layers-resizer { margin: .2rem 0 .1rem; border-radius: 3px; height: 6px; }
+.layers-resizer::after { content: ''; position: absolute; left: 50%; top: 2px; width: 28px; height: 2px; margin-left: -14px; background: var(--line); border-radius: 1px; }
+.layers-resizer:hover::after, .layers-resizer.active::after { background: #fff; }
+.layers > .layer-actions { margin-top: .5rem; }
+
+/* Renomear na linha do tempo */
+.rename-input { flex: 1; min-width: 0; padding: 1px 4px; font: inherit; border: 1px solid var(--accent); border-radius: 4px; background: var(--field); color: var(--text); }
+
+/* Código da cor (HEX e RGB) no seletor de cor */
+.color-values { display: grid; gap: 3px; justify-items: start; }
+.chip { padding: 1px 6px; border-radius: 999px; font-size: .72rem; font-weight: 400; font-variant-numeric: tabular-nums; background: var(--track); border: 1px solid var(--line); color: var(--text); }

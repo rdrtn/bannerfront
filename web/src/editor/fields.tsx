@@ -1,4 +1,7 @@
+import { colorToRgbString } from '@bannerfront/shared';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { copyText } from '../clipboard';
+import { useToast } from '../Feedback';
 
 export function NumField(props: {
   label: string;
@@ -32,7 +35,14 @@ export function NumField(props: {
   );
 }
 
+/** Seletor de cor com o código da cor à vista: HEX e RGB, cada um com um clique para copiar. */
 export function ColorField(props: { label: string; value: string | null; onChange(v: string): void; nullable?: boolean; onClear?(): void; disabled?: boolean }) {
+  const toast = useToast();
+  const hex = props.value ? props.value.toLowerCase() : null;
+  const rgb = props.value ? colorToRgbString(props.value) : null;
+  const copy = async (text: string, what: string) => {
+    toast((await copyText(text)) ? `${what} copiado: ${text}` : 'Não foi possível copiar.', 'info');
+  };
   return (
     <label className="f">
       <span>{props.label}</span>
@@ -49,6 +59,12 @@ export function ColorField(props: { label: string; value: string | null; onChang
           </button>
         )}
       </span>
+      {hex && rgb && (
+        <span className="color-values">
+          <button type="button" className="chip" title="Copiar HEX" onClick={() => void copy(hex, 'HEX')}>{hex}</button>
+          <button type="button" className="chip" title="Copiar RGB" onClick={() => void copy(rgb, 'RGB')}>{rgb}</button>
+        </span>
+      )}
     </label>
   );
 }

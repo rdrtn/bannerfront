@@ -10,6 +10,8 @@ import {
   PLACEHOLDER_FILES,
   templateStatus,
   resolveAnchor,
+  applyStyle,
+  extractStyle,
   findInstancesOfMany,
   isLayerActiveAt,
   moveLayersRelative,
@@ -20,6 +22,7 @@ import {
   slideAt,
   type ClipItem,
   type Layer,
+  type StyleClip,
   type ProjectDocument,
 } from '@bannerfront/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -149,6 +152,10 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [pickingLogo, setPickingLogo] = useState(false);
   const [clip, setClip] = useState<ClipItem[]>([]);
+  /** Estilo copiado ("Copiar estilo" / "Copiar estilo e animação"). */
+  const [styleClip, setStyleClip] = useState<StyleClip | null>(null);
+  /** Camada com o nome em edição na linha do tempo. */
+  const [renamingId, setRenamingId] = useState<string | null>(null);
   const pasteCount = useRef(0);
   const [currentSlideId, setCurrentSlideId] = useState<string | null>(initial.slides[0]?.id ?? null);
   const [time, setTime] = useState(0);
@@ -688,6 +695,32 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
       return layer ? updateLayer(d, id, layer.type === 'button' ? withButtonFit(layer, { label: text }) : { text }) : d;
     }, `text:${id}`);
 
+  const renameLayer = (id: string, name: string) => {
+    setRenamingId(null);
+    edit((d) => ({ ...d, layers: d.layers.map((l) => (l.id === id ? ({ ...l, name: name.slice(0, 120) } as Layer) : l)) }), `name:${id}`);
+  };
+
+  /** Copia o estilo da camada escolhida (com ou sem a animação de entrada e saída). */
+  const copyStyle = (withAnimation: boolean) => {
+    const source = doc.layers.find((l) => l.id === selectedIds[0]);
+    if (!source || selectedIds.length !== 1) return;
+    setStyleClip(extractStyle(source, withAnimation));
+    toast(withAnimation ? 'Estilo e animação copiados. Selecione outra camada e use Colar estilo.' : 'Estilo copiado. Selecione outra camada e use Colar estilo.');
+  };
+
+  /** Aplica o estilo copiado às camadas selecionadas (as travadas ficam como estão). */
+  const pasteStyle = () => {
+    if (!styleClip || selectedIds.length === 0) return;
+    const targets = doc.layers.filter((l) => selectedIds.includes(l.id) && !l.locked);
+    if (targets.length === 0) {
+      toast('As camadas selecionadas estão travadas.', 'info');
+      return;
+    }
+    const ids = new Set(targets.map((l) => l.id));
+    edit((d) => ({ ...d, layers: d.layers.map((l) => (ids.has(l.id) ? applyStyle(l, styleClip) : l)) }));
+    toast(`${styleClip.animation ? 'Estilo e animação colados' : 'Estilo colado'} em ${targets.length} camada${targets.length > 1 ? 's' : ''}.`);
+  };
+
   const openMenu = (id: string, x: number, y: number) => {
     if (readOnly) return;
     if (!selectedIds.includes(id)) {
@@ -718,6 +751,16 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
           ]
         : []),
       { label: 'Duplicar para a próxima tela', disabled: !canDuplicateToNext, onClick: duplicateToNextSlide },
+      ...(targets.length === 1 ? [{ label: 'Renomear', onClick: () => setRenamingId(targets[0]!.id) }] : []),
+      { separator: true },
+      { label: 'Copiar estilo', hint: 'Ctrl+Alt+C', disabled: targets.length !== 1, onClick: () => copyStyle(false) },
+      { label: 'Copiar estilo e animação', disabled: targets.length !== 1, onClick: () => copyStyle(true) },
+      {
+        label: styleClip?.animation ? 'Colar estilo e animação' : 'Colar estilo',
+        hint: 'Ctrl+Alt+V',
+        disabled: !styleClip,
+        onClick: pasteStyle,
+      },
       ...(targets.length === 1 && targets[0]!.type === 'image'
         ? [{ label: 'Trocar imagem…', onClick: () => { replaceTarget.current = targets[0]!.id; replaceInput.current?.click(); } }]
         : []),
@@ -889,6 +932,12 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
       e.preventDefault();
       setSelectedIds(doc.layers.filter((l) => l.visible).map((l) => l.id));
       setTab('layer');
+    } else if (mod && e.altKey && e.code === 'KeyC' && selectedIds.length === 1) {
+      e.preventDefault();
+      copyStyle(false);
+    } else if (mod && e.altKey && e.code === 'KeyV' && styleClip) {
+      e.preventDefault();
+      pasteStyle();
     } else if (mod && key === 'c' && selectedIds.length > 0) {
       e.preventDefault();
       copySelected();
@@ -1015,6 +1064,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
           <LayersPanel
             doc={doc}
             selectedIds={selectedIds}
+            currentSlideId={currentSlideId}
             readOnly={readOnly}
             onSelect={(id, additive) => select(id, additive)}
             onContextMenu={openMenu}
@@ -1077,6 +1127,10 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
             currentSlideId={currentSlideId}
             readOnly={readOnly}
             canPaste={clip.length > 0}
+            renamingId={renamingId}
+            onStartRename={setRenamingId}
+            onRename={renameLayer}
+            onStopRename={() => setRenamingId(null)}
             onTime={(ms) => {
               setPlaying(false);
               setTime(ms);
