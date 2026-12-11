@@ -1,6 +1,7 @@
 import { BACKDROP_LABEL, BACKDROP_SHAPES, EASINGS, ENTER_PRESETS, EXIT_PRESETS, TEMPLATE_SLOTS, hasAnimation, layoutText, resolveAnchor, type Layer, type OutlineFont, type ProjectDocument, type ShapeModelData } from '@bannerfront/shared';
 import { useRef, useState } from 'react';
 import { GradientEditor } from './GradientEditor';
+import { ToolIcon } from './ToolIcon';
 import { IconPicker } from './IconPicker';
 import { iconSvg } from './icons';
 import { ColorField, DraftInput, NumField, Section, SelectField } from './fields';
@@ -112,9 +113,35 @@ interface Props {
   onDeleteModel(model: ShapeModelItem): void;
 }
 
+const LOCK_KEY = 'bf.ratioLock';
+const readLock = (): boolean => {
+  try {
+    return localStorage.getItem(LOCK_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+const saveLock = (on: boolean) => {
+  try {
+    localStorage.setItem(LOCK_KEY, on ? '1' : '0');
+  } catch {
+    /* sem armazenamento: vale só nesta sessão */
+  }
+};
+
 export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTemplate, onChange, onUploadImage, onEditNodes, shapeModels, canDeleteModel, onSaveModel, onDeleteModel }: Props) {
   const key = (field: string) => `${layer.id}:${field}`;
   const set = (field: string, value: unknown) => onChange({ [field]: value }, key(field));
+  /** Cadeado de proporção (como o corrente do Photoshop): vale para qualquer camada e fica lembrado no navegador. */
+  const [lockRatio, setLockRatio] = useState(readLock);
+  const setSize = (field: 'width' | 'height', raw: number) => {
+    const v = Math.max(1, Math.round(raw));
+    if (!lockRatio || layer.width <= 0 || layer.height <= 0) return set(field, v);
+    // A proporção é a que a camada tem agora; a outra medida acompanha, arredondada.
+    const ratio = layer.width / layer.height;
+    if (field === 'width') onChange({ width: v, height: Math.max(1, Math.round(v / ratio)) }, key('size'));
+    else onChange({ height: v, width: Math.max(1, Math.round(v * ratio)) }, key('size'));
+  };
   const fileInput = useRef<HTMLInputElement>(null);
   const [pickingIcon, setPickingIcon] = useState(false);
   const slide = doc.slides.find((s) => s.id === layer.slideId);
@@ -146,8 +173,20 @@ export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTempla
       <Section title="Posição e tamanho">
         <NumField label="X" value={layer.x} onChange={(v) => set('x', Math.round(v))} unit="px" />
         <NumField label="Y" value={layer.y} onChange={(v) => set('y', Math.round(v))} unit="px" />
-        <NumField label="Largura" value={layer.width} min={1} disabled={layer.type === 'button' && !!layer.autoWidth} onChange={(v) => v > 0 && set('width', Math.round(v))} unit="px" />
-        <NumField label="Altura" value={layer.height} min={1} onChange={(v) => v > 0 && set('height', Math.round(v))} unit="px" />
+        <div className="wide wh-pair">
+          <NumField label="Largura" value={layer.width} min={1} disabled={layer.type === 'button' && !!layer.autoWidth} onChange={(v) => v > 0 && setSize('width', v)} unit="px" />
+          <button
+            type="button"
+            className={`ratio-lock${lockRatio ? ' on' : ''}`}
+            aria-pressed={lockRatio}
+            disabled={layer.type === 'button' && !!layer.autoWidth}
+            title={lockRatio ? 'Proporção travada: largura e altura mudam juntas (clique para destravar)' : 'Travar a proporção entre largura e altura'}
+            onClick={() => { const next = !lockRatio; setLockRatio(next); saveLock(next); }}
+          >
+            <ToolIcon name={lockRatio ? 'link' : 'unlink'} />
+          </button>
+          <NumField label="Altura" value={layer.height} min={1} onChange={(v) => v > 0 && setSize('height', v)} unit="px" />
+        </div>
         <NumField label="Rotação" value={layer.rotation} onChange={(v) => set('rotation', v)} unit="°" />
         <NumField
           label="Opacidade"

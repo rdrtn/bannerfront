@@ -208,6 +208,8 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
   /** Estilo copiado ("Copiar estilo" / "Copiar estilo e animação"). */
   const storedStyle = useSyncExternalStore(clipStore.subscribe, clipStore.getStyle);
   const styleClip: StyleClip | null = storedStyle?.clip ?? null;
+  /** Posição, tamanho e rotação copiados. */
+  const geometryClip = useSyncExternalStore(clipStore.subscribe, clipStore.getGeometry);
   /** O que foi copiado veio de outro formato (outro projeto)? */
   const clipIsForeign = !!layerClip && layerClip.source.projectId !== project.id;
   const clipDiffersInSize = !!layerClip && (layerClip.source.width !== doc.canvas.width || layerClip.source.height !== doc.canvas.height);
@@ -877,6 +879,47 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
     toast(`${styleClip.animation ? 'Estilo e animação colados' : 'Estilo colado'} em ${targets.length} camada${targets.length > 1 ? 's' : ''}.`);
   };
 
+  /** Copia posição, tamanho e rotação da camada escolhida. */
+  const copyGeometry = () => {
+    const source = doc.layers.find((l) => l.id === selectedIds[0]);
+    if (!source || selectedIds.length !== 1) return;
+    clipStore.setGeometry({
+      x: source.x,
+      y: source.y,
+      width: source.width,
+      height: source.height,
+      rotation: source.rotation,
+      from: findFormat(project.formatId)?.label ?? project.name,
+    });
+    toast('Posição, tamanho e rotação copiados. Selecione outra camada e use Colar.');
+  };
+
+  /** Cola só o que foi pedido (posição, tamanho, rotação ou tudo) nas camadas selecionadas; as travadas ficam como estão. */
+  const pasteGeometry = (parts: ('position' | 'size' | 'rotation')[]) => {
+    if (!geometryClip || selectedIds.length === 0) return;
+    const targets = doc.layers.filter((l) => selectedIds.includes(l.id) && !l.locked);
+    if (targets.length === 0) {
+      toast('As camadas selecionadas estão travadas.', 'info');
+      return;
+    }
+    const ids = new Set(targets.map((l) => l.id));
+    const g = geometryClip;
+    edit((d) => ({
+      ...d,
+      layers: d.layers.map((l) => {
+        if (!ids.has(l.id)) return l;
+        const patch: Record<string, number> = {};
+        if (parts.includes('position')) Object.assign(patch, { x: g.x, y: g.y });
+        // Botão com largura automática mantém a largura que o texto pede.
+        if (parts.includes('size')) Object.assign(patch, l.type === 'button' && l.autoWidth ? { height: g.height } : { width: g.width, height: g.height });
+        if (parts.includes('rotation')) patch.rotation = g.rotation;
+        return { ...l, ...patch } as Layer;
+      }),
+    }));
+    const what = parts.length === 3 ? 'Posição, tamanho e rotação colados' : parts.includes('position') ? 'Posição colada' : parts.includes('size') ? 'Tamanho colado' : 'Rotação colada';
+    toast(`${what} em ${targets.length} camada${targets.length > 1 ? 's' : ''}.`);
+  };
+
   const openMenu = (id: string, x: number, y: number) => {
     if (readOnly) return;
     if (!selectedIds.includes(id)) {
@@ -922,6 +965,12 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
         disabled: !styleClip,
         onClick: pasteStyle,
       },
+      { separator: true },
+      { label: 'Copiar posição, tamanho e rotação', disabled: targets.length !== 1, onClick: copyGeometry },
+      { label: 'Colar posição, tamanho e rotação', disabled: !geometryClip, onClick: () => pasteGeometry(['position', 'size', 'rotation']) },
+      { label: 'Colar só a posição', disabled: !geometryClip, onClick: () => pasteGeometry(['position']) },
+      { label: 'Colar só o tamanho', disabled: !geometryClip, onClick: () => pasteGeometry(['size']) },
+      { label: 'Colar só a rotação', disabled: !geometryClip, onClick: () => pasteGeometry(['rotation']) },
       ...(targets.length === 1 && targets[0]!.type === 'image'
         ? [{ label: 'Trocar imagem…', onClick: () => { replaceTarget.current = targets[0]!.id; replaceInput.current?.click(); } }]
         : []),

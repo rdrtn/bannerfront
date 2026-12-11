@@ -19,11 +19,23 @@ export interface StoredStyleClip {
   from: string;
 }
 
+/** Posição, tamanho e rotação de uma camada ("Copiar posição, tamanho e rotação"). */
+export interface GeometryClip {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+  from: string;
+}
+
 const KEY_LAYERS = 'bf.clip.layers.v1';
 const KEY_STYLE = 'bf.clip.style.v1';
+const KEY_GEOM = 'bf.clip.geometry.v1';
 
 let layers: LayerClip | null = null;
 let style: StoredStyleClip | null = null;
+let geometry: GeometryClip | null = null;
 const listeners = new Set<() => void>();
 
 function read<T>(key: string): T | null {
@@ -44,11 +56,13 @@ function write(key: string, value: unknown) {
 
 layers = read<LayerClip>(KEY_LAYERS);
 style = read<StoredStyleClip>(KEY_STYLE);
+geometry = read<GeometryClip>(KEY_GEOM);
 
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
     if (e.key === KEY_LAYERS) layers = read<LayerClip>(KEY_LAYERS);
     else if (e.key === KEY_STYLE) style = read<StoredStyleClip>(KEY_STYLE);
+    else if (e.key === KEY_GEOM) geometry = read<GeometryClip>(KEY_GEOM);
     else return;
     listeners.forEach((fn) => fn());
   });
@@ -57,6 +71,7 @@ if (typeof window !== 'undefined') {
 export const clipStore = {
   getLayers: () => layers,
   getStyle: () => style,
+  getGeometry: () => geometry,
   setLayers(value: LayerClip) {
     layers = value;
     write(KEY_LAYERS, value);
@@ -65,6 +80,11 @@ export const clipStore = {
   setStyle(value: StoredStyleClip) {
     style = value;
     write(KEY_STYLE, value);
+    listeners.forEach((fn) => fn());
+  },
+  setGeometry(value: GeometryClip) {
+    geometry = value;
+    write(KEY_GEOM, value);
     listeners.forEach((fn) => fn());
   },
   subscribe(fn: () => void) {

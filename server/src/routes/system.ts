@@ -1,9 +1,12 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
+import { zipSync } from 'fflate';
 import { z } from 'zod';
 import { audit, requirePermission } from '../auth.js';
 import type { AppContext } from '../app.js';
+import { buildExport, type ExportRow } from '../export.js';
+import { assetsDir } from '../storage.js';
 
 async function dirSize(dir: string): Promise<number> {
   let total = 0;
@@ -115,6 +118,66 @@ export function registerSystemRoutes(app: FastifyInstance, { pool, config }: App
       pageSize,
       pages: Math.max(1, Math.ceil(total / pageSize)),
     };
+  });
+
+  const idsBody = z.object({ ids: z.array(z.uuid()).min(1).max(100) });
+  const notBanner = { error: 'invalid_request', message: 'Envie de 1 a 100 banners.' };
+
+  /**
+   * Exclui banners em lote (só o administrador). Templates não entram. Uma campanha que ficou sem
+   * nenhum banner também é removida, para não sobrar campanha vazia na lista do Criativos Rápidos.
+   */
+  app.post('/api/system/banners/delete', { preHandler: requirePermission('system:manage') }, async (request, reply) => {
+    const body = idsBody.safeParse(request.body);
+    if (!body.success) return reply.code(400).send(notBanner);
+    const { rows } = await pool.query<{ id: string; name: string; campaign_id: string | null }>(
+      'DELETE FROM projects WHERE id = ANY($1::uuid[]) AND NOT is_template RETURNING id, name, campaign_id',
+      [body.data.ids],
+    );
+    await Promise.all(rows.map((r) => fs.rm(assetsDir(config, r.id), { recursive: true, force: true })));
+    const campaignIds = [...new Set(rows.map((r) => r.campaign_id).filter((c): c is string => !!c))];
+    let campaignsRemoved = 0;
+    if (campaignIds.length) {
+      const empty = await pool.query(
+        'DELETE FROM campaigns c WHERE c.id = ANY($1::uuid[]) AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.campaign_id = c.id)',
+        [campaignIds],
+      );
+      campaignsRemoved = empty.rowCount ?? 0;
+    }
+    for (const r of rows) await audit(pool, request.user!.id, 'project_deleted', 'project', r.id, { name: r.name, bulk: rows.length > 1 });
+    return { deleted: rows.length, campaignsRemoved };
+  });
+
+  /** Baixa vários banners num ZIP só (cada banner entra com o ZIP final dele, como no "Baixar ZIP" individual). */
+  app.post('/api/system/banners/download', { preHandler: requirePermission('system:manage') }, async (request, reply) => {
+    const body = idsBody.safeParse(request.body);
+    if (!body.success) return reply.code(400).send(notBanner);
+    const { rows } = await pool.query<ExportRow>(
+      'SELECT id, name, client, subject, media, created_at, data FROM projects WHERE id = ANY($1::uuid[]) AND NOT is_template ORDER BY created_at DESC, id',
+      [body.data.ids],
+    );
+    const files: Record<string, Uint8Array> = {};
+    const problems: string[] = [];
+    for (const row of rows) {
+      const { report, zip } = await buildExport(pool, config, row);
+      if (!zip || !report.zipName) {
+        problems.push(`${row.name}: ${report.errors[0] ?? 'não foi possível exportar'}`);
+        continue;
+      }
+      let name = `${report.zipName}.zip`;
+      for (let n = 2; files[name]; n++) name = `${report.zipName} (${n}).zip`;
+      files[name] = zip;
+    }
+    if (Object.keys(files).length === 0) {
+      return reply.code(422).send({ error: 'export_failed', message: problems[0] ?? 'Nenhum banner encontrado.' });
+    }
+    await audit(pool, request.user!.id, 'banners_exported', 'system', undefined, { files: Object.keys(files).length, problems });
+    const stamp = new Date().toISOString().slice(0, 10);
+    return reply
+      .header('content-type', 'application/zip')
+      .header('content-disposition', `attachment; filename="banners_${stamp}.zip"`)
+      .header('x-export-problems', String(problems.length))
+      .send(Buffer.from(zipSync(files, { level: 0 })));
   });
 
   app.get('/api/audit', { preHandler: requirePermission('system:manage') }, async () => {

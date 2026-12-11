@@ -39,6 +39,8 @@ interface HomeCard {
   to?: string;
   /** Quem pode usar; sem permissão, qualquer perfil logado. */
   permission?: Permission;
+  /** Card que vale por dois (o dobro da largura). */
+  wide?: boolean;
 }
 
 interface HomeGroup {
@@ -50,14 +52,14 @@ const GROUPS: HomeGroup[] = [
   {
     title: 'Mídia de divulgação',
     cards: [
-      { title: 'Criar banner usando template', description: 'Os 3 banners da campanha a partir de um template.', icon: 'banner', to: '/criativos-rapidos/novo?midia=divulgacao', permission: 'pieces:create' },
+      { title: 'Criar banner usando template', description: 'Os 3 banners da campanha a partir de um template.', icon: 'banner', to: '/criativos-rapidos/novo?midia=divulgacao', permission: 'pieces:create', wide: true },
       { title: 'Criar ou editar um template', description: 'Monte o template dos 3 formatos da divulgação.', icon: 'template', to: '/templates?novo=divulgacao', permission: 'templates:write' },
     ],
   },
   {
     title: 'Mídia avulsa',
     cards: [
-      { title: 'Criar Animação', description: 'Banner de qualquer tamanho, do zero.', icon: 'play', to: '/animacoes?novo=avulsa', permission: 'projects:write' },
+      { title: 'Criar Animação', description: 'Banner de qualquer tamanho, do zero.', icon: 'play', to: '/animacoes?novo=avulsa', permission: 'projects:write', wide: true },
       { title: 'Criar template de animação', description: 'Template de um banner de formato livre.', icon: 'template', to: '/templates?novo=avulso', permission: 'templates:write' },
       { title: 'Usar template', description: 'Banner avulso a partir de um template.', icon: 'banner', to: '/criativos-rapidos/novo?midia=avulsa', permission: 'pieces:create' },
       { title: 'Converter banner para vídeo', description: 'Transforma um banner animado em MP4.', icon: 'convert', permission: 'pieces:create' },
@@ -113,15 +115,15 @@ function CardView({ card }: { card: HomeCard }) {
     </>
   );
   return card.to ? (
-    <Link to={card.to} className="home-card">{body}</Link>
+    <Link to={card.to} className={`home-card${card.wide ? ' wide' : ''}`}>{body}</Link>
   ) : (
-    <div className="home-card disabled" aria-disabled="true" title="Esta função ainda não está disponível.">{body}</div>
+    <div className={`home-card disabled${card.wide ? ' wide' : ''}`} aria-disabled="true" title="Esta função ainda não está disponível.">{body}</div>
   );
 }
 
 /** Página inicial: cards do que o perfil logado pode fazer, mais os projetos mexidos por último (animações). */
 export function Home() {
-  const { user, can } = useAuth();
+  const { can } = useAuth();
   useCrumbs([]);
   const [recent, setRecent] = useState<RecentProject[]>([]);
   const canProjects = can('projects:read');
@@ -134,13 +136,11 @@ export function Home() {
   }, [canProjects]);
 
   const groups = GROUPS.map((g) => ({ ...g, cards: g.cards.filter((c) => !c.permission || can(c.permission)) })).filter((g) => g.cards.length > 0);
-  const firstName = user!.name.split(' ')[0];
 
   return (
     <div className="home">
       <div className="home-main">
-        <h1>O que vamos criar hoje?</h1>
-        <p className="muted">Olá, {firstName}. Escolha por onde começar.</p>
+        <h1 className="home-title">O que vamos criar hoje?</h1>
 
         {groups.map((g) => (
           <section key={g.title} className="home-group">

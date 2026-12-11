@@ -399,6 +399,40 @@ describe.skipIf(!TEST_DATABASE_URL)('templates e campanhas (precisa de TEST_DATA
       expect((await call('GET', '/api/system/banners?origin=xyz', admin)).statusCode).toBe(400);
     });
 
+    it('banners em lote: baixar e excluir só pelo administrador; campanha sem banners some', async () => {
+      const { operacional, designer, fontId, clientId, logoId } = await setup();
+      const admin = await userSession(env, 'admin');
+      const packId = await makePack(designer, fontId);
+      const created = (await newCampaign(operacional, clientId, logoId, { packId })).json();
+      const anim = (await call('POST', '/api/projects', designer, { name: 'Animação Solta', subject: 'Sem cliente', kind: 'basic', formatId: 'billboard' })).json();
+      const creativeIds: string[] = created.creatives.map((c: { id: string }) => c.id);
+
+      for (const cookie of [designer, operacional]) {
+        expect((await call('POST', '/api/system/banners/download', cookie, { ids: creativeIds })).statusCode).toBe(403);
+        expect((await call('POST', '/api/system/banners/delete', cookie, { ids: creativeIds })).statusCode).toBe(403);
+      }
+      expect((await call('POST', '/api/system/banners/delete', admin, { ids: [] })).statusCode).toBe(400);
+      expect((await call('POST', '/api/system/banners/delete', admin, { ids: ['x'] })).statusCode).toBe(400);
+
+      // Um ZIP com o ZIP de cada banner.
+      const dl = await call('POST', '/api/system/banners/download', admin, { ids: [...creativeIds, anim.project.id] });
+      expect(dl.statusCode).toBe(200);
+      const outer = unzipSync(new Uint8Array(dl.rawPayload));
+      // A animação vazia (sem camadas) não exporta: fica de fora e o cabeçalho avisa quantos foram pulados.
+      expect(Object.keys(outer)).toHaveLength(3);
+      expect(dl.headers['x-export-problems']).toBe('1');
+      for (const inner of Object.values(outer)) expect(Object.keys(unzipSync(inner))).toContain('index.html');
+
+      // Exclui um criativo: a campanha continua. Excluindo os outros dois, a campanha some.
+      const first = await call('POST', '/api/system/banners/delete', admin, { ids: [creativeIds[0]] });
+      expect(first.json()).toEqual({ deleted: 1, campaignsRemoved: 0 });
+      expect((await call('GET', `/api/campaigns/${created.campaign.id}`, admin)).statusCode).toBe(200);
+      const rest = await call('POST', '/api/system/banners/delete', admin, { ids: [...creativeIds, anim.project.id] });
+      expect(rest.json()).toEqual({ deleted: 3, campaignsRemoved: 1 });
+      expect((await call('GET', `/api/campaigns/${created.campaign.id}`, admin)).statusCode).toBe(404);
+      expect((await call('GET', '/api/system/banners', admin)).json().total).toBe(0);
+    });
+
     it('exporta a foto recortada no que aparece (com zoom) e sem transformação no HTML', async () => {
       const { operacional, designer, fontId, clientId, logoId } = await setup();
       const packId = await makePack(designer, fontId);
