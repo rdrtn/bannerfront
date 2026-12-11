@@ -576,29 +576,20 @@ button.danger-solid:hover:not(:disabled), button.danger-solid:active:not(:disabl
 .play-btn .tool-icon { fill: currentColor; }
 .play-btn .tool-icon path[d^="M7 5v14"] { fill: none; stroke-width: 2.6; }
 
-/* ---- Degradê em movimento (hover dos cards da Home e da barra de navegação), a 135° ----
+/* ---- Degradê em movimento (hover dos cards da Home e da barra de endereço), a 135° ----
    Um degradê repetido cujas paradas andam com --flow: ao ir de 0 até um período, o padrão fecha o ciclo
    sem corte e as cores "correm" na diagonal. Período = 700px. */
 @property --flow { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @keyframes gradient-flow { from { --flow: 0px; } to { --flow: 700px; } }
-a.home-card::before, .topbar::before, .crumbbar:hover {
+a.home-card::before, .crumbbar:hover {
   background-image: repeating-linear-gradient(135deg,
     #8c00ff var(--flow),
     #ff7800 calc(var(--flow) + 233px),
     #99c23b calc(var(--flow) + 467px),
     #8c00ff calc(var(--flow) + 700px));
 }
-.topbar { position: relative; isolation: isolate; transition: color .2s; }
-.topbar::before { content: ''; position: absolute; inset: 0; z-index: -1; opacity: 0; transition: opacity .3s ease; pointer-events: none; }
-.topbar:hover::before { opacity: 1; animation: gradient-flow 5s linear infinite; }
-.topbar:hover a:not(.brand) { color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .3); }
-.topbar:hover a:not(.brand):hover { background: rgba(255, 255, 255, .22); }
-.topbar:hover a.active { background: rgba(255, 255, 255, .3); color: #fff; }
-.topbar:hover .muted { color: rgba(255, 255, 255, .85); }
-.topbar:hover .logo-on-light { display: none !important; }
-.topbar:hover .logo-on-dark { display: block !important; }
 .crumbbar:hover { animation: gradient-flow 5s linear infinite; }
-@media (prefers-reduced-motion: reduce) { a.home-card:hover::before, .topbar:hover::before, .crumbbar:hover { animation: none; } }
+@media (prefers-reduced-motion: reduce) { a.home-card:hover::before, .crumbbar:hover { animation: none; } }
 
 /* ---- Fade ao abrir uma tela ---- */
 @keyframes page-fade { from { opacity: 0; } to { opacity: 1; } }
