@@ -502,3 +502,32 @@ describe('camada Ícone', () => {
     expect(html).not.toContain('Lucide');
   });
 });
+
+describe('logotipo com fundo (camada Programa)', () => {
+  const logo = (shape: 'square' | 'rect' | 'ellipse' | 'circle', extra: Record<string, unknown> = {}) =>
+    layer({ id: 'prog', type: 'image', assetId: 'img', fit: 'contain', focus: { x: 0.5, y: 0.5 }, width: 200, height: 100, backdrop: { shape, color: '#112233', padding: 10 }, ...extra });
+
+  it('retângulo: forma do tamanho da camada e imagem dentro, com a margem', () => {
+    const { html } = build(doc([logo('rect')]));
+    expect(html).toContain('<rect x="0" y="0" width="200" height="100" fill="#112233"/>');
+    expect(html).toContain('left:10px;top:10px;width:180px;height:80px;object-fit:contain');
+  });
+
+  it('elipse desenha uma <ellipse> com a cor', () => {
+    const { html } = build(doc([logo('ellipse')]));
+    expect(html).toContain('<ellipse cx="100" cy="50" rx="100" ry="50" fill="#112233"/>');
+  });
+
+  it('círculo e quadrado usam o menor lado, centralizados', () => {
+    expect(build(doc([logo('circle')])).html).toContain('<ellipse cx="100" cy="50" rx="50" ry="50"');
+    const sq = build(doc([logo('square')])).html;
+    expect(sq).toContain('<rect x="50" y="0" width="100" height="100"');
+    expect(sq).toContain('left:60px;top:10px;width:80px;height:80px');
+  });
+
+  it('sem fundo continua sendo só a imagem', () => {
+    const { html } = build(doc([logo('rect', { backdrop: undefined })]));
+    expect(html).not.toContain('<ellipse');
+    expect(html).toContain('object-fit:contain');
+  });
+});

@@ -1,4 +1,4 @@
-import { EASINGS, ENTER_PRESETS, EXIT_PRESETS, TEMPLATE_SLOTS, layoutText, resolveAnchor, type Layer, type OutlineFont, type ProjectDocument, type ShapeModelData } from '@bannerfront/shared';
+import { BACKDROP_LABEL, BACKDROP_SHAPES, EASINGS, ENTER_PRESETS, EXIT_PRESETS, TEMPLATE_SLOTS, hasAnimation, layoutText, resolveAnchor, type Layer, type OutlineFont, type ProjectDocument, type ShapeModelData } from '@bannerfront/shared';
 import { useRef, useState } from 'react';
 import { GradientEditor } from './GradientEditor';
 import { IconPicker } from './IconPicker';
@@ -370,6 +370,9 @@ export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTempla
               }}
             />
           </div>
+          {layer.backdrop ? (
+            <p className="muted small wide">Com fundo, o logotipo sempre cabe inteiro dentro da forma.</p>
+          ) : (
           <SelectField
             label="Ajuste"
             value={layer.fit}
@@ -380,12 +383,44 @@ export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTempla
             ]}
             onChange={(v) => set('fit', v)}
           />
-          {layer.fit === 'cover' && (
+          )}
+          {!layer.backdrop && layer.fit === 'cover' && (
             <>
               <NumField label="Foco horizontal" value={Math.round(layer.focus.x * 100)} min={0} max={100} onChange={(v) => set('focus', { ...layer.focus, x: Math.max(0, v) / 100 })} unit="%" />
               <NumField label="Foco vertical" value={Math.round(layer.focus.y * 100)} min={0} max={100} onChange={(v) => set('focus', { ...layer.focus, y: Math.max(0, v) / 100 })} unit="%" />
               <NumField label="Aproximação" value={layer.zoom ?? 1} min={1} max={5} step={0.1} onChange={(v) => v >= 1 && set('zoom', Math.min(5, Math.round(v * 100) / 100))} unit="×" />
               {layer.templateSlot === 'hero-image' && <p className="muted small wide">Foco e aproximação daqui são o enquadramento padrão da imagem de chamada nos banners criados com este template.</p>}
+            </>
+          )}
+        </Section>
+      )}
+
+      {layer.type === 'image' && (
+        <Section title="Fundo do logotipo">
+          <SelectField
+            label="Forma"
+            value={(layer.backdrop?.shape ?? 'none') as 'none' | (typeof BACKDROP_SHAPES)[number]}
+            options={[{ value: 'none' as const, label: 'Nenhum' }, ...BACKDROP_SHAPES.map((sh) => ({ value: sh, label: BACKDROP_LABEL[sh] }))]}
+            onChange={(v) => {
+              if (v === 'none') return onChange({ backdrop: undefined }, key('backdrop'));
+              const prev = layer.backdrop;
+              const patch: Record<string, unknown> = { backdrop: { shape: v, color: prev?.color ?? '#ffffff', padding: prev?.padding ?? Math.round(Math.min(layer.width, layer.height) * (v === 'ellipse' || v === 'circle' ? 0.18 : 0.12)) } };
+              if (v === 'square' || v === 'circle') {
+                // Forma de lados iguais: a camada vira um quadrado, no mesmo centro.
+                const side = Math.round(Math.max(layer.width, layer.height));
+                patch.x = Math.round(layer.x + layer.width / 2 - side / 2);
+                patch.y = Math.round(layer.y + layer.height / 2 - side / 2);
+                patch.width = side;
+                patch.height = side;
+              }
+              onChange(patch, key('backdrop'));
+            }}
+          />
+          {layer.backdrop && (
+            <>
+              <ColorField label="Cor da forma" value={layer.backdrop.color} onChange={(v) => onChange({ backdrop: { ...layer.backdrop!, color: v } }, key('backdrop-color'))} />
+              <NumField label="Margem do logotipo" value={layer.backdrop.padding} min={0} max={500} onChange={(v) => v >= 0 && onChange({ backdrop: { ...layer.backdrop!, padding: Math.round(v) } }, key('backdrop-padding'))} unit="px" />
+              <p className="muted small wide">O tamanho da forma é o tamanho da camada (campos de largura e altura ou as alças no palco). Quadrado e círculo usam o menor lado.</p>
             </>
           )}
         </Section>
@@ -440,6 +475,16 @@ export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTempla
           </>
         )}
         <p className="muted small wide">A saída termina no fim do tempo da camada.</p>
+        {hasAnimation(layer) && (
+          <button
+            type="button"
+            className="mini wide"
+            title="Tira a entrada, a saída e os keyframes desta camada (também no menu de contexto)"
+            onClick={() => onChange({ enter: null, exit: null, keyframes: [], ...(layer.type === 'text' ? { animateBy: 'none' } : {}) }, key('clear-anim'))}
+          >
+            Limpar animações
+          </button>
+        )}
       </Section>
 
       <Section title="Tempo em tela">

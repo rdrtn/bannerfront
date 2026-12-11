@@ -566,6 +566,20 @@ describe.skipIf(!TEST_DATABASE_URL)('templates e campanhas (precisa de TEST_DATA
       expect(mv3.json().campaign.fields.ctaMove).toEqual({});
       expect(byId(await docOf(designer, mvBill.id)).cta).toMatchObject({ label: 'AAA', y: plain.y });
 
+      // Logotipo (tamanho e posição), texto de chamada (posição) e ajuste da imagem, por formato.
+      const adj = (await newCampaign(operacional, clientId, logoId, { packId }, { logoAdjust: { billboard: { dx: 8, dy: 0, scale: 1.5 } }, headlineMove: { billboard: { dx: 0, dy: 6 } }, framing: { billboard: { x: 0.5, y: 0.5, zoom: 1, fit: 'contain' } } })).json();
+      const plainDoc = byId(await docOf(designer, ref.creatives[0].id));
+      const adjDoc = byId(await docOf(designer, adj.creatives[0].id));
+      expect(adj.campaign.fields.logoAdjust).toEqual({ billboard: { dx: 8, dy: 0, scale: 1.5 } });
+      expect(adjDoc.logo.width).toBeCloseTo(plainDoc.logo.width * 1.5, 0);
+      expect(adjDoc.chamada.y).toBe(plainDoc.chamada.y + 6);
+      expect(adjDoc.foto.fit).toBe('contain');
+      // Na edição vale a razão: de 1,5 para 3 dobra o tamanho que o banner tem.
+      const adj2 = await upload(operacional, 'PUT', `/api/campaigns/${adj.campaign.id}`, { payload: JSON.stringify({ logoAdjust: { billboard: { dx: 8, dy: 0, scale: 3 } } }) });
+      expect(adj2.statusCode).toBe(200);
+      expect(byId(await docOf(designer, adj.creatives[0].id)).logo.width).toBeCloseTo(plainDoc.logo.width * 3, 0);
+      expect((await newCampaign(operacional, clientId, logoId, { packId }, { logoAdjust: { billboard: { dx: 0, dy: 0, scale: 9 } } })).statusCode).toBe(400);
+
       // Foto nova: todo enquadramento volta ao padrão do template.
       const photo = await upload(operacional, 'PUT', `/api/campaigns/${id}`, { payload: JSON.stringify({}) }, { name: 'nova.jpg', data: await jpg(640, 320), field: 'hero' });
       expect(photo.statusCode).toBe(200);

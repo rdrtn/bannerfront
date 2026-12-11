@@ -7,6 +7,9 @@ import {
   HERO_MIN,
   heroQuality,
   heroScale,
+  isLogoAdjusted,
+  type LogoAdjust,
+  NO_LOGO_ADJUST,
   normalizeSlides,
   panHeroFocus,
   textFitters,
@@ -125,6 +128,8 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
   const [heroError, setHeroError] = useState<string | null>(null);
   const [framing, setFraming] = useState<Record<string, Framing>>({});
   const [move, setMove] = useState<Record<string, { dx: number; dy: number }>>({});
+  const [headMove, setHeadMove] = useState<Record<string, { dx: number; dy: number }>>({});
+  const [logoAdj, setLogoAdj] = useState<Record<string, LogoAdjust>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<string>('');
@@ -227,6 +232,8 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
         hero: heroSlot,
         heroFraming,
         ctaMove: move[source.formatId] ?? { dx: 0, dy: 0 },
+        headlineMove: headMove[source.formatId] ?? null,
+        logoAdjust: logoAdj[source.formatId] ?? null,
       };
       const fit = textFitters(doc, doc, fonts, [], source.label);
       const applied = applyCampaignFields(doc, fields, fit);
@@ -236,7 +243,7 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
       const assetSrc = (id: string) => localAssets[id] ?? (id in doc.assets ? assetUrl(source.projectId, id) : null);
       return { source, doc: applied.doc, assetSrc, usesHero: applied.applied['hero-image'] > 0 || doc.layers.some((l) => l.visible && l.templateSlot === 'hero-image') };
     });
-  }, [baseDocs, fonts, headline, ctaText, logo, logoFile, logoVariant, hero, framing, move]);
+  }, [baseDocs, fonts, headline, ctaText, logo, logoFile, logoVariant, hero, framing, move, headMove, logoAdj]);
 
   const current = previews?.find((p) => p.source.formatId === tab) ?? null;
   const heroLayer = current?.doc.layers.find((l): l is Extract<Layer, { type: 'image' }> => l.type === 'image' && l.visible && l.templateSlot === 'hero-image') ?? null;
@@ -255,6 +262,11 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
   const setMoveFor = (formatId: string, m: { dx: number; dy: number }) => setMove((cur) => ({ ...cur, [formatId]: m }));
 
   const setFramingFor = (formatId: string, f: Framing) => setFraming((cur) => ({ ...cur, [formatId]: f }));
+  const headMoveNow = (current && headMove[current.source.formatId]) || { dx: 0, dy: 0 };
+  const logoAdjNow = (current && logoAdj[current.source.formatId]) || NO_LOGO_ADJUST;
+  const heroFit = heroFraming?.fit ?? 'cover';
+  const hasHeadline = !!current?.doc.layers.some((l) => l.visible && l.templateSlot === 'headline');
+  const hasLogoSlot = !!current?.doc.layers.some((l) => l.visible && l.templateSlot === 'logo');
 
   // Arrastar a imagem no preview: mexe no foco do formato aberto.
   const drag = useRef<{ x: number; y: number; framing: Framing } | null>(null);
@@ -333,6 +345,8 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
         logoVariant,
         framing,
         ctaMove: move,
+        headlineMove: Object.fromEntries(Object.entries(headMove).filter(([, m]) => m.dx || m.dy)),
+        logoAdjust: Object.fromEntries(Object.entries(logoAdj).filter(([, a]) => isLogoAdjusted(a))),
       };
       form.set('payload', JSON.stringify(payload));
       if (hero) form.set('hero', hero.file);
@@ -455,7 +469,7 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
               <>
                 <div className="studio-stage" style={{ width: displayWidth }}>
                   <BannerFrame doc={current.doc} fonts={fonts} assetSrc={current.assetSrc} displayWidth={displayWidth} playing={playing} debounceMs={90} />
-                  {heroLayer && heroFraming && heroDims && !playing && (
+                  {heroLayer && heroFraming && heroDims && !playing && heroFit === 'cover' && (
                     <div
                       className="hero-drag"
                       title="Arraste para reposicionar a imagem de chamada"
@@ -519,18 +533,74 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
                     <button type="button" onClick={() => setMoveFor(current.source.formatId, { dx: 0, dy: 0 })} disabled={!ctaMoveNow.dx && !ctaMoveNow.dy}>Voltar à posição do template</button>
                   </div>
                 )}
+                {hasLogoSlot && (
+                  <div className="framing">
+                    <strong className="small">Logotipo ({current.source.label})</strong>
+                    <p className="muted small" style={{ margin: '.1rem 0 .4rem' }}>Alguns logotipos ficam menores aplicados do que o espaço do template: aumente aqui e acerte a posição. Cada formato tem o seu ajuste.</p>
+                    <label className="f-inline">
+                      Tamanho
+                      <input
+                        type="range"
+                        min={20}
+                        max={Math.max(300, Math.round(logoAdjNow.scale * 100))}
+                        step={1}
+                        value={Math.round(logoAdjNow.scale * 100)}
+                        onChange={(e) => setLogoAdj((cur) => ({ ...cur, [current.source.formatId]: { ...logoAdjNow, scale: Number(e.target.value) / 100 } }))}
+                      />
+                      <span className="small">{Math.round(logoAdjNow.scale * 100)}%</span>
+                    </label>
+                    <MoveSliders
+                      canvas={current.doc.canvas}
+                      value={logoAdjNow}
+                      onChange={(m) => setLogoAdj((cur) => ({ ...cur, [current.source.formatId]: { ...logoAdjNow, ...m } }))}
+                    />
+                    <button type="button" onClick={() => setLogoAdj((cur) => ({ ...cur, [current.source.formatId]: NO_LOGO_ADJUST }))} disabled={!isLogoAdjusted(logoAdjNow)}>Voltar ao logotipo do template</button>
+                  </div>
+                )}
+                {hasHeadline && (
+                  <div className="framing">
+                    <strong className="small">Posição do texto de chamada ({current.source.label})</strong>
+                    <MoveSliders canvas={current.doc.canvas} value={headMoveNow} onChange={(m) => setHeadMove((cur) => ({ ...cur, [current.source.formatId]: m }))} />
+                    <button type="button" onClick={() => setHeadMove((cur) => ({ ...cur, [current.source.formatId]: { dx: 0, dy: 0 } }))} disabled={!headMoveNow.dx && !headMoveNow.dy}>Voltar à posição do template</button>
+                  </div>
+                )}
                 {heroLayer && heroFraming && heroDims ? (
                   <div className="framing">
                     <strong className="small">Enquadramento da imagem de chamada ({current.source.label})</strong>
-                    <p className="muted small" style={{ margin: '.1rem 0 .4rem' }}>Arraste a imagem no banner para reposicionar e use a aproximação para aumentar. Cada formato tem o seu.</p>
+                    <p className="muted small" style={{ margin: '.1rem 0 .4rem' }}>Arraste a imagem no banner (ou use os controles abaixo) para reposicionar, aumente com a aproximação ou escolha como ela ocupa a área. Cada formato tem o seu.</p>
                     <label className="f-inline">
-                      Aproximação
-                      <input type="range" min={1} max={5} step={0.05} value={heroFraming.zoom} onChange={(e) => setFramingFor(current.source.formatId, { ...heroFraming, zoom: Number(e.target.value) })} />
-                      <span className="small">{heroFraming.zoom.toFixed(2).replace('.', ',')}×</span>
+                      Ajuste
+                      <select value={heroFit} onChange={(e) => setFramingFor(current.source.formatId, { ...heroFraming, fit: e.target.value as 'cover' | 'contain' | 'fill' })}>
+                        <option value="cover">Preencher (recorta)</option>
+                        <option value="contain">Caber inteira</option>
+                        <option value="fill">Esticar</option>
+                      </select>
                     </label>
-                    {!canPan && <p className="muted small" style={{ margin: '.1rem 0' }}>A foto já ocupa toda a área da imagem neste formato e não tem para onde andar. Aumente a aproximação para poder arrastar.</p>}
-                    <button type="button" onClick={() => setFramingFor(current.source.formatId, { ...heroFraming, x: 0.5, y: 0.5 })}>Centralizar</button>
-                    {quality?.warn && (
+                    {heroFit === 'cover' && (
+                      <>
+                        <label className="f-inline">
+                          Aproximação
+                          <input type="range" min={1} max={5} step={0.05} value={heroFraming.zoom} onChange={(e) => setFramingFor(current.source.formatId, { ...heroFraming, zoom: Number(e.target.value) })} />
+                          <span className="small">{heroFraming.zoom.toFixed(2).replace('.', ',')}×</span>
+                        </label>
+                        <label className="f-inline">
+                          Horizontal
+                          <input type="range" min={0} max={100} step={1} value={Math.round(heroFraming.x * 100)} onChange={(e) => setFramingFor(current.source.formatId, { ...heroFraming, x: Number(e.target.value) / 100 })} />
+                          <span className="small">{Math.round(heroFraming.x * 100)}%</span>
+                        </label>
+                        <label className="f-inline">
+                          Vertical
+                          <input type="range" min={0} max={100} step={1} value={Math.round(heroFraming.y * 100)} onChange={(e) => setFramingFor(current.source.formatId, { ...heroFraming, y: Number(e.target.value) / 100 })} />
+                          <span className="small">{Math.round(heroFraming.y * 100)}%</span>
+                        </label>
+                        {!canPan && <p className="muted small" style={{ margin: '.1rem 0' }}>A foto já ocupa toda a área da imagem neste formato e não tem para onde andar. Aumente a aproximação para poder reposicionar.</p>}
+                      </>
+                    )}
+                    <div className="row" style={{ marginBottom: 0 }}>
+                      <button type="button" onClick={() => setFramingFor(current.source.formatId, { ...heroFraming, x: 0.5, y: 0.5 })}>Centralizar</button>
+                      <button type="button" onClick={() => setFraming((cur) => { const { [current.source.formatId]: _drop, ...rest } = cur; return rest; })} disabled={!framing[current.source.formatId]}>Voltar ao enquadramento do template</button>
+                    </div>
+                    {heroFit === 'cover' && quality?.warn && (
                       <p className="warn small" style={{ margin: '.4rem 0 0' }}>
                         ⚠ A imagem está ampliada {quality.scale.toFixed(1).replace('.', ',')}× sobre o tamanho original e pode perder nitidez. Use uma imagem maior ou diminua a aproximação.
                       </p>
@@ -545,5 +615,25 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
         )}
       </div>
     </form>
+  );
+}
+
+/** Dois controles de posição (horizontal e vertical) em pixels do banner, a partir de onde o template deixou o elemento. */
+function MoveSliders({ canvas, value, onChange }: { canvas: { width: number; height: number }; value: { dx: number; dy: number }; onChange(m: { dx: number; dy: number }): void }) {
+  const sign = (n: number) => `${n > 0 ? '+' : ''}${n} px`;
+  const range = (size: number, v: number) => ({ min: Math.min(-Math.round(size / 2), v), max: Math.max(Math.round(size / 2), v) });
+  return (
+    <>
+      <label className="f-inline">
+        Horizontal
+        <input type="range" {...range(canvas.width, value.dx)} step={1} value={value.dx} onChange={(e) => onChange({ dx: Number(e.target.value), dy: value.dy })} />
+        <span className="small">{sign(value.dx)}</span>
+      </label>
+      <label className="f-inline">
+        Vertical
+        <input type="range" {...range(canvas.height, value.dy)} step={1} value={value.dy} onChange={(e) => onChange({ dx: value.dx, dy: Number(e.target.value) })} />
+        <span className="small">{sign(value.dy)}</span>
+      </label>
+    </>
   );
 }

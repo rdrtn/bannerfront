@@ -1,3 +1,4 @@
+import { ToolIcon } from './ToolIcon';
 import {
   BORDER_MAX_WIDTH,
   checkProject,
@@ -231,7 +232,7 @@ export function PlaybackBar(p: PlaybackBarProps) {
   const pass = Math.max(1000, projectPassDurationMs(p.doc));
   return (
     <div className="tl-head">
-      <button className="primary" onClick={p.onPlay}>{p.playing ? 'Pausar' : 'Reproduzir'}</button>
+      <button className="primary play-btn" onClick={p.onPlay}><ToolIcon name={p.playing ? 'pause' : 'play'} />{p.playing ? 'Pausar' : 'Reproduzir'}</button>
       <input
         type="range"
         min={0}

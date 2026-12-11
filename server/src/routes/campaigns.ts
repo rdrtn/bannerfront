@@ -61,6 +61,10 @@ interface StoredFields {
   framing?: Record<string, Framing>;
   /** Ajuste fino da posição do botão em cada formato (pixels a partir de onde o template o deixou). */
   ctaMove?: Record<string, { dx: number; dy: number }>;
+  /** Ajuste fino da posição do texto de chamada em cada formato. */
+  headlineMove?: Record<string, { dx: number; dy: number }>;
+  /** Tamanho (multiplicador) e posição do logotipo em cada formato. */
+  logoAdjust?: Record<string, { dx: number; dy: number; scale: number }>;
 }
 
 interface CreativeRow {
@@ -95,9 +99,11 @@ const CAMPAIGN_SELECT = `SELECT c.id, c.name, c.media, c.subject, c.client_id, c
 
 const chars = (text: string) => Array.from(text).length;
 
-const framingSchema = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), zoom: z.number().min(1).max(5) });
+const framingSchema = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), zoom: z.number().min(1).max(5), fit: z.enum(['cover', 'contain', 'fill']).optional() });
 
 const moveSchema = z.object({ dx: z.number().int().min(-3000).max(3000), dy: z.number().int().min(-3000).max(3000) });
+
+const logoAdjustSchema = moveSchema.extend({ scale: z.number().min(0.2).max(5) });
 
 const fieldSchemas = {
   headline: z
@@ -113,6 +119,8 @@ const fieldSchemas = {
   subject: z.string().trim().min(1, 'Informe o assunto.').max(120),
   framing: z.record(z.string(), framingSchema),
   ctaMove: z.record(z.string(), moveSchema),
+  headlineMove: z.record(z.string(), moveSchema),
+  logoAdjust: z.record(z.string(), logoAdjustSchema),
 };
 
 const payloadSchema = z.object({
@@ -129,6 +137,8 @@ const payloadSchema = z.object({
   subject: fieldSchemas.subject.optional(),
   framing: fieldSchemas.framing.optional(),
   ctaMove: fieldSchemas.ctaMove.optional(),
+  headlineMove: fieldSchemas.headlineMove.optional(),
+  logoAdjust: fieldSchemas.logoAdjust.optional(),
 });
 
 const updatePayloadSchema = z
@@ -141,6 +151,8 @@ const updatePayloadSchema = z
     subject: fieldSchemas.subject,
     framing: fieldSchemas.framing,
     ctaMove: fieldSchemas.ctaMove,
+    headlineMove: fieldSchemas.headlineMove,
+    logoAdjust: fieldSchemas.logoAdjust,
   })
   .partial();
 
@@ -290,6 +302,8 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
         : null,
       framing: c.fields.framing ?? {},
       ctaMove: c.fields.ctaMove ?? {},
+      headlineMove: c.fields.headlineMove ?? {},
+      logoAdjust: c.fields.logoAdjust ?? {},
     },
     createdAt: c.created_at.toISOString(),
     updatedAt: c.updated_at.toISOString(),
@@ -363,7 +377,7 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
     const input = parsed.data;
     if (!!input.packId === !!input.templateId) return reply.code(400).send(bad('Escolha o template.'));
 
-    const client = await pool.query<{ id: string; name: string }>('SELECT id, name FROM clients WHERE id = $1', [input.clientId]);
+    const client = await pool.query<{ id: string; name: string }>("SELECT id, name FROM clients WHERE id = $1 AND kind = 'client'", [input.clientId]);
     if (!client.rows[0]) return reply.code(400).send(bad('Cliente não encontrado.'));
     const clientName = client.rows[0].name;
 
@@ -403,6 +417,8 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
       hero: null,
       framing: {},
       ctaMove: {},
+      headlineMove: {},
+      logoAdjust: {},
     };
 
     // Imagem principal (obrigatória).
@@ -412,6 +428,8 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
     fields.hero = hero.field;
     for (const [formatId, framing] of Object.entries(input.framing ?? {})) if (templates.has(formatId)) fields.framing![formatId] = framing;
     for (const [formatId, move] of Object.entries(input.ctaMove ?? {})) if (templates.has(formatId) && (move.dx || move.dy)) fields.ctaMove![formatId] = move;
+    for (const [formatId, move] of Object.entries(input.headlineMove ?? {})) if (templates.has(formatId) && (move.dx || move.dy)) fields.headlineMove![formatId] = move;
+    for (const [formatId, adj] of Object.entries(input.logoAdjust ?? {})) if (templates.has(formatId) && (adj.dx || adj.dy || adj.scale !== 1)) fields.logoAdjust![formatId] = adj;
 
     const campaignId = randomUUID();
     const createdProjects: string[] = [];
@@ -487,7 +505,13 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
     if (!parsed.success) return reply.code(400).send(bad(parsed.error.issues[0]?.message ?? 'Dados inválidos.'));
     const input = parsed.data;
 
-    const next: StoredFields = { ...campaign.fields, framing: { ...(campaign.fields.framing ?? {}) }, ctaMove: { ...(campaign.fields.ctaMove ?? {}) } };
+    const next: StoredFields = {
+      ...campaign.fields,
+      framing: { ...(campaign.fields.framing ?? {}) },
+      ctaMove: { ...(campaign.fields.ctaMove ?? {}) },
+      headlineMove: { ...(campaign.fields.headlineMove ?? {}) },
+      logoAdjust: { ...(campaign.fields.logoAdjust ?? {}) },
+    };
     const changed: CampaignFields = {};
     if (input.headline !== undefined) {
       next.headline = input.headline;
@@ -535,6 +559,23 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
       if (move.dx || move.dy) next.ctaMove![formatId] = move;
       else delete next.ctaMove![formatId];
     }
+    const headlineDelta = new Map<string, { dx: number; dy: number }>();
+    for (const [formatId, move] of Object.entries(input.headlineMove ?? {})) {
+      if (!known.has(formatId)) continue;
+      const old = campaign.fields.headlineMove?.[formatId] ?? { dx: 0, dy: 0 };
+      headlineDelta.set(formatId, { dx: move.dx - old.dx, dy: move.dy - old.dy });
+      if (move.dx || move.dy) next.headlineMove![formatId] = move;
+      else delete next.headlineMove![formatId];
+    }
+    // O tamanho do logotipo também é aplicado sobre o que o banner já tem: vale a razão entre o novo e o antigo.
+    const logoDelta = new Map<string, { dx: number; dy: number; scale: number }>();
+    for (const [formatId, adj] of Object.entries(input.logoAdjust ?? {})) {
+      if (!known.has(formatId)) continue;
+      const old = campaign.fields.logoAdjust?.[formatId] ?? { dx: 0, dy: 0, scale: 1 };
+      logoDelta.set(formatId, { dx: adj.dx - old.dx, dy: adj.dy - old.dy, scale: Math.round((adj.scale / old.scale) * 10_000) / 10_000 });
+      if (adj.dx || adj.dy || adj.scale !== 1) next.logoAdjust![formatId] = adj;
+      else delete next.logoAdjust![formatId];
+    }
 
     const warnings: string[] = [];
     for (const creative of creatives) {
@@ -554,7 +595,11 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
       // Enquadramento: o que foi escolhido neste formato; foto nova sem escolha volta ao padrão do template.
       const chosen = next.framing![creative.format_id];
       const heroFraming = chosen ?? (changed.hero ? templateFraming(base) : null);
-      const applied = applyCampaignFields(doc, { ...changed, heroFraming, ctaMove: moveDelta.get(creative.format_id) ?? null }, fitters);
+      const applied = applyCampaignFields(
+        doc,
+        { ...changed, heroFraming, ctaMove: moveDelta.get(creative.format_id) ?? null, headlineMove: headlineDelta.get(creative.format_id) ?? null, logoAdjust: logoDelta.get(creative.format_id) ?? null },
+        fitters,
+      );
       for (const slot of applied.missing.filter((m) => m !== 'hero-image')) warnings.push(`${label}: este banner não usa o campo “${SLOT_NAMES[slot]}”, então ele foi ignorado.`);
       warnings.push(...overflow);
       await pool.query(
@@ -569,7 +614,7 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
       JSON.stringify(next),
       subject,
     ]);
-    await audit(pool, request.user!.id, 'campaign_updated', 'campaign', campaign.id, { fields: [...Object.keys(changed), ...(input.framing ? ['framing'] : []), ...(input.ctaMove ? ['ctaMove'] : [])] });
+    await audit(pool, request.user!.id, 'campaign_updated', 'campaign', campaign.id, { fields: [...Object.keys(changed), ...(input.framing ? ['framing'] : []), ...(input.ctaMove ? ['ctaMove'] : []), ...(input.headlineMove ? ['headlineMove'] : []), ...(input.logoAdjust ? ['logoAdjust'] : [])] });
     return { ...(await detail((await loadCampaign(campaign.id))!, true)), warnings };
   });
 
@@ -667,5 +712,5 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
 }
 
 function toCampaignFields(f: StoredFields, formatId: string): CampaignFields {
-  return { headline: f.headline ?? null, ctaText: f.ctaText ?? null, logo: f.logo ?? null, hero: f.hero ?? null, heroFraming: f.framing?.[formatId] ?? null, ctaMove: f.ctaMove?.[formatId] ?? null };
+  return { headline: f.headline ?? null, ctaText: f.ctaText ?? null, logo: f.logo ?? null, hero: f.hero ?? null, heroFraming: f.framing?.[formatId] ?? null, ctaMove: f.ctaMove?.[formatId] ?? null, headlineMove: f.headlineMove?.[formatId] ?? null, logoAdjust: f.logoAdjust?.[formatId] ?? null };
 }

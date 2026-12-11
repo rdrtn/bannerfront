@@ -129,12 +129,12 @@ export function Templates() {
             {data.packs.length === 0 ? (
               <p className="muted">Nenhum pacote ainda.</p>
             ) : (
-              <table>
+              <table className="tpl-table">
                 <thead><tr><th>Nome</th><th>Situação</th><th>Formatos</th><th>Atualizado</th><th /></tr></thead>
                 <tbody>
                   {data.packs.map((p) => (
                     <tr key={p.id}>
-                      <td>{p.name}</td>
+                      <td className="name-cell" title={p.name}>{p.name}</td>
                       <td><Status complete={p.status.complete} label={p.status.label} /></td>
                       <td>
                         {p.formats.map((f) => (
@@ -163,12 +163,12 @@ export function Templates() {
             {data.avulsos.length === 0 ? (
               <p className="muted">Nenhum template avulso ainda.</p>
             ) : (
-              <table>
+              <table className="tpl-table">
                 <thead><tr><th>Nome</th><th>Situação</th><th>Formato</th><th>Atualizado</th><th /></tr></thead>
                 <tbody>
                   {data.avulsos.map((t) => (
                     <tr key={t.id}>
-                      <td><Link to={`/animacoes/${t.id}`}>{t.name}</Link></td>
+                      <td className="name-cell" title={t.name}><Link to={`/animacoes/${t.id}`}>{t.name}</Link></td>
                       <td><Status complete={t.complete} label={t.label} /></td>
                       <td>{t.width}x{t.height}</td>
                       <td>{fmtDate(t.updatedAt)}</td>

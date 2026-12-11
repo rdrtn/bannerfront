@@ -15,7 +15,7 @@ import { Creatives, NewCreative } from './pages/Creatives';
 import { CampaignDetail } from './pages/CampaignDetail';
 import { Templates } from './pages/Templates';
 import { Banners } from './pages/Banners';
-import { Clients } from './pages/Clients';
+import { Clients, Programs } from './pages/Clients';
 import { Editor } from './editor/Editor';
 
 /** Os endereços antigos (/criativos) agora são /criativos-rapidos. */
@@ -60,6 +60,7 @@ export function App() {
         <Route path="sistema" element={<SystemLayout />}>
           <Route index element={<Navigate to="/sistema/fontes" replace />} />
           <Route path="fontes" element={<Guard permission="fonts:read"><Fonts /></Guard>} />
+          <Route path="programas" element={<Guard permission="programs:read"><Programs /></Guard>} />
           <Route path="banners" element={<Guard permission="system:manage"><Banners /></Guard>} />
           <Route path="geral" element={<Guard permission="system:manage"><System /></Guard>} />
           <Route path="usuarios" element={<Guard permission="users:manage"><Users /></Guard>} />

@@ -185,7 +185,7 @@ export function registerProjectRoutes(app: FastifyInstance, { pool, config }: Ap
     let clientId: string | null = null;
     let clientName = body.data.client?.trim() || null;
     if (body.data.clientId) {
-      const found = await pool.query<{ name: string }>('SELECT name FROM clients WHERE id = $1', [body.data.clientId]);
+      const found = await pool.query<{ name: string }>("SELECT name FROM clients WHERE id = $1 AND kind = 'client'", [body.data.clientId]);
       if (!found.rows[0]) return reply.code(400).send({ error: 'invalid_request', message: 'Cliente não encontrado.' });
       clientId = body.data.clientId;
       clientName = found.rows[0].name;

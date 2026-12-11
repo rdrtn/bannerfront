@@ -147,3 +147,49 @@ describe('applyCampaignFields', () => {
     expect(r.missing).toEqual(['cta-text']);
   });
 });
+
+describe('ajustes por formato: logotipo, texto de chamada e enquadramento', () => {
+  const get = (d: ProjectDocument, id: string) => d.layers.find((l) => l.id === id)!;
+
+  it('logoAdjust muda o tamanho em volta do centro e desloca, sem sair do banner', () => {
+    const t = template();
+    const logo = get(t, 'logo1');
+    Object.assign(logo, { x: 100, y: 60, width: 100, height: 40 });
+    const r = applyCampaignFields(t, { logoAdjust: { dx: 10, dy: 5, scale: 1.5 } });
+    const out = get(r.doc, 'logo1');
+    expect(out.width).toBe(150);
+    expect(out.height).toBe(60);
+    // centro antigo (150, 80) + deslocamento (10, 5)
+    expect(out.x + out.width / 2).toBeCloseTo(160, 5);
+    expect(out.y + out.height / 2).toBeCloseTo(85, 5);
+    expect(r.applied.logo).toBe(1);
+
+    Object.assign(get(t, 'logo1'), { x: 0, y: 0 });
+    const edge = get(applyCampaignFields(t, { logoAdjust: { dx: -500, dy: -500, scale: 1 } }).doc, 'logo1');
+    expect([edge.x, edge.y]).toEqual([0, 0]);
+  });
+
+  it('logoAdjust neutro não conta como campo preenchido', () => {
+    expect(applyCampaignFields(template(), { logoAdjust: { dx: 0, dy: 0, scale: 1 } }).applied.logo).toBe(0);
+  });
+
+  it('headlineMove desloca a chamada e a deixa dentro do banner; junto com o texto novo', () => {
+    const t = template();
+    Object.assign(get(t, 'title'), { x: 20, y: 30 });
+    const moved = get(applyCampaignFields(t, { headline: 'Oi', headlineMove: { dx: 7, dy: -4 } }).doc, 'title') as Extract<Layer, { type: 'text' }>;
+    expect(moved.text).toBe('Oi');
+    expect([moved.x, moved.y]).toEqual([27, 26]);
+    const far = get(applyCampaignFields(t, { headlineMove: { dx: 9999, dy: 9999 } }).doc, 'title');
+    expect(far.x + far.width).toBe(t.canvas.width);
+    expect(far.y + far.height).toBe(t.canvas.height);
+  });
+
+  it('o enquadramento carrega o ajuste da imagem (preencher, caber inteira, esticar)', () => {
+    const t = template();
+    const contain = get(applyCampaignFields(t, { heroFraming: { x: 0.2, y: 0.8, zoom: 1, fit: 'contain' } }).doc, 'hero') as Extract<Layer, { type: 'image' }>;
+    expect(contain).toMatchObject({ fit: 'contain', focus: { x: 0.2, y: 0.8 } });
+    const cover = get(applyCampaignFields(t, { heroFraming: { x: 0.5, y: 0.5, zoom: 2 } }).doc, 'hero') as Extract<Layer, { type: 'image' }>;
+    expect(cover.fit).toBe('cover');
+  });
+});
+

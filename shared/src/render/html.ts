@@ -148,7 +148,32 @@ function buttonMarkup(layer: Extract<Layer, { type: 'button' }>, font: OutlineFo
   return `${svgOpen(layer.width, layer.height)}<rect width="${num(layer.width)}" height="${num(layer.height)}"${r > 0 ? ` rx="${num(r)}"` : ''}${svgPaint('fill', layer.fill)}/>${label}</svg>`;
 }
 
+/** Geometria do fundo do logotipo: a caixa da forma dentro da camada e a área onde a imagem fica. */
+export function backdropGeometry(layer: Extract<Layer, { type: 'image' }>): { shape: { x: number; y: number; w: number; h: number }; image: { x: number; y: number; w: number; h: number }; round: boolean } | null {
+  const b = layer.backdrop;
+  if (!b) return null;
+  const equal = b.shape === 'square' || b.shape === 'circle';
+  const side = Math.min(layer.width, layer.height);
+  const w = equal ? side : layer.width;
+  const h = equal ? side : layer.height;
+  const x = (layer.width - w) / 2;
+  const y = (layer.height - h) / 2;
+  const pad = Math.min(b.padding, Math.max(0, Math.min(w, h) / 2 - 1));
+  return { shape: { x, y, w, h }, image: { x: x + pad, y: y + pad, w: Math.max(1, w - pad * 2), h: Math.max(1, h - pad * 2) }, round: b.shape === 'ellipse' || b.shape === 'circle' };
+}
+
 function imageMarkup(layer: Extract<Layer, { type: 'image' }>, src: string): string {
+  const geo = backdropGeometry(layer);
+  if (geo && layer.backdrop) {
+    const { shape: sh, image: im } = geo;
+    const form = geo.round
+      ? `<ellipse cx="${num(sh.x + sh.w / 2)}" cy="${num(sh.y + sh.h / 2)}" rx="${num(sh.w / 2)}" ry="${num(sh.h / 2)}"${svgPaint('fill', layer.backdrop.color)}/>`
+      : `<rect x="${num(sh.x)}" y="${num(sh.y)}" width="${num(sh.w)}" height="${num(sh.h)}"${svgPaint('fill', layer.backdrop.color)}/>`;
+    return (
+      `<div style="position:relative;width:100%;height:100%">${svgOpen(layer.width, layer.height)}${form}</svg>` +
+      `<img src="${escapeHtml(src)}" alt="" style="position:absolute;left:${num(im.x)}px;top:${num(im.y)}px;width:${num(im.w)}px;height:${num(im.h)}px;object-fit:contain"></div>`
+    );
+  }
   const position = `${num(layer.focus.x * 100)}% ${num(layer.focus.y * 100)}%`;
   const zoom = layer.fit === 'cover' ? (layer.zoom ?? 1) : 1;
   const img = `<img src="${escapeHtml(src)}" alt="" style="width:100%;height:100%;object-fit:${layer.fit};object-position:${position}${zoom > 1 ? `;transform:scale(${num(zoom)});transform-origin:${position}` : ''}">`;

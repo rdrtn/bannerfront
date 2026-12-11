@@ -1,6 +1,9 @@
 import {
   adaptClipToFormat,
+  clearAnimations,
   copyLayers,
+  duplicateToSlides,
+  hasAnimation,
   CTA_SAMPLE,
   defaultHeadlineFontSize,
   defaultSlotBox,
@@ -49,7 +52,7 @@ import {
 } from './ops';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { LeaveDialog } from './LeaveDialog';
-import { LogoPicker } from './LogoPicker';
+import { LogoPicker, type Backdrop } from './LogoPicker';
 import { ExportPanel, LayersPanel, MultiPanel, PlaybackBar, ProjectPanel, Timeline, type ExportReportView, type Meta } from './Panels';
 import { Properties, type FontOption } from './Properties';
 import type { ShapeModelItem } from './ShapeModels';
@@ -158,6 +161,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
   const [nodeEditId, setNodeEditId] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [pickingLogo, setPickingLogo] = useState(false);
+  const [pickingProgram, setPickingProgram] = useState(false);
   const [pickingIcon, setPickingIcon] = useState(false);
 
   // ----- modelos de forma (compartilhados pela equipe) -----
@@ -527,6 +531,46 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
     }
   }
 
+  /** Insere o logotipo de um programa da TV, com (ou sem) uma forma de fundo na mesma camada. */
+  async function insertProgram(logo: ClientLogo, program: ClientItem, variant: LogoVariant, backdrop: Backdrop) {
+    setPickingProgram(false);
+    setMessage(null);
+    try {
+      const r = await api<{ assetId: string; asset: ProjectDocument['assets'][string] }>('POST', `/api/projects/${project.id}/assets/from-logo`, { logoId: logo.id, variant });
+      const base = newLayer(doc, { type: 'image', slideId: currentSlideId, assetId: r.assetId, asset: r.asset });
+      const { width: cw, height: ch } = doc.canvas;
+      // Mede a caixa inteira (logotipo + margem da forma) a 100% e reduz tudo junto até caber no banner.
+      const boxAt = (lw: number, lh: number) => {
+        if (!backdrop) return { width: lw, height: lh, padding: 0 };
+        const round = backdrop.shape === 'ellipse' || backdrop.shape === 'circle';
+        const padding = Math.round(round ? Math.max(lw, lh) * 0.21 : Math.min(lw, lh) * 0.1);
+        const side = Math.max(lw, lh) + padding * 2;
+        const squareLike = backdrop.shape === 'square' || backdrop.shape === 'circle';
+        return { width: squareLike ? side : lw + padding * 2, height: squareLike ? side : lh + padding * 2, padding };
+      };
+      const full = boxAt(r.asset.width, r.asset.height);
+      const scale = Math.min(1, (ch * 0.7) / full.height, (cw * 0.3) / full.width);
+      const lw = Math.max(1, Math.round(r.asset.width * scale));
+      const lh = Math.max(1, Math.round(r.asset.height * scale));
+      const { width, height, padding } = boxAt(lw, lh);
+      const layer: Layer = {
+        ...base,
+        name: /^programa\b/i.test(program.name) ? program.name : `Programa ${program.name}`,
+        fit: 'contain',
+        width,
+        height,
+        x: Math.round(cw * 0.03),
+        y: Math.round(ch * 0.08),
+        templateSlot: null,
+        ...(backdrop ? { backdrop: { shape: backdrop.shape, color: backdrop.color, padding } } : {}),
+      } as Layer;
+      edit((d) => ({ ...d, assets: { ...d.assets, [r.assetId]: r.asset } }));
+      placeLayer(layer);
+    } catch (err) {
+      setMessage({ kind: 'error', text: errorMessage(err) });
+    }
+  }
+
   const addSlideAction = () => {
     const r = addSlide(doc);
     edit(() => r.doc);
@@ -669,27 +713,29 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
     return i >= 0 ? (ordered[i + 1] ?? null) : null;
   };
   const canDuplicateToNext = selectedIds.some((id) => nextSlideOf(doc.layers.find((l) => l.id === id)?.slideId ?? null));
-  const duplicateToNextSlide = () => {
-    let next = doc;
-    const created: string[] = [];
-    const bySlide = new Map<string, string[]>();
-    for (const id of selectedIds) {
-      const sid = doc.layers.find((l) => l.id === id)?.slideId;
-      const dest = nextSlideOf(sid ?? null);
-      if (!dest) continue;
-      bySlide.set(dest.id, [...(bySlide.get(dest.id) ?? []), id]);
-    }
-    for (const [destId, ids] of bySlide) {
-      const r = pasteLayers(next, copyLayers(next, ids), { slideId: destId, offsetPx: 0, makeId: () => uid('l') });
-      next = r.doc;
-      created.push(...r.newIds);
-    }
-    if (created.length === 0) return;
-    edit(() => next);
-    const first = next.layers.find((l) => l.id === created[0]);
+  const duplicateToSlidesOf = (mode: 'next' | 'all') => {
+    const r = duplicateToSlides(doc, selectedIds, mode, () => uid('l'));
+    if (r.newIds.length === 0) return;
+    edit(() => r.doc);
+    const first = r.doc.layers.find((l) => l.id === r.newIds[0]);
     if (first?.slideId) setCurrentSlideId(first.slideId);
-    setSelectedIds(created);
-    toast(`${created.length} camada(s) duplicada(s) na tela seguinte.`);
+    setSelectedIds(r.newIds);
+    toast(`${r.newIds.length} camada(s) duplicada(s) ${mode === 'next' ? 'na tela seguinte' : 'nas outras telas'}, sem animações.`);
+  };
+  const duplicateToNextSlide = () => duplicateToSlidesOf('next');
+  const hasManySlides = doc.slides.length > 1;
+  const canClearAnimations = selectedIds.some((id) => {
+    const l = doc.layers.find((x) => x.id === id);
+    return !!l && hasAnimation(l);
+  });
+  const clearSelectedAnimations = () => {
+    const count = selectedIds.filter((id) => {
+      const l = doc.layers.find((x) => x.id === id);
+      return !!l && hasAnimation(l);
+    }).length;
+    if (count === 0) return;
+    edit((d) => clearAnimations(d, selectedIds));
+    toast(`Animações removidas de ${count} camada(s).`);
   };
 
   const copySelected = () => {
@@ -864,6 +910,8 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
           ]
         : []),
       { label: 'Duplicar para a próxima tela', disabled: !canDuplicateToNext, onClick: duplicateToNextSlide },
+      ...(hasManySlides ? [{ label: 'Duplicar para todas as telas', disabled: !selectedIds.some((id) => !!doc.layers.find((l) => l.id === id)?.slideId), onClick: () => duplicateToSlidesOf('all') }] : []),
+      { label: 'Limpar animações', disabled: !canClearAnimations, onClick: clearSelectedAnimations },
       ...(targets.length === 1 ? [{ label: 'Renomear', onClick: () => setRenamingId(targets[0]!.id) }] : []),
       { separator: true },
       { label: 'Copiar estilo', hint: 'Ctrl+Alt+C', disabled: targets.length !== 1, onClick: () => copyStyle(false) },
@@ -1023,7 +1071,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
         target.tagName === 'TEXTAREA' ||
         target.tagName === 'SELECT' ||
         (target.tagName === 'INPUT' && !['checkbox', 'radio', 'range', 'button'].includes(input.type));
-      if (textEntry || pickingLogo || pickingIcon || editingId || target.closest('.modal, .color-pop')) return;
+      if (textEntry || pickingLogo || pickingProgram || pickingIcon || editingId || target.closest('.modal, .color-pop')) return;
       e.preventDefault();
       if (e.repeat) return;
       // Botão, caixa de marcação ou barra de tempo com foco: tira o foco para o espaço não acionar o controle também.
@@ -1031,7 +1079,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
       togglePlay();
       return;
     }
-    if (typing || pickingLogo || pickingIcon) return;
+    if (typing || pickingLogo || pickingProgram || pickingIcon) return;
     if (mod && key === 'z') {
       e.preventDefault();
       if (e.shiftKey) h.redo();
@@ -1148,6 +1196,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
                     <AddButton accent icon="logo" onClick={() => void addField('logo')} title="Placeholder do logotipo: o logotipo do cliente entra aqui">Logotipo</AddButton>
                     <AddButton accent icon="hero" onClick={() => void addField('hero-image')} title="Placeholder da imagem de chamada: a foto enviada na hora de criar o banner entra aqui">Chamada</AddButton>
                     <AddButton icon="image" onClick={() => fileInput.current?.click()} title="Envia uma imagem (PNG, JPG ou WebP)">Imagem</AddButton>
+                    <AddButton icon="program" onClick={() => setPickingProgram(true)} title="Insere o logotipo de um programa da TV, com forma de fundo opcional">Programa</AddButton>
                   </AddGroup>
                   <AddGroup title="Texto">
                     <AddButton accent icon="headline" onClick={() => void addField('headline')} title="Texto de chamada, já marcado como campo (exemplo de 80 caracteres)">Chamada</AddButton>
@@ -1160,6 +1209,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
                   <AddGroup title="Imagens">
                     <AddButton accent icon="logo" onClick={() => setPickingLogo(true)} title="Insere o logotipo de um cliente cadastrado">Logotipo</AddButton>
                     <AddButton icon="image" onClick={() => fileInput.current?.click()} title="Envia uma imagem (PNG, JPG ou WebP)">Imagem</AddButton>
+                    <AddButton icon="program" onClick={() => setPickingProgram(true)} title="Insere o logotipo de um programa da TV, com forma de fundo opcional">Programa</AddButton>
                   </AddGroup>
                   <AddGroup title="Texto">
                     <AddButton accent icon="headline" onClick={() => addLayer('headline')} title="Texto principal da animação (campo “Chamada” dos templates)">Chamada</AddButton>
@@ -1376,6 +1426,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
         />
       )}
       {pickingLogo && <LogoPicker projectClient={meta.client} onPick={(logo, client, variant) => void insertLogo(logo, client, variant)} onClose={() => setPickingLogo(false)} />}
+      {pickingProgram && <LogoPicker kind="program" projectClient="" onPick={(logo, program, variant, backdrop) => void insertProgram(logo, program, variant, backdrop)} onClose={() => setPickingProgram(false)} />}
     </div>
   );
 }

@@ -178,6 +178,18 @@ const imageLayer = layerBase.extend({
   focus: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }),
   /** Aproximação (1 a 5) em torno do foco, só com `fit: cover`. Ausente = 1. */
   zoom: z.number().min(1).max(5).optional(),
+  /**
+   * Fundo do logotipo (camada "Programa"): uma forma desenhada atrás da imagem, na mesma camada. A caixa da
+   * camada é a da forma; a imagem fica dentro dela, a `padding` px da borda, sem cortar nem deformar.
+   * `square` e `circle` usam o menor lado da caixa (centralizados).
+   */
+  backdrop: z
+    .object({
+      shape: z.enum(['square', 'rect', 'ellipse', 'circle']),
+      color: colorSchema,
+      padding: z.number().min(0).max(500),
+    })
+    .optional(),
 });
 
 const textLayer = layerBase.extend({
@@ -358,6 +370,9 @@ export function resolveBorder(canvas: { border?: CanvasBorder | undefined }): { 
 }
 
 /** Tamanho máximo do HTML editado à mão (em caracteres). */
+export const BACKDROP_SHAPES = ['square', 'rect', 'ellipse', 'circle'] as const;
+export const BACKDROP_LABEL: Record<(typeof BACKDROP_SHAPES)[number], string> = { square: 'Quadrado', rect: 'Retângulo', ellipse: 'Elipse', circle: 'Círculo' };
+
 export const HTML_OVERRIDE_MAX = 600_000;
 
 /**

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type FormEvent } from 'react';
+import type { Permission } from '@bannerfront/shared';
 import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
 import { useCrumbs } from '../Breadcrumb';
@@ -46,7 +47,7 @@ export function availableVariants(logo: ClientLogo): LogoVariant[] {
 }
 
 interface ClientPage {
-  clients: ClientItem[];
+  items: ClientItem[];
   total: number;
   page: number;
   pageSize: number;
@@ -55,9 +56,52 @@ interface ClientPage {
 
 const PAGE_SIZE = 20;
 
-export function Clients() {
+/** Clientes e programas têm a mesma tela (nome + logotipos); o que muda é a rota, as permissões e os textos. */
+interface OwnerSpec {
+  base: string;
+  listKey: 'clients' | 'programs';
+  noun: string;
+  plural: string;
+  write: Permission;
+  delete: Permission;
+  empty: string;
+}
+const CLIENT_SPEC: OwnerSpec = {
+  base: '/api/clients',
+  listKey: 'clients',
+  noun: 'cliente',
+  plural: 'Clientes',
+  write: 'clients:write',
+  delete: 'clients:delete',
+  empty: 'Nenhum cliente cadastrado. Cadastre o cliente e envie os logotipos dele; depois é só escolhê-lo nos Criativos Rápidos ou usar o botão “Logotipo” no editor.',
+};
+const PROGRAM_SPEC: OwnerSpec = {
+  base: '/api/programs',
+  listKey: 'programs',
+  noun: 'programa',
+  plural: 'Programas',
+  write: 'programs:write',
+  delete: 'programs:delete',
+  empty: 'Nenhum programa cadastrado. Cadastre o programa e envie os logotipos dele; depois é só usar o botão “Programa” no editor.',
+};
+const SpecContext = createContext<OwnerSpec>(CLIENT_SPEC);
+
+export const Clients = () => <OwnerPage spec={CLIENT_SPEC} />;
+/** Programas da TV: dentro de Sistema (o título e o caminho vêm da moldura do Sistema). */
+export const Programs = () => <OwnerPage spec={PROGRAM_SPEC} embedded />;
+
+function OwnerPage({ spec, embedded = false }: { spec: OwnerSpec; embedded?: boolean }) {
+  return (
+    <SpecContext.Provider value={spec}>
+      <OwnerList embedded={embedded} />
+    </SpecContext.Provider>
+  );
+}
+
+function OwnerList({ embedded }: { embedded: boolean }) {
+  const spec = useContext(SpecContext);
   const { can } = useAuth();
-  useCrumbs([{ label: 'Clientes' }]);
+  useCrumbs(embedded ? [{ label: 'Sistema', to: '/sistema' }, { label: spec.plural }] : [{ label: spec.plural }]);
   const [data, setData] = useState<ClientPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -69,15 +113,16 @@ export function Clients() {
     try {
       const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
       if (q.trim()) params.set('q', q.trim());
-      const r = await api<ClientPage>('GET', `/api/clients?${params}`);
-      // Se a última página esvaziou (cliente excluído), volta uma.
-      if (r.clients.length === 0 && page > 1) setPage(r.pages);
+      const raw = await api<Record<string, unknown>>('GET', `${spec.base}?${params}`);
+      const r = { ...(raw as unknown as ClientPage), items: raw[spec.listKey] as ClientItem[] };
+      // Se a última página esvaziou (item excluído), volta uma.
+      if (r.items.length === 0 && page > 1) setPage(r.pages);
       else setData(r);
       setError(null);
     } catch (err) {
       setError(errorMessage(err));
     }
-  }, [q, page]);
+  }, [q, page, spec]);
 
   useEffect(() => {
     const t = setTimeout(() => void load(), 200);
@@ -87,7 +132,7 @@ export function Clients() {
   async function add(e: FormEvent) {
     e.preventDefault();
     try {
-      await api('POST', '/api/clients', { name });
+      await api('POST', spec.base, { name });
       setName('');
       setQ('');
       setPage(1);
@@ -100,14 +145,14 @@ export function Clients() {
   return (
     <>
       <div className="row">
-        <h1>Clientes</h1>
+        {embedded ? <h2>{spec.plural}</h2> : <h1>{spec.plural}</h1>}
         <div className="spacer" />
-        <input type="search" placeholder="Buscar cliente pelo nome" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} aria-label="Buscar cliente" />
+        <input type="search" placeholder={`Buscar ${spec.noun} pelo nome`} value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} aria-label={`Buscar ${spec.noun}`} />
       </div>
-      {can('clients:write') && (
+      {can(spec.write) && (
         <form className="card row inline-form" onSubmit={add}>
-          <input placeholder="Nome do novo cliente" value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} />
-          <button className="primary">Adicionar cliente</button>
+          <input placeholder={`Nome do novo ${spec.noun}`} value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} />
+          <button className="primary">Adicionar {spec.noun}</button>
         </form>
       )}
       {error && <p className="error">{error}</p>}
@@ -116,20 +161,18 @@ export function Clients() {
       ) : data.total === 0 ? (
         <div className="card">
           <p className="muted">
-            {q.trim()
-              ? 'Nenhum cliente encontrado para essa busca.'
-              : 'Nenhum cliente cadastrado. Cadastre o cliente e envie os logotipos dele; depois é só escolhê-lo nos Criativos Rápidos ou usar o botão “Logotipo” no editor.'}
+            {q.trim() ? `Nenhum ${spec.noun} encontrado para essa busca.` : spec.empty}
           </p>
         </div>
       ) : (
         <>
           <div className="client-list">
-            {data.clients.map((c) => (
+            {data.items.map((c) => (
               <ClientRow key={c.id} client={c} open={openId === c.id} onToggle={() => setOpenId(openId === c.id ? null : c.id)} onChanged={load} onError={setError} />
             ))}
           </div>
           <div className="pager">
-            <span className="muted small">{data.total} cliente(s)</span>
+            <span className="muted small">{data.total} {spec.noun}(s)</span>
             <div className="spacer" />
             {data.pages > 1 && (
               <>
@@ -149,12 +192,13 @@ export function Clients() {
 
 function ClientRow({ client, open, onToggle, onChanged, onError }: { client: ClientItem; open: boolean; onToggle(): void; onChanged(): Promise<void>; onError(message: string | null): void }) {
   const { can } = useAuth();
+  const spec = useContext(SpecContext);
 
   async function rename() {
-    const next = prompt('Novo nome do cliente:', client.name)?.trim();
+    const next = prompt(`Novo nome do ${spec.noun}:`, client.name)?.trim();
     if (!next || next === client.name) return;
     try {
-      await api('PATCH', `/api/clients/${client.id}`, { name: next });
+      await api('PATCH', `${spec.base}/${client.id}`, { name: next });
       await onChanged();
     } catch (err) {
       onError(errorMessage(err));
@@ -163,9 +207,9 @@ function ClientRow({ client, open, onToggle, onChanged, onError }: { client: Cli
 
   const dialog = useDialog();
   async function remove() {
-    if (!(await dialog.confirm({ title: 'Excluir cliente', message: `Excluir o cliente "${client.name}" e os ${client.logos.length} logotipo(s) dele? Os banners já criados não são afetados.`, confirmLabel: 'Excluir', danger: true }))) return;
+    if (!(await dialog.confirm({ title: `Excluir ${spec.noun}`, message: `Excluir o ${spec.noun} "${client.name}" e os ${client.logos.length} logotipo(s) dele? Os banners já criados não são afetados.`, confirmLabel: 'Excluir', danger: true }))) return;
     try {
-      await api('DELETE', `/api/clients/${client.id}`);
+      await api('DELETE', `${spec.base}/${client.id}`);
       await onChanged();
     } catch (err) {
       onError(errorMessage(err));
@@ -182,8 +226,8 @@ function ClientRow({ client, open, onToggle, onChanged, onError }: { client: Cli
         <span className="muted small">{client.logos.length} logotipo(s)</span>
         <div className="spacer" />
         <button className="mini" onClick={onToggle} aria-expanded={open}>{open ? 'Fechar' : 'Logotipos'}</button>
-        {can('clients:write') && <button className="mini" onClick={() => void rename()}>Renomear</button>}
-        {can('clients:delete') && <button className="mini danger" onClick={() => void remove()}>Excluir</button>}
+        {can(spec.write) && <button className="mini" onClick={() => void rename()}>Renomear</button>}
+        {can(spec.delete) && <button className="mini danger" onClick={() => void remove()}>Excluir</button>}
       </div>
       {open && <ClientLogos client={client} onChanged={onChanged} onError={onError} />}
     </div>
@@ -192,6 +236,7 @@ function ClientRow({ client, open, onToggle, onChanged, onError }: { client: Cli
 
 function ClientLogos({ client, onChanged, onError }: { client: ClientItem; onChanged(): Promise<void>; onError(message: string | null): void }) {
   const { can } = useAuth();
+  const spec = useContext(SpecContext);
   const fileRef = useRef<HTMLInputElement>(null);
   const [label, setLabel] = useState('');
   const [busy, setBusy] = useState(false);
@@ -210,7 +255,7 @@ function ClientLogos({ client, onChanged, onError }: { client: ClientItem; onCha
         const form = new FormData();
         form.set('label', files.length === 1 ? label : '');
         form.set('file', file);
-        const r = await api<{ autoVariants: boolean; autoMessage?: string }>('POST', `/api/clients/${client.id}/logos`, form);
+        const r = await api<{ autoVariants: boolean; autoMessage?: string }>('POST', `${spec.base}/${client.id}/logos`, form);
         if (!r.autoVariants && r.autoMessage) notes.push(`${file.name}: ${r.autoMessage}`);
       }
       setLabel('');
@@ -229,7 +274,7 @@ function ClientLogos({ client, onChanged, onError }: { client: ClientItem; onCha
   async function removeLogo(logo: ClientLogo) {
     if (!(await dialog.confirm({ title: 'Remover logotipo', message: `Remover o logotipo "${logo.label}" (e as versões preta e branca dele)?`, confirmLabel: 'Remover', danger: true }))) return;
     try {
-      await api('DELETE', `/api/clients/${client.id}/logos/${logo.id}`);
+      await api('DELETE', `${spec.base}/${client.id}/logos/${logo.id}`);
       await onChanged();
     } catch (err) {
       onError(errorMessage(err));
@@ -241,10 +286,10 @@ function ClientLogos({ client, onChanged, onError }: { client: ClientItem; onCha
       {client.logos.length === 0 && <p className="muted small">Nenhum logotipo ainda. Envie o colorido; as versões preta e branca saem sozinhas de um PNG com fundo transparente.</p>}
       <div className="logo-sets">
         {client.logos.map((l) => (
-          <LogoSet key={l.id} client={client} logo={l} canWrite={can('clients:write')} onRemove={() => void removeLogo(l)} onChanged={onChanged} onError={onError} />
+          <LogoSet key={l.id} client={client} logo={l} canWrite={can(spec.write)} onRemove={() => void removeLogo(l)} onChanged={onChanged} onError={onError} />
         ))}
       </div>
-      {can('clients:write') && (
+      {can(spec.write) && (
         <form className="row" onSubmit={upload}>
           <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple required />
           <input placeholder="Nome (ex.: Principal, Horizontal)" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={120} />
@@ -280,9 +325,10 @@ function LogoSet({ client, logo, canWrite, onRemove, onChanged, onError }: { cli
 }
 
 function VariantSlot({ client, logo, variant, canWrite, onChanged, onError }: { client: ClientItem; logo: ClientLogo; variant: MonoVariant; canWrite: boolean; onChanged(): Promise<void>; onError(message: string | null): void }) {
+  const spec = useContext(SpecContext);
   const fileRef = useRef<HTMLInputElement>(null);
   const info = logo.variants[variant];
-  const base = `/api/clients/${client.id}/logos/${logo.id}/variants/${variant}`;
+  const base = `${spec.base}/${client.id}/logos/${logo.id}/variants/${variant}`;
 
   async function run(fn: () => Promise<unknown>) {
     onError(null);

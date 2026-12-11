@@ -196,6 +196,8 @@ export interface Framing {
   y: number;
   /** Aproximação de 1 a 5. */
   zoom: number;
+  /** Como a imagem ocupa a caixa: preencher (recorta), caber inteira ou esticar. Sem isso vale preencher. */
+  fit?: 'cover' | 'contain' | 'fill';
 }
 
 export const DEFAULT_FRAMING: Framing = { x: 0.5, y: 0.5, zoom: 1 };
@@ -204,7 +206,7 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n
 
 /** Enquadramento guardado numa camada de imagem. */
 export function framingOf(layer: ImageLayer): Framing {
-  return { x: layer.focus.x, y: layer.focus.y, zoom: layer.zoom ?? 1 };
+  return { x: layer.focus.x, y: layer.focus.y, zoom: layer.zoom ?? 1, fit: layer.fit };
 }
 
 /** Escala (px da tela por px da foto) com que a foto aparece na caixa em `cover`, já com a aproximação. */

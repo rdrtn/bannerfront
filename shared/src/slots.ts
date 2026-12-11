@@ -21,6 +21,31 @@ export interface CampaignFields {
   heroFraming?: Framing | null;
   /** Deslocamento do botão em pixels do banner, a partir de onde o template o deixou (ajuste fino por formato). */
   ctaMove?: { dx: number; dy: number } | null;
+  /** Ajuste do logotipo neste formato: deslocamento em pixels e multiplicador de tamanho (1 = o do template; o centro fica parado ao mudar o tamanho). */
+  logoAdjust?: LogoAdjust | null;
+  /** Deslocamento do texto de chamada em pixels do banner, a partir de onde o template o deixou. */
+  headlineMove?: { dx: number; dy: number } | null;
+}
+
+export interface LogoAdjust {
+  dx: number;
+  dy: number;
+  scale: number;
+}
+
+export const NO_LOGO_ADJUST: LogoAdjust = { dx: 0, dy: 0, scale: 1 };
+export const isLogoAdjusted = (a: LogoAdjust | null | undefined): a is LogoAdjust => !!a && (a.dx !== 0 || a.dy !== 0 || a.scale !== 1);
+const isMoved = (m: { dx: number; dy: number } | null | undefined): m is { dx: number; dy: number } => !!m && (m.dx !== 0 || m.dy !== 0);
+
+/** Move a caixa sem deixar sair do banner (se a caixa é maior que o banner, só acompanha o deslocamento). */
+function moveInside<T extends { x: number; y: number; width: number; height: number }>(box: T, dx: number, dy: number, canvas: { width: number; height: number }): T {
+  const x = box.x + dx;
+  const y = box.y + dy;
+  return {
+    ...box,
+    x: box.width <= canvas.width ? Math.min(Math.max(0, x), canvas.width - box.width) : x,
+    y: box.height <= canvas.height ? Math.min(Math.max(0, y), canvas.height - box.height) : y,
+  };
 }
 
 export interface ApplyOptions {
@@ -67,10 +92,15 @@ export function applyCampaignFields(doc: ProjectDocument, fields: CampaignFields
   const layers = doc.layers.map((layer): Layer => {
     switch (layer.templateSlot) {
       case 'headline': {
-        if (headline === null || layer.type !== 'text') return layer;
+        const hMove = isMoved(fields.headlineMove) ? fields.headlineMove : null;
+        if (layer.type !== 'text' || (headline === null && !hMove)) return layer;
         applied.headline += 1;
-        const fontSize = options.fitText ? options.fitText(layer, headline) : layer.fontSize;
-        return { ...layer, text: headline, fontSize };
+        let next: typeof layer = layer;
+        if (headline !== null) {
+          const fontSize = options.fitText ? options.fitText(layer, headline) : layer.fontSize;
+          next = { ...layer, text: headline, fontSize };
+        }
+        return hMove ? moveInside(next, hMove.dx, hMove.dy, doc.canvas) : next;
       }
       case 'cta-text': {
         const move = fields.ctaMove && (fields.ctaMove.dx || fields.ctaMove.dy) ? fields.ctaMove : null;
@@ -95,10 +125,22 @@ export function applyCampaignFields(doc: ProjectDocument, fields: CampaignFields
         return next;
       }
       case 'logo': {
-        if (!fields.logo || layer.type !== 'image') return layer;
+        const adjust = isLogoAdjusted(fields.logoAdjust) ? fields.logoAdjust : null;
+        if (layer.type !== 'image' || (!fields.logo && !adjust)) return layer;
         applied.logo += 1;
-        assets[fields.logo.assetId] = fields.logo.asset;
-        return { ...layer, assetId: fields.logo.assetId, fit: 'contain', focus: { x: 0.5, y: 0.5 } };
+        let next: Extract<Layer, { type: 'image' }> = layer;
+        if (fields.logo) {
+          assets[fields.logo.assetId] = fields.logo.asset;
+          next = { ...layer, assetId: fields.logo.assetId, fit: 'contain', focus: { x: 0.5, y: 0.5 } };
+        }
+        if (adjust) {
+          // O tamanho muda em volta do centro; depois vem o deslocamento (sempre dentro do banner).
+          const width = Math.max(1, Math.round(next.width * adjust.scale * 10) / 10);
+          const height = Math.max(1, Math.round(next.height * adjust.scale * 10) / 10);
+          const resized = { ...next, width, height, x: next.x + (next.width - width) / 2, y: next.y + (next.height - height) / 2 };
+          next = moveInside(resized, adjust.dx, adjust.dy, doc.canvas);
+        }
+        return next;
       }
       case 'hero-image': {
         if (layer.type !== 'image' || (!fields.hero && !fields.heroFraming)) return layer;
@@ -110,8 +152,8 @@ export function applyCampaignFields(doc: ProjectDocument, fields: CampaignFields
           next = { ...layer, assetId: fields.hero.assetId, fit: 'cover' };
         }
         if (fields.heroFraming) {
-          const { x, y, zoom } = fields.heroFraming;
-          next = { ...(next as Extract<Layer, { type: 'image' }>), fit: 'cover', focus: { x, y }, zoom };
+          const { x, y, zoom, fit } = fields.heroFraming;
+          next = { ...(next as Extract<Layer, { type: 'image' }>), fit: fit ?? 'cover', focus: { x, y }, zoom };
         }
         return next;
       }
@@ -125,9 +167,9 @@ export function applyCampaignFields(doc: ProjectDocument, fields: CampaignFields
   for (const id of Object.keys(assets)) if (!used.has(id)) delete assets[id];
 
   const wanted: [TemplateSlot, boolean][] = [
-    ['headline', headline !== null],
+    ['headline', headline !== null || isMoved(fields.headlineMove)],
     ['cta-text', ctaText !== null || !!(fields.ctaMove && (fields.ctaMove.dx || fields.ctaMove.dy))],
-    ['logo', !!fields.logo],
+    ['logo', !!fields.logo || isLogoAdjusted(fields.logoAdjust)],
     ['hero-image', !!fields.hero || !!fields.heroFraming],
   ];
   const missing = wanted.filter(([slot, given]) => given && applied[slot] === 0).map(([slot]) => slot);

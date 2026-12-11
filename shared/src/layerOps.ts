@@ -293,6 +293,9 @@ export function scaleLayerToFormat(layer: Layer, from: CanvasSize, to: CanvasSiz
       w = layer.width * k;
       h = layer.height * k;
       break;
+    case 'image':
+      if (layer.backdrop) next.backdrop = { ...layer.backdrop, padding: round1(layer.backdrop.padding * k) };
+      break;
     case 'shape':
       next.strokeWidth = round1(layer.strokeWidth * k);
       next.radius = round1(layer.radius * k);
@@ -351,4 +354,66 @@ export function adaptClipToFormat(
     ...item,
     layer: mode === 'scale' ? scaleLayerToFormat(item.layer, from, to) : keepLayerInside(item.layer, to),
   }));
+}
+
+// ---------------------------------------------------------------------------
+// Animações e duplicação entre telas
+// ---------------------------------------------------------------------------
+
+/** A camada tem alguma animação (entrada, saída, keyframes ou texto animado por letra/linha)? */
+export function hasAnimation(layer: Layer): boolean {
+  return !!layer.enter || !!layer.exit || layer.keyframes.length > 0 || (layer.type === 'text' && layer.animateBy !== 'none');
+}
+
+/** Tira todas as animações da camada (ela fica parada, só com o tempo em que aparece). */
+export function stripAnimation(layer: Layer): Layer {
+  const next = { ...clone(layer), enter: null, exit: null, keyframes: [] } as Layer;
+  if (next.type === 'text') next.animateBy = 'none';
+  return next;
+}
+
+/** "Limpar animações" de várias camadas. */
+export function clearAnimations(doc: ProjectDocument, ids: readonly string[]): ProjectDocument {
+  const set = new Set(ids);
+  return { ...doc, layers: doc.layers.map((l) => (set.has(l.id) && hasAnimation(l) ? stripAnimation(l) : l)) };
+}
+
+/**
+ * Duplica camadas nas outras telas (`next`: só a seguinte; `all`: todas as outras), no mesmo lugar, com o mesmo
+ * tempo relativo à tela e **sem animações** (o elemento já está na tela, não entra de novo).
+ *
+ * A posição na ordem de empilhamento (a linha da camada na linha do tempo) é a mesma dentro da tela de destino:
+ * se o original é o 3º elemento da tela dele, a cópia vira o 3º elemento da tela de destino; o que já estava
+ * nessa linha e os seguintes sobem uma posição. Se a tela de destino tem menos elementos, a cópia fica no topo dela.
+ */
+export function duplicateToSlides(
+  doc: ProjectDocument,
+  ids: readonly string[],
+  mode: 'next' | 'all',
+  makeId: () => string,
+): { doc: ProjectDocument; newIds: string[] } {
+  const ordered = [...doc.slides].sort((a, b) => a.startMs - b.startMs);
+  const newIds: string[] = [];
+  let current = doc;
+  // Do mais ao fundo para o mais à frente, para as linhas das cópias saírem na mesma ordem dos originais.
+  const sources = doc.layers.filter((l) => ids.includes(l.id) && l.slideId && ordered.some((s) => s.id === l.slideId));
+  for (const source of sources) {
+    const at = ordered.findIndex((s) => s.id === source.slideId);
+    const targets = mode === 'next' ? ordered.slice(at + 1, at + 2) : ordered.filter((_, i) => i !== at);
+    for (const target of targets) {
+      const live = current.layers.find((l) => l.id === source.id)!;
+      const rank = current.layers.filter((l) => l.slideId === live.slideId).findIndex((l) => l.id === live.id);
+      const pasted = pasteLayers(current, copyLayers(current, [live.id]), { slideId: target.id, offsetPx: 0, makeId });
+      const copy = stripAnimation(pasted.doc.layers[pasted.doc.layers.length - 1]!);
+      const rest = current.layers;
+      const inTarget = rest.filter((l) => l.slideId === target.id);
+      let index: number;
+      if (inTarget[rank]) index = rest.indexOf(inTarget[rank]!);
+      else if (inTarget.length > 0) index = rest.indexOf(inTarget[inTarget.length - 1]!) + 1;
+      else index = rest.indexOf(live) + 1;
+      current = { ...current, layers: [...rest.slice(0, index), copy, ...rest.slice(index)] };
+      newIds.push(copy.id);
+    }
+  }
+  return { doc: current, newIds };
 }

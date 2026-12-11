@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adaptClipToFormat, copyLayers, createEmptyProject, keepLayerInside, scaleLayerToFormat, findInstancesOfMany, findLayerInstances, moveLayersRelative, pasteLayers, shiftLayers, slideAt, snapMoveToCenter, snapResizeToCenter, type Layer, type ProjectDocument } from './index';
+import { adaptClipToFormat, clearAnimations, duplicateToSlides, hasAnimation, copyLayers, createEmptyProject, keepLayerInside, scaleLayerToFormat, findInstancesOfMany, findLayerInstances, moveLayersRelative, pasteLayers, shiftLayers, slideAt, snapMoveToCenter, snapResizeToCenter, type Layer, type ProjectDocument } from './index';
 
 const layer = (id: string, slideId: string | null, startMs: number, endMs: number): Layer => ({
   id,
@@ -244,5 +244,60 @@ describe('colar vindo de outro projeto', () => {
     expect(same.doc.layers.at(-1)).toMatchObject({ name: 'a cópia', x: 20 });
     const other = pasteLayers(d, clip, { slideId: 's1', offsetPx: 10, fromOtherProject: true, makeId: () => 'n2' });
     expect(other.doc.layers.at(-1)).toMatchObject({ name: 'a', x: 10 });
+  });
+});
+
+describe('animações e duplicação entre telas', () => {
+  const anim = (l: Layer): Layer => ({ ...l, enter: { preset: 'fade-in', durationMs: 500, delayMs: 0, easing: 'ease' }, exit: { preset: 'fade-out', durationMs: 300, delayMs: 0, easing: 'ease' }, keyframes: [{ timeMs: 100, x: 5, easing: 'ease' }] } as unknown as Layer);
+  let k = 0;
+  const mk = () => `n${++k}`;
+
+  it('limpar animações zera entrada, saída e keyframes', () => {
+    const d = doc();
+    d.layers = d.layers.map((l) => (l.id === 'a' ? anim(l) : l));
+    expect(hasAnimation(d.layers[0]!)).toBe(true);
+    const out = clearAnimations(d, ['a', 'b']);
+    expect(hasAnimation(out.layers.find((l) => l.id === 'a')!)).toBe(false);
+    expect(out.layers.find((l) => l.id === 'a')).toMatchObject({ enter: null, exit: null, keyframes: [] });
+  });
+
+  it('duplicar para a próxima tela: sem animação, mesmo tempo relativo e fica como a 2ª linha da tela', () => {
+    const d = doc();
+    d.layers = d.layers.map((l) => (l.id === 'b' ? anim(l) : l)); // b é o 2º elemento da tela 1
+    const r = duplicateToSlides(d, ['b'], 'next', mk);
+    expect(r.newIds).toHaveLength(1);
+    const copy = r.doc.layers.find((l) => l.id === r.newIds[0])!;
+    expect(copy).toMatchObject({ slideId: 's2', name: 'b', enter: null, exit: null, keyframes: [] });
+    expect(copy.timing).toEqual({ startMs: 3500, endMs: 5000 });
+    // tela 2 só tinha "c": a cópia ocupa a linha 2 (acima de c)
+    expect(r.doc.layers.filter((l) => l.slideId === 's2').map((l) => l.id)).toEqual(['c', copy.id]);
+    // o original continua com as animações
+    expect(hasAnimation(r.doc.layers.find((l) => l.id === 'b')!)).toBe(true);
+  });
+
+  it('duplicar para a tela seguinte da última tela não faz nada', () => {
+    const d = doc();
+    const r = duplicateToSlides(d, ['c'], 'next', mk);
+    expect(r.newIds).toEqual([]);
+    expect(r.doc.layers).toHaveLength(4);
+  });
+
+  it('duplicar para todas as telas preserva a linha: o que estava nela e os seguintes sobem', () => {
+    const d = doc();
+    // tela 3 com 3 elementos (x, y, z de baixo para cima); original "a" é a linha 1 da tela 1
+    d.slides.push({ id: 's3', name: 'Tela 3', startMs: 5000, durationMs: 1000 });
+    d.layers.push(layer('x', 's3', 5000, 6000), layer('y', 's3', 5000, 6000), layer('z', 's3', 5000, 6000));
+    const r = duplicateToSlides(d, ['a'], 'all', mk);
+    expect(r.newIds).toHaveLength(2);
+    const s2 = r.doc.layers.filter((l) => l.slideId === 's2').map((l) => l.id);
+    const s3 = r.doc.layers.filter((l) => l.slideId === 's3').map((l) => l.id);
+    expect(s2).toEqual([r.newIds[0], 'c']); // linha 1 da tela 2: "c" foi empurrado para cima
+    expect(s3).toEqual([r.newIds[1], 'x', 'y', 'z']);
+  });
+
+  it('várias camadas selecionadas mantêm a ordem relativa nas outras telas', () => {
+    const d = doc();
+    const r = duplicateToSlides(d, ['a', 'b'], 'next', mk);
+    expect(r.doc.layers.filter((l) => l.slideId === 's2').map((l) => l.name)).toEqual(['a', 'b', 'c']);
   });
 });

@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { audit, requirePermission } from '../auth.js';
+import type { Permission } from '@bannerfront/shared';
 import { ImageError, inspectImage } from '../images.js';
 import { makeMonochrome, NotTransparentError, VARIANT_LABEL, type LogoVariant, type MonoVariant } from '../logoVariants.js';
 import { assetPath, assetsDir, MIME_BY_EXT } from '../storage.js';
@@ -59,7 +60,7 @@ const toLogo = (l: LogoRow, variants: VariantRow[] = []) => ({
   variants: Object.fromEntries(variants.filter((v) => v.logo_id === l.id).map((v) => [v.variant, toVariant(v)])) as Partial<Record<MonoVariant, ReturnType<typeof toVariant>>>,
 });
 
-const nameBody = z.object({ name: z.string().trim().min(1, 'Informe o nome do cliente.').max(120) });
+const nameBody = z.object({ name: z.string().trim().min(1, 'Informe o nome.').max(120) });
 const uuid = z.uuid();
 
 export const logosDir = (dataDir: string) => path.join(dataDir, 'logos');
@@ -105,8 +106,28 @@ export async function resolveLogoFile(
 
 const variantParam = z.enum(['black', 'white']);
 
-export function registerClientRoutes(app: FastifyInstance, { pool, config }: AppContext): void {
-  const notFound = { error: 'not_found', message: 'Cliente não encontrado.' };
+/**
+ * Clientes e programas (da TV) são a mesma coisa para o sistema: um nome com logotipos (colorido, preto e branco).
+ * Ficam na mesma tabela, separados pela coluna `kind`, e as rotas são as mesmas em /api/clients e /api/programs.
+ */
+interface OwnerSpec {
+  kind: 'client' | 'program';
+  base: string;
+  noun: string;
+  perms: { read: Permission; write: Permission; delete: Permission };
+}
+
+export function registerClientRoutes(app: FastifyInstance, ctx: AppContext): void {
+  registerOwnerRoutes(app, ctx, { kind: 'client', base: '/api/clients', noun: 'cliente', perms: { read: 'clients:read', write: 'clients:write', delete: 'clients:delete' } });
+  registerOwnerRoutes(app, ctx, { kind: 'program', base: '/api/programs', noun: 'programa', perms: { read: 'programs:read', write: 'programs:write', delete: 'programs:delete' } });
+  registerLogoFileRoutes(app, ctx);
+}
+
+function registerOwnerRoutes(app: FastifyInstance, { pool, config }: AppContext, spec: OwnerSpec): void {
+  const { kind, base } = spec;
+  const Noun = spec.noun[0]!.toUpperCase() + spec.noun.slice(1);
+  const notFound = { error: 'not_found', message: `${Noun} não encontrado.` };
+  const dupMessage = { error: `duplicate_${kind}`, message: `Já existe um ${spec.noun} com esse nome.` };
 
   async function variantsOf(logoIds: string[]): Promise<VariantRow[]> {
     if (logoIds.length === 0) return [];
@@ -115,7 +136,7 @@ export function registerClientRoutes(app: FastifyInstance, { pool, config }: App
   }
 
   async function clientWithLogos(id: string) {
-    const { rows } = await pool.query<ClientRow>('SELECT id, name, created_at FROM clients WHERE id = $1', [id]);
+    const { rows } = await pool.query<ClientRow>('SELECT id, name, created_at FROM clients WHERE id = $1 AND kind = $2', [id, kind]);
     if (!rows[0]) return null;
     const logos = await pool.query<LogoRow>(`SELECT ${LOGO_COLUMNS} FROM client_logos WHERE client_id = $1 ORDER BY created_at`, [id]);
     const variants = await variantsOf(logos.rows.map((l) => l.id));
@@ -166,15 +187,15 @@ export function registerClientRoutes(app: FastifyInstance, { pool, config }: App
    * Lista de clientes. Sem `page` devolve todos (é o que os seletores usam); com `page` devolve
    * só aquela página e o total, e `q` filtra pelo nome.
    */
-  app.get('/api/clients', { preHandler: requirePermission('clients:read') }, async (request, reply) => {
+  app.get(base, { preHandler: requirePermission(spec.perms.read) }, async (request, reply) => {
     const query = listQuery.safeParse(request.query);
     if (!query.success) return reply.code(400).send({ error: 'invalid_request', message: 'Busca inválida.' });
     const { q, page, pageSize } = query.data;
-    const params: unknown[] = [];
-    let where = '';
+    const params: unknown[] = [kind];
+    let where = 'WHERE kind = $1';
     if (q) {
       params.push(`%${q.replace(/[\\%_]/g, '\\$&')}%`);
-      where = `WHERE name ILIKE $1`;
+      where += ` AND name ILIKE $2`;
     }
     const total = Number((await pool.query<{ n: string }>(`SELECT count(*) AS n FROM clients ${where}`, params)).rows[0]!.n);
     let paging = '';
@@ -189,7 +210,7 @@ export function registerClientRoutes(app: FastifyInstance, { pool, config }: App
       : { rows: [] as LogoRow[] };
     const variants = await variantsOf(logos.rows.map((l) => l.id));
     return {
-      clients: rows.map((c) => ({
+      [`${kind}s`]: rows.map((c) => ({
         id: c.id,
         name: c.name,
         logos: logos.rows.filter((l) => l.client_id === c.id).map((l) => toLogo(l, variants)),
@@ -199,62 +220,65 @@ export function registerClientRoutes(app: FastifyInstance, { pool, config }: App
     };
   });
 
-  app.post('/api/clients', { preHandler: requirePermission('clients:write') }, async (request, reply) => {
+  app.post(base, { preHandler: requirePermission(spec.perms.write) }, async (request, reply) => {
     const body = nameBody.safeParse(request.body);
     if (!body.success) return reply.code(400).send({ error: 'invalid_request', message: body.error.issues[0]?.message ?? 'Dados inválidos.' });
     try {
-      const { rows } = await pool.query<ClientRow>('INSERT INTO clients (name, created_by) VALUES ($1, $2) RETURNING id, name, created_at', [
+      const { rows } = await pool.query<ClientRow>('INSERT INTO clients (name, kind, created_by) VALUES ($1, $2, $3) RETURNING id, name, created_at', [
         body.data.name,
+        kind,
         request.user!.id,
       ]);
-      await audit(pool, request.user!.id, 'client_created', 'client', rows[0]!.id, { name: body.data.name });
-      return reply.code(201).send({ client: { id: rows[0]!.id, name: rows[0]!.name, logos: [] } });
+      await audit(pool, request.user!.id, `${kind}_created`, kind, rows[0]!.id, { name: body.data.name });
+      return reply.code(201).send({ [kind]: { id: rows[0]!.id, name: rows[0]!.name, logos: [] } });
     } catch (err) {
       if ((err as { code?: string }).code === '23505') {
-        return reply.code(409).send({ error: 'duplicate_client', message: 'Já existe um cliente com esse nome.' });
+        return reply.code(409).send(dupMessage);
       }
       throw err;
     }
   });
 
-  app.patch<{ Params: { id: string } }>('/api/clients/:id', { preHandler: requirePermission('clients:write') }, async (request, reply) => {
+  app.patch<{ Params: { id: string } }>(`${base}/:id`, { preHandler: requirePermission(spec.perms.write) }, async (request, reply) => {
     if (!uuid.safeParse(request.params.id).success) return reply.code(404).send(notFound);
     const body = nameBody.safeParse(request.body);
     if (!body.success) return reply.code(400).send({ error: 'invalid_request', message: body.error.issues[0]?.message ?? 'Dados inválidos.' });
     try {
-      const r = await pool.query('UPDATE clients SET name = $2 WHERE id = $1', [request.params.id, body.data.name]);
+      const r = await pool.query('UPDATE clients SET name = $2 WHERE id = $1 AND kind = $3', [request.params.id, body.data.name, kind]);
       if (!r.rowCount) return reply.code(404).send(notFound);
-      // O nome também fica nos projetos e campanhas (entra no nome dos ZIPs); acompanha a mudança.
-      await pool.query('UPDATE projects SET client = $2 WHERE client_id = $1', [request.params.id, body.data.name]);
-      await pool.query('UPDATE campaigns SET client_name = $2 WHERE client_id = $1', [request.params.id, body.data.name]);
+      if (kind === 'client') {
+        // O nome também fica nos projetos e campanhas (entra no nome dos ZIPs); acompanha a mudança.
+        await pool.query('UPDATE projects SET client = $2 WHERE client_id = $1', [request.params.id, body.data.name]);
+        await pool.query('UPDATE campaigns SET client_name = $2 WHERE client_id = $1', [request.params.id, body.data.name]);
+      }
     } catch (err) {
       if ((err as { code?: string }).code === '23505') {
-        return reply.code(409).send({ error: 'duplicate_client', message: 'Já existe um cliente com esse nome.' });
+        return reply.code(409).send(dupMessage);
       }
       throw err;
     }
-    return { client: await clientWithLogos(request.params.id) };
+    return { [kind]: await clientWithLogos(request.params.id) };
   });
 
-  app.delete<{ Params: { id: string } }>('/api/clients/:id', { preHandler: requirePermission('clients:delete') }, async (request, reply) => {
+  app.delete<{ Params: { id: string } }>(`${base}/:id`, { preHandler: requirePermission(spec.perms.delete) }, async (request, reply) => {
     if (!uuid.safeParse(request.params.id).success) return reply.code(404).send(notFound);
     const client = await clientWithLogos(request.params.id);
     if (!client) return reply.code(404).send(notFound);
     // Os logotipos já inseridos em projetos são cópias, então apagar o cliente não afeta nenhum projeto.
     const { rows } = await pool.query<LogoRow>(`SELECT ${LOGO_COLUMNS} FROM client_logos WHERE client_id = $1`, [request.params.id]);
     const variants = await variantsOf(rows.map((l) => l.id));
-    await pool.query('DELETE FROM clients WHERE id = $1', [request.params.id]);
+    await pool.query('DELETE FROM clients WHERE id = $1 AND kind = $2', [request.params.id, kind]);
     await Promise.all([
       ...rows.map((l) => fs.rm(logoFilePath(config.dataDir, l), { force: true })),
       ...variants.map((v) => fs.rm(variantFilePath(config.dataDir, v), { force: true })),
     ]);
-    await audit(pool, request.user!.id, 'client_deleted', 'client', request.params.id, { name: client.name });
+    await audit(pool, request.user!.id, `${kind}_deleted`, kind, request.params.id, { name: client.name });
     return reply.code(204).send();
   });
 
-  app.post<{ Params: { id: string } }>('/api/clients/:id/logos', { preHandler: requirePermission('clients:write') }, async (request, reply) => {
+  app.post<{ Params: { id: string } }>(`${base}/:id/logos`, { preHandler: requirePermission(spec.perms.write) }, async (request, reply) => {
     if (!uuid.safeParse(request.params.id).success) return reply.code(404).send(notFound);
-    const exists = await pool.query('SELECT 1 FROM clients WHERE id = $1', [request.params.id]);
+    const exists = await pool.query('SELECT 1 FROM clients WHERE id = $1 AND kind = $2', [request.params.id, kind]);
     if (!exists.rowCount) return reply.code(404).send(notFound);
     if (!request.isMultipart()) {
       return reply.code(400).send({ error: 'invalid_request', message: 'Envie a imagem como multipart/form-data.' });
@@ -291,7 +315,7 @@ export function registerClientRoutes(app: FastifyInstance, { pool, config }: App
     const logo = rows[0]!;
     await fs.mkdir(logosDir(config.dataDir), { recursive: true });
     await fs.writeFile(logoFilePath(config.dataDir, logo), upload.data);
-    await audit(pool, request.user!.id, 'client_logo_added', 'client', request.params.id, { label: logo.label });
+    await audit(pool, request.user!.id, `${kind}_logo_added`, kind, request.params.id, { label: logo.label });
 
     // Versões preta e branca: saem sozinhas quando o logotipo é PNG/WebP com fundo transparente.
     let autoMessage: string | null = null;
@@ -308,8 +332,8 @@ export function registerClientRoutes(app: FastifyInstance, { pool, config }: App
   });
 
   app.delete<{ Params: { id: string; logoId: string } }>(
-    '/api/clients/:id/logos/:logoId',
-    { preHandler: requirePermission('clients:write') },
+    `${base}/:id/logos/:logoId`,
+    { preHandler: requirePermission(spec.perms.write) },
     async (request, reply) => {
       if (!uuid.safeParse(request.params.id).success || !uuid.safeParse(request.params.logoId).success) return reply.code(404).send(notFound);
       const variants = await variantsOf([request.params.logoId]);
@@ -326,8 +350,8 @@ export function registerClientRoutes(app: FastifyInstance, { pool, config }: App
 
   /** Envia a versão preta ou branca à mão (substitui a que existe, gerada ou não). */
   app.post<{ Params: { id: string; logoId: string; variant: string } }>(
-    '/api/clients/:id/logos/:logoId/variants/:variant',
-    { preHandler: requirePermission('clients:write') },
+    `${base}/:id/logos/:logoId/variants/:variant`,
+    { preHandler: requirePermission(spec.perms.write) },
     async (request, reply) => {
       const variant = variantParam.safeParse(request.params.variant);
       const logo = await logoOf(request.params.id, request.params.logoId);
@@ -352,15 +376,15 @@ export function registerClientRoutes(app: FastifyInstance, { pool, config }: App
         throw err;
       }
       await saveVariant(logo, variant.data, { data: upload.data, ...info }, upload.name, false, request.user!.id);
-      await audit(pool, request.user!.id, 'client_logo_variant_set', 'client', request.params.id, { label: logo.label, variant: variant.data, auto: false });
-      return reply.code(201).send({ client: await clientWithLogos(request.params.id) });
+      await audit(pool, request.user!.id, `${kind}_logo_variant_set`, kind, request.params.id, { label: logo.label, variant: variant.data, auto: false });
+      return reply.code(201).send({ [kind]: await clientWithLogos(request.params.id) });
     },
   );
 
   /** Gera de novo a versão preta ou branca a partir do logotipo colorido. */
   app.post<{ Params: { id: string; logoId: string; variant: string } }>(
-    '/api/clients/:id/logos/:logoId/variants/:variant/generate',
-    { preHandler: requirePermission('clients:write') },
+    `${base}/:id/logos/:logoId/variants/:variant/generate`,
+    { preHandler: requirePermission(spec.perms.write) },
     async (request, reply) => {
       const variant = variantParam.safeParse(request.params.variant);
       const logo = await logoOf(request.params.id, request.params.logoId);
@@ -371,14 +395,14 @@ export function registerClientRoutes(app: FastifyInstance, { pool, config }: App
         if (err instanceof NotTransparentError) return reply.code(422).send({ error: 'not_transparent', message: err.message });
         throw err;
       }
-      await audit(pool, request.user!.id, 'client_logo_variant_set', 'client', request.params.id, { label: logo.label, variant: variant.data, auto: true });
-      return reply.code(201).send({ client: await clientWithLogos(request.params.id) });
+      await audit(pool, request.user!.id, `${kind}_logo_variant_set`, kind, request.params.id, { label: logo.label, variant: variant.data, auto: true });
+      return reply.code(201).send({ [kind]: await clientWithLogos(request.params.id) });
     },
   );
 
   app.delete<{ Params: { id: string; logoId: string; variant: string } }>(
-    '/api/clients/:id/logos/:logoId/variants/:variant',
-    { preHandler: requirePermission('clients:write') },
+    `${base}/:id/logos/:logoId/variants/:variant`,
+    { preHandler: requirePermission(spec.perms.write) },
     async (request, reply) => {
       const variant = variantParam.safeParse(request.params.variant);
       const logo = await logoOf(request.params.id, request.params.logoId);
@@ -389,7 +413,9 @@ export function registerClientRoutes(app: FastifyInstance, { pool, config }: App
       return reply.code(204).send();
     },
   );
+}
 
+function registerLogoFileRoutes(app: FastifyInstance, { pool, config }: AppContext): void {
   async function findLogo(id: string): Promise<LogoRow | null> {
     if (!uuid.safeParse(id).success) return null;
     const { rows } = await pool.query<LogoRow>(`SELECT ${LOGO_COLUMNS} FROM client_logos WHERE id = $1`, [id]);

@@ -57,6 +57,36 @@ describe.skipIf(!TEST_DATABASE_URL)('clientes e logotipos (precisa de TEST_DATAB
     expect(file.headers['content-type']).toBe('image/png');
   });
 
+  it('programas funcionam como clientes, em lista separada', async () => {
+    const designer = await userSession(env, 'designer');
+    const operacional = await userSession(env, 'operacional');
+    const admin = await userSession(env, 'admin');
+
+    const created = await call('POST', '/api/programs', designer, { name: 'Jornal da TEM' });
+    expect(created.statusCode).toBe(201);
+    const programId = created.json().program.id;
+    // mesmo nome de um cliente é permitido; repetido entre programas não
+    expect((await call('POST', '/api/clients', designer, { name: 'Jornal da TEM' })).statusCode).toBe(201);
+    expect((await call('POST', '/api/programs', designer, { name: 'jornal da tem' })).statusCode).toBe(409);
+    expect((await call('POST', '/api/programs', operacional, { name: 'X' })).statusCode).toBe(403);
+
+    const { payload, headers } = multipart({ label: 'Principal' }, { name: 'logo.png', data: await logoPng() });
+    const logo = await env.app.inject({ method: 'POST', url: `/api/programs/${programId}/logos`, payload, headers: { ...headers, cookie: designer } });
+    expect(logo.statusCode).toBe(201);
+
+    const programs = (await call('GET', '/api/programs', operacional)).json().programs;
+    expect(programs).toHaveLength(1);
+    expect(programs[0].logos).toHaveLength(1);
+    expect((await call('GET', '/api/clients', operacional)).json().clients).toHaveLength(1);
+    // o id de um não vale na rota do outro
+    expect((await call('PATCH', `/api/clients/${programId}`, designer, { name: 'Y' })).statusCode).toBe(404);
+    expect((await call('DELETE', `/api/clients/${programId}`, admin)).statusCode).toBe(404);
+
+    expect((await call('PATCH', `/api/programs/${programId}`, designer, { name: 'Jornal da TEM 1ª edição' })).json().program.name).toBe('Jornal da TEM 1ª edição');
+    expect((await call('DELETE', `/api/programs/${programId}`, admin)).statusCode).toBe(204);
+    expect((await call('GET', '/api/programs', operacional)).json().programs).toHaveLength(0);
+  });
+
   it('recusa arquivo que não é imagem aceita', async () => {
     const designer = await userSession(env, 'designer');
     const clientId = (await call('POST', '/api/clients', designer, { name: 'ACSO' })).json().client.id;

@@ -7,6 +7,9 @@ const PATHS = {
   cta: 'M3 9h18v6H3z M8 12h8',
   text: 'M5 7V4h14v3 M12 4v16 M9 20h6',
   shape: 'M4 4h9v9H4z M17 11a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
+  program: 'M3 6h18v11H3z M8 21h8 M12 17v4 M10 9.5l4 2-4 2z',
+  play: 'M7 4.5v15l12-7.5z',
+  pause: 'M7 5v14 M17 5v14',
   icon: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.5 2.9 1-6.1L3.2 9.5l6.1-.9z',
 } as const;
 
