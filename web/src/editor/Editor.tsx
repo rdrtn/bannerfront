@@ -1193,7 +1193,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
   const onWarnings = useCallback((w: string[]) => setWarnings((cur) => (cur.join('\n') === w.join('\n') ? cur : w)), []);
 
   return (
-    <div className="editor">
+    <div className="editor page-fade">
       <CrumbBar />
       <header className="ed-top">
         <strong className="ed-title">{meta.name}</strong>

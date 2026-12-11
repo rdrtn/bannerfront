@@ -1,5 +1,5 @@
 import { ROLE_LABELS, type Permission } from '@bannerfront/shared';
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { CrumbBar } from '../Breadcrumb';
 import { useAuth } from '../auth';
 import { useTheme } from '../theme';
@@ -16,6 +16,7 @@ const LINKS: { to: string; label: string; permission?: Permission }[] = [
 export function Layout() {
   const { user, logout, can } = useAuth();
   const { theme, toggle } = useTheme();
+  const location = useLocation();
   return (
     <div className="shell">
       <CrumbBar />
@@ -37,7 +38,8 @@ export function Layout() {
         </button>
         <button onClick={() => void logout()}>Sair</button>
       </header>
-      <main>
+      {/* A chave é o caminho: a cada tela nova o conteúdo é montado de novo e entra com fade. */}
+      <main key={location.pathname} className="page-fade">
         <Outlet />
       </main>
     </div>
