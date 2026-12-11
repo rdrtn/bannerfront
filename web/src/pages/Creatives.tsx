@@ -50,17 +50,17 @@ export function Creatives() {
       <div className="row">
         <h1>Criativos Rápidos</h1>
         <div className="spacer" />
-        <input type="search" placeholder="Buscar por campanha, cliente ou assunto" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input type="search" style={{ width: 280 }} placeholder="Buscar campanha ou cliente" value={q} onChange={(e) => setQ(e.target.value)} />
         <select value={media} onChange={(e) => setMedia(e.target.value as typeof media)} aria-label="Tipo de mídia">
           <option value="">Todas as mídias</option>
           <option value="divulgacao">Mídia de divulgação</option>
           <option value="avulsa">Mídia avulsa</option>
         </select>
         {can('pieces:create') && (
-          <>
-            <Link to="/criativos-rapidos/novo?midia=divulgacao"><button className="primary">Novo de divulgação</button></Link>
-            <Link to="/criativos-rapidos/novo?midia=avulsa"><button className="primary">Novo avulso</button></Link>
-          </>
+          <div className="btn-pair">
+            <Link to="/criativos-rapidos/novo?midia=divulgacao"><button className="primary">Novo Divul</button></Link>
+            <Link to="/criativos-rapidos/novo?midia=avulsa"><button className="primary">Novo Avulso</button></Link>
+          </div>
         )}
       </div>
       <p className="muted">Escolha um template já pronto, preencha os campos e os banners saem prontos para baixar.</p>

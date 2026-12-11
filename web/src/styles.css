@@ -609,3 +609,7 @@ tr.selected td { background: var(--accent-soft); }
 .ratio-lock { display: grid; place-items: center; width: 28px; height: 30px; padding: 0; background: transparent; border: 1px solid transparent; color: var(--muted); border-radius: 6px; }
 .ratio-lock:hover:not(:disabled) { background: var(--bg); }
 .ratio-lock.on { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
+
+/* Dois botões que ficam sempre lado a lado (nunca um embaixo do outro). */
+.btn-pair { display: flex; flex-wrap: nowrap; gap: .5rem; }
+.btn-pair button { white-space: nowrap; }
