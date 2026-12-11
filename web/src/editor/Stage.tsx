@@ -133,6 +133,7 @@ interface Props {
 }
 
 let gestureCounter = 0;
+let reloadCounter = 0;
 const DOUBLE_CLICK_MS = 400;
 
 /** Pré-visualização (o mesmo HTML da exportação) e caixas de seleção por cima. */
@@ -190,7 +191,19 @@ export function Stage(props: Props) {
     if (!f) return;
     loadingKey.current = key;
     loadingHtml.current = html;
-    f.srcdoc = html;
+    // Se o iframe de trás já tem exatamente este HTML (ex.: voltar à cor anterior), definir o mesmo
+    // srcdoc não dispara "load" e a troca ficaria travada. O comentário único força o recarregamento.
+    f.srcdoc = `${html}<!--r${++reloadCounter}-->`;
+    // Rede de segurança: se o "load" nunca chegar, a troca não pode ficar travada ignorando as mudanças seguintes.
+    const mine = loadingHtml.current;
+    window.setTimeout(() => {
+      if (loadingKey.current !== key || loadingHtml.current !== mine) return;
+      loadingKey.current = null;
+      loadingHtml.current = null;
+      const next = pendingHtml.current ?? mine;
+      pendingHtml.current = null;
+      if (next !== null && next !== shownHtml.current) startLoad(next, key);
+    }, 4000);
   };
 
   useEffect(() => {
@@ -346,7 +359,8 @@ export function Stage(props: Props) {
       if (raf) cancelAnimationFrame(raf);
       flush();
       setGuides({ v: false, h: false });
-      if (!moved) onTap?.();
+      if (moved) lastDown.current = null; // arrasto não conta como toque para o duplo toque
+      else onTap?.();
     };
     target.addEventListener('pointermove', onMove);
     target.addEventListener('pointerup', onUp);
@@ -396,21 +410,20 @@ export function Stage(props: Props) {
                   props.onSelect(layer.id, true);
                   return;
                 }
-                // Dois toques seguidos na mesma camada de texto/botão abrem a edição (o dblclick do navegador
-                // não é confiável depois de um arrasto com captura de ponteiro).
+                // Dois toques seguidos na mesma camada abrem a edição (texto/botão) ou os nós (shape). Só vale
+                // toque: se qualquer um dos dois virou arrasto, é movimento e não abre nada (o dblclick do navegador
+                // também não serve, pois dispara depois de dois arrastos rápidos).
                 const now = Date.now();
                 const again = lastDown.current?.id === layer.id && now - lastDown.current.at < DOUBLE_CLICK_MS;
                 lastDown.current = { id: layer.id, at: now };
-                if (again && !readOnly && !layer.locked && (layer.type === 'text' || layer.type === 'button')) {
-                  lastDown.current = null;
-                  e.preventDefault();
-                  props.onEdit(layer.id);
-                  return;
-                }
-                if (again && !readOnly && !layer.locked && layer.type === 'shape') {
-                  lastDown.current = null;
-                  e.preventDefault();
-                  props.onNodeEdit(layer.id);
+                const opensOnDouble = !readOnly && !layer.locked && (layer.type === 'text' || layer.type === 'button' || layer.type === 'shape');
+                if (again && opensOnDouble) {
+                  props.onSelect(layer.id, false);
+                  startDrag(e, layer, 'move', [layer.id], () => {
+                    lastDown.current = null;
+                    if (layer.type === 'shape') props.onNodeEdit(layer.id);
+                    else props.onEdit(layer.id);
+                  });
                   return;
                 }
                 if (selected && selectedIds.length > 1) {
@@ -425,11 +438,6 @@ export function Stage(props: Props) {
                 e.preventDefault();
                 e.stopPropagation();
                 props.onContextMenu(layer.id, e.clientX, e.clientY);
-              }}
-              onDoubleClick={() => {
-                if (readOnly || layer.locked) return;
-                if (layer.type === 'text' || layer.type === 'button') props.onEdit(layer.id);
-                else if (layer.type === 'shape') props.onNodeEdit(layer.id);
               }}
             >
               {editing && (layer.type === 'text' || layer.type === 'button') && (

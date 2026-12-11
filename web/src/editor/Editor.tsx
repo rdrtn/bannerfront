@@ -159,7 +159,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
   const [editingId, setEditingId] = useState<string | null>(null);
   /** Vetor em edição de nós. */
   const [nodeEditId, setNodeEditId] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; empty?: boolean } | null>(null);
   const [pickingLogo, setPickingLogo] = useState(false);
   const [pickingProgram, setPickingProgram] = useState(false);
   const [pickingIcon, setPickingIcon] = useState(false);
@@ -929,6 +929,23 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
     setMenu({ x, y });
   };
 
+  /** Botão direito fora de qualquer camada (tela sem elementos, área em branco): só o que vale sem seleção, ou seja, colar. */
+  const openEmptyMenu = (slideId: string | null, x: number, y: number) => {
+    if (readOnly) return;
+    if (slideId) setCurrentSlideId(slideId);
+    setSelectedIds([]);
+    setMenu({ x, y, empty: true });
+  };
+
+  const emptyMenuItems = (): MenuItem[] => [
+    { heading: 'Colar' },
+    { label: clipIsForeign ? `Colar de ${layerClip!.source.name}${clipDiffersInSize ? ' (ajustar ao formato)' : ''}` : 'Colar', hint: 'Ctrl+V', disabled: clip.length === 0, onClick: () => void paste(false) },
+    { label: 'Colar no ponto vermelho', hint: 'Ctrl+Shift+V', disabled: clip.length === 0, onClick: () => void paste(true) },
+    ...(clipIsForeign && clipDiffersInSize
+      ? [{ label: 'Colar mantendo o tamanho em pixels', disabled: clip.length === 0, onClick: () => void paste(false, 'keep') }]
+      : []),
+  ];
+
   const menuItems = (): MenuItem[] => {
     const ids = selectedIds;
     const targets = doc.layers.filter((l) => ids.includes(l.id));
@@ -1298,6 +1315,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
             readOnly={readOnly}
             onSelect={(id, additive) => select(id, additive)}
             onContextMenu={openMenu}
+            onEmptyContextMenu={openEmptyMenu}
             onToggle={(id, field) => toggleLayers([id], field)}
             onMove={moveSelected}
             onReorder={reorder}
@@ -1369,6 +1387,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
             }}
             onSelect={(id, additive) => select(id, additive)}
             onContextMenu={openMenu}
+            onEmptyContextMenu={openEmptyMenu}
             onReorder={reorder}
             onCopy={copySelected}
             onPaste={(atTime) => void paste(atTime)}
@@ -1471,7 +1490,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
           if (file && id) void uploadImage(file, id);
         }}
       />
-      {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems()} onClose={() => setMenu(null)} />}
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.empty ? emptyMenuItems() : menuItems()} onClose={() => setMenu(null)} />}
       {pickingIcon && (
         <IconPicker
           onClose={() => setPickingIcon(false)}

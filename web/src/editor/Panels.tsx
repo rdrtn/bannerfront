@@ -79,6 +79,8 @@ interface LayersProps {
   readOnly: boolean;
   onSelect(id: string, additive: boolean): void;
   onContextMenu(id: string, x: number, y: number): void;
+  /** Botão direito fora de qualquer camada (tela vazia, área em branco): menu só com o que vale sem seleção. */
+  onEmptyContextMenu(slideId: string | null, x: number, y: number): void;
   onToggle(id: string, field: 'visible' | 'locked'): void;
   onMove(where: 'up' | 'down' | 'top' | 'bottom'): void;
   onReorder(ids: string[], targetId: string, where: DropWhere): void;
@@ -118,11 +120,30 @@ export function LayersPanel(p: LayersProps) {
     <div className="layers">
       <h3>Camadas</h3>
       {ordered.length === 0 && <p className="muted small">Nenhuma camada. Use os botões acima para adicionar texto de chamada, texto, logotipo, imagem, botão ou vetor.</p>}
-      <div className="layers-scroll" ref={scroll} style={height !== null ? { height, maxHeight: 'none' } : undefined}>
+      <div
+        className="layers-scroll"
+        ref={scroll}
+        style={height !== null ? { height, maxHeight: 'none' } : undefined}
+        onContextMenu={(e) => {
+          // Clique direito numa camada já abriu o menu dela; aqui só entra o que sobra (cartão da tela vazio, área em branco).
+          if (e.defaultPrevented) return;
+          e.preventDefault();
+          p.onEmptyContextMenu(null, e.clientX, e.clientY);
+        }}
+      >
         {groups.map((g) => {
           const closed = collapsed.has(g.key);
           return (
-            <section key={g.key} className={`layer-group${g.key === p.currentSlideId ? ' current' : ''}`}>
+            <section
+              key={g.key}
+              className={`layer-group${g.key === p.currentSlideId ? ' current' : ''}`}
+              onContextMenu={(e) => {
+                if (e.defaultPrevented) return;
+                e.preventDefault();
+                e.stopPropagation();
+                p.onEmptyContextMenu(g.key === '_none' ? null : g.key, e.clientX, e.clientY);
+              }}
+            >
               <button className="group-head" aria-expanded={!closed} onClick={() => toggleGroup(g.key)} title={closed ? 'Mostrar as camadas desta tela' : 'Recolher as camadas desta tela'}>
                 <span className="caret">{closed ? '▸' : '▾'}</span>
                 <strong>{g.name}</strong>
@@ -209,6 +230,7 @@ interface TimelineProps {
   onTime(ms: number): void;
   onSelect(id: string, additive: boolean): void;
   onContextMenu(id: string, x: number, y: number): void;
+  onEmptyContextMenu(slideId: string | null, x: number, y: number): void;
   onReorder(ids: string[], targetId: string, where: DropWhere): void;
   onCopy(): void;
   onPaste(atTime: boolean): void;
@@ -396,7 +418,16 @@ export function Timeline(p: TimelineProps) {
         </div>
       )}
 
-      <div className="tl-body" style={{ gridTemplateColumns: `${labels}px minmax(0, 1fr)` }}>
+      <div
+        className="tl-body"
+        style={{ gridTemplateColumns: `${labels}px minmax(0, 1fr)` }}
+        onContextMenu={(e) => {
+          // Camadas e barras tratam o próprio clique direito; o resto (linha das telas, área vazia) cai aqui.
+          if (e.defaultPrevented) return;
+          e.preventDefault();
+          p.onEmptyContextMenu(null, e.clientX, e.clientY);
+        }}
+      >
         <Resizer
           axis="col"
           grow={1}
@@ -446,6 +477,11 @@ export function Timeline(p: TimelineProps) {
                 onClick={(e) => {
                   e.stopPropagation();
                   p.onSlide(s.id);
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  p.onEmptyContextMenu(s.id, e.clientX, e.clientY);
                 }}
                 title={`${s.name}: ${fmtSeconds(s.startMs)}–${fmtSeconds(s.startMs + s.durationMs)} s`}
               >

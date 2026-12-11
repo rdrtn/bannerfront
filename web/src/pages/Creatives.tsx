@@ -47,10 +47,10 @@ export function Creatives() {
 
   return (
     <>
-      <div className="row">
-        <h1>Criativos Rápidos</h1>
+      <div className="row" style={{ flexWrap: 'nowrap' }}>
+        <h1 style={{ whiteSpace: 'nowrap' }}>Criativos Rápidos</h1>
         <div className="spacer" />
-        <input type="search" style={{ width: 280 }} placeholder="Buscar campanha ou cliente" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input type="search" style={{ flex: '1 1 140px', minWidth: 100, maxWidth: 280 }} placeholder="Buscar campanha ou cliente" value={q} onChange={(e) => setQ(e.target.value)} />
         <select value={media} onChange={(e) => setMedia(e.target.value as typeof media)} aria-label="Tipo de mídia">
           <option value="">Todas as mídias</option>
           <option value="divulgacao">Mídia de divulgação</option>
