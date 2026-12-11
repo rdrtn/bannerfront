@@ -449,6 +449,8 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
       </div>
 
       <div className="card studio-preview">
+        {/* Título, abas e banner ficam fixos (flutuando) enquanto os ajustes rolam por baixo. */}
+        <div className="studio-sticky">
         <h3 style={{ marginTop: 0 }}>Pré-visualização</h3>
         {!sources.length ? (
           <p className="muted small">Escolha o template para ver o banner.</p>
@@ -500,6 +502,13 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
                   <button type="button" onClick={() => setPlaying((p) => !p)}>{playing ? 'Parar animação' : 'Ver animação'}</button>
                   <span className="muted small">{playing ? 'Tocando a animação.' : 'Imagem da última tela.'}</span>
                 </div>
+              </>
+            )}
+          </>
+        )}
+        </div>
+        {sources.length > 0 && previews && current && (
+          <>
                 {ctaLayer && (
                   <div className="framing">
                     <strong className="small">Posição do botão ({current.source.label})</strong>
@@ -609,8 +618,6 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
                 ) : (
                   <p className="muted small">{heroLayer ? 'Envie a imagem de chamada para ajustar o enquadramento.' : 'Este formato não usa a imagem de chamada.'}</p>
                 )}
-              </>
-            )}
           </>
         )}
       </div>

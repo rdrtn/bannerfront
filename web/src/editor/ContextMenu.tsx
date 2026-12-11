@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export type MenuItem =
   | { separator: true }
+  | { heading: string }
   | { label: string; onClick(): void; disabled?: boolean; danger?: boolean; hint?: string };
 
 /** Menu de botão direito, preso à tela e fechado ao clicar fora, rolar ou apertar Esc. */
@@ -41,6 +42,8 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
       {items.map((item, i) =>
         'separator' in item ? (
           <hr key={i} />
+        ) : 'heading' in item ? (
+          <div key={i} className="ctx-label" role="presentation">{item.heading}</div>
         ) : (
           <button
             key={i}

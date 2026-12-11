@@ -932,19 +932,16 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
   const menuItems = (): MenuItem[] => {
     const ids = selectedIds;
     const targets = doc.layers.filter((l) => ids.includes(l.id));
+    const single = targets.length === 1 ? targets[0]! : null;
     return [
+      // Camada: ordem, nome, visibilidade e edição específica do tipo.
+      { heading: 'Camada' },
       { label: 'Trazer para a frente', onClick: () => moveSelected('top') },
       { label: 'Avançar uma camada', onClick: () => moveSelected('up') },
       { label: 'Recuar uma camada', onClick: () => moveSelected('down') },
       { label: 'Enviar para trás', onClick: () => moveSelected('bottom') },
-      { separator: true },
-      { label: 'Copiar', hint: 'Ctrl+C', onClick: copySelected },
-      { label: clipIsForeign ? `Colar de ${layerClip!.source.name}${clipDiffersInSize ? ' (ajustar ao formato)' : ''}` : 'Colar', hint: 'Ctrl+V', disabled: clip.length === 0, onClick: () => void paste(false) },
-      ...(clipIsForeign && clipDiffersInSize
-        ? [{ label: 'Colar mantendo o tamanho em pixels', disabled: clip.length === 0, onClick: () => void paste(false, 'keep') }]
-        : []),
-      { label: 'Duplicar', hint: 'Ctrl+D', onClick: duplicateSelected },
-      ...(targets.length === 1 && targets[0]!.type === 'shape' ? [{ label: 'Editar nós', onClick: () => enterNodeEdit(targets[0]!.id) }] : []),
+      ...(single ? [{ label: 'Renomear', onClick: () => setRenamingId(single.id) }] : []),
+      ...(single?.type === 'shape' ? [{ label: 'Editar nós', onClick: () => enterNodeEdit(single.id) }] : []),
       ...(canUnite
         ? [
             { label: 'Unir formas', onClick: () => void combineSelected('unite') },
@@ -952,32 +949,42 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
             { label: 'Intersecção (só a parte comum)', onClick: () => void combineSelected('intersect') },
           ]
         : []),
+      ...(single?.type === 'image'
+        ? [{ label: 'Trocar imagem…', onClick: () => { replaceTarget.current = single.id; replaceInput.current?.click(); } }]
+        : []),
+      { label: targets.every((l) => l.visible) ? 'Ocultar' : 'Mostrar', onClick: () => toggleLayers(ids, 'visible') },
+      { label: targets.every((l) => l.locked) ? 'Destravar' : 'Travar', onClick: () => toggleLayers(ids, 'locked') },
+
+      { separator: true },
+      { heading: 'Copiar' },
+      { label: 'Copiar', hint: 'Ctrl+C', onClick: copySelected },
+      { label: 'Duplicar', hint: 'Ctrl+D', onClick: duplicateSelected },
       { label: 'Duplicar para a próxima tela', disabled: !canDuplicateToNext, onClick: duplicateToNextSlide },
       ...(hasManySlides ? [{ label: 'Duplicar para todas as telas', disabled: !selectedIds.some((id) => !!doc.layers.find((l) => l.id === id)?.slideId), onClick: () => duplicateToSlidesOf('all') }] : []),
-      { label: 'Limpar animações', disabled: !canClearAnimations, onClick: clearSelectedAnimations },
-      ...(targets.length === 1 ? [{ label: 'Renomear', onClick: () => setRenamingId(targets[0]!.id) }] : []),
-      { separator: true },
       { label: 'Copiar estilo', hint: 'Ctrl+Alt+C', disabled: targets.length !== 1, onClick: () => copyStyle(false) },
       { label: 'Copiar estilo e animação', disabled: targets.length !== 1, onClick: () => copyStyle(true) },
+      { label: 'Copiar posição, tamanho e rotação', disabled: targets.length !== 1, onClick: copyGeometry },
+
+      { separator: true },
+      { heading: 'Colar' },
+      { label: clipIsForeign ? `Colar de ${layerClip!.source.name}${clipDiffersInSize ? ' (ajustar ao formato)' : ''}` : 'Colar', hint: 'Ctrl+V', disabled: clip.length === 0, onClick: () => void paste(false) },
+      ...(clipIsForeign && clipDiffersInSize
+        ? [{ label: 'Colar mantendo o tamanho em pixels', disabled: clip.length === 0, onClick: () => void paste(false, 'keep') }]
+        : []),
       {
         label: styleClip?.animation ? 'Colar estilo e animação' : 'Colar estilo',
         hint: 'Ctrl+Alt+V',
         disabled: !styleClip,
         onClick: pasteStyle,
       },
-      { separator: true },
-      { label: 'Copiar posição, tamanho e rotação', disabled: targets.length !== 1, onClick: copyGeometry },
       { label: 'Colar posição, tamanho e rotação', disabled: !geometryClip, onClick: () => pasteGeometry(['position', 'size', 'rotation']) },
       { label: 'Colar só a posição', disabled: !geometryClip, onClick: () => pasteGeometry(['position']) },
       { label: 'Colar só o tamanho', disabled: !geometryClip, onClick: () => pasteGeometry(['size']) },
       { label: 'Colar só a rotação', disabled: !geometryClip, onClick: () => pasteGeometry(['rotation']) },
-      ...(targets.length === 1 && targets[0]!.type === 'image'
-        ? [{ label: 'Trocar imagem…', onClick: () => { replaceTarget.current = targets[0]!.id; replaceInput.current?.click(); } }]
-        : []),
+
       { separator: true },
-      { label: targets.every((l) => l.visible) ? 'Ocultar' : 'Mostrar', onClick: () => toggleLayers(ids, 'visible') },
-      { label: targets.every((l) => l.locked) ? 'Destravar' : 'Travar', onClick: () => toggleLayers(ids, 'locked') },
-      { separator: true },
+      { heading: 'Excluir' },
+      { label: 'Limpar animações', disabled: !canClearAnimations, onClick: clearSelectedAnimations },
       { label: 'Excluir', hint: 'Del', danger: true, onClick: deleteSelected },
     ];
   };
