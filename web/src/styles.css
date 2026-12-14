@@ -285,7 +285,7 @@ body.resizing-col iframe, body.resizing-row iframe { pointer-events: none; }
 .leave-actions { display: flex; gap: .5rem; flex-wrap: wrap; justify-content: flex-end; }
 
 /* barra de caminho (todas as telas) */
-.crumbbar { display: flex; align-items: center; gap: .9rem; padding: .35rem 1.25rem; background: var(--gradient); color: #fff; border-bottom: 1px solid var(--line); font-size: .85rem; min-height: 2.4rem; }
+.crumbbar { display: flex; align-items: center; gap: .9rem; padding: .35rem 1.25rem; color: #fff; border-bottom: 1px solid var(--line); font-size: .85rem; min-height: 2.4rem; }
 .home-btn { display: inline-flex; align-items: center; gap: .4rem; padding: .2rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--accent); text-decoration: none; white-space: nowrap; }
 .home-btn { transition: background-color .15s, color .15s, border-color .15s; }
 .home-btn:hover, .home-btn:focus-visible { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -321,7 +321,7 @@ main:has(> .home) { max-width: 1400px; padding-top: 3rem; }
 /* Degradê da marca que aparece ao passar o mouse (camada própria para poder suavizar a entrada). */
 a.home-card::before { content: ''; position: absolute; inset: 0; z-index: -1; opacity: 0; transition: opacity .25s ease; }
 a.home-card:hover, a.home-card:focus-visible { border-color: transparent; color: #fff; box-shadow: 0 8px 22px rgba(140, 0, 255, .25); transform: translateY(-2px); }
-a.home-card:hover::before, a.home-card:focus-visible::before { opacity: 1; animation: gradient-flow 5s linear infinite; }
+a.home-card:hover::before, a.home-card:focus-visible::before { opacity: 1; }
 a.home-card .home-icon, a.home-card .muted { transition: background .2s, color .2s; }
 a.home-card:hover .home-icon, a.home-card:focus-visible .home-icon { background: rgba(255, 255, 255, .24); color: #fff; }
 a.home-card:hover .muted, a.home-card:focus-visible .muted { color: rgba(255, 255, 255, .92); }
@@ -579,20 +579,33 @@ button.danger-solid:hover:not(:disabled), button.danger-solid:active:not(:disabl
 .play-btn .tool-icon { fill: currentColor; }
 .play-btn .tool-icon path[d^="M7 5v14"] { fill: none; stroke-width: 2.6; }
 
-/* ---- Degradê em movimento (hover dos cards da Home e da barra de endereço), a 135° ----
-   Um degradê repetido cujas paradas andam com --flow: ao ir de 0 até um período, o padrão fecha o ciclo
-   sem corte e as cores "correm" na diagonal. Período = 700px. */
-@property --flow { syntax: '<length>'; inherits: false; initial-value: 0px; }
-@keyframes gradient-flow { from { --flow: 0px; } to { --flow: 700px; } }
-a.home-card::before, .crumbbar:hover {
-  background-image: repeating-linear-gradient(135deg,
-    #8c00ff var(--flow),
-    #ff7800 calc(var(--flow) + 233px),
-    #99c23b calc(var(--flow) + 467px),
-    #8c00ff calc(var(--flow) + 700px));
+/* ---- Degradê em movimento: o mesmo da splash e da tela de login ----
+   Quatro manchas de cor (roxo, laranja, verde, rosa) sobre laranja, cada uma andando no próprio ritmo e indo e voltando
+   (as mesmas trajetórias e durações de public/splash/index.html, em % do elemento). Aqui é uma única camada de
+   radial-gradients cujos centros vêm de propriedades registradas (@property) animadas. Vale no hover dos cards da Home
+   e na barra de endereço. */
+@property --m1x { syntax: '<percentage>'; inherits: false; initial-value: 10%; }
+@property --m1y { syntax: '<percentage>'; inherits: false; initial-value: 24%; }
+@property --m2x { syntax: '<percentage>'; inherits: false; initial-value: 65%; }
+@property --m2y { syntax: '<percentage>'; inherits: false; initial-value: 56%; }
+@property --m3x { syntax: '<percentage>'; inherits: false; initial-value: 90%; }
+@property --m3y { syntax: '<percentage>'; inherits: false; initial-value: 84%; }
+@property --m4x { syntax: '<percentage>'; inherits: false; initial-value: 50%; }
+@property --m4y { syntax: '<percentage>'; inherits: false; initial-value: 100%; }
+@keyframes mesh-1 { to { --m1x: 70%; --m1y: 49%; } }
+@keyframes mesh-2 { to { --m2x: 10%; --m2y: 100%; } }
+@keyframes mesh-3 { to { --m3x: 25%; --m3y: 64%; } }
+@keyframes mesh-4 { to { --m4x: 105%; --m4y: 70%; } }
+a.home-card::before, .crumbbar {
+  background-color: #ff7800;
+  background-image:
+    radial-gradient(ellipse 60% 170% at var(--m4x) var(--m4y), rgba(224, 48, 110, .8), rgba(224, 48, 110, 0)),
+    radial-gradient(ellipse 60% 170% at var(--m3x) var(--m3y), #99c23b, rgba(153, 194, 59, 0)),
+    radial-gradient(ellipse 60% 170% at var(--m2x) var(--m2y), #ff7800, rgba(255, 120, 0, 0)),
+    radial-gradient(ellipse 60% 170% at var(--m1x) var(--m1y), rgba(140, 0, 255, .8), rgba(140, 0, 255, 0));
 }
-.crumbbar:hover { animation: gradient-flow 5s linear infinite; }
-@media (prefers-reduced-motion: reduce) { a.home-card:hover::before, .crumbbar:hover { animation: none; } }
+a.home-card:hover::before, a.home-card:focus-visible::before, .crumbbar:hover { animation: mesh-1 7s ease-in-out infinite alternate, mesh-2 8s ease-in-out infinite alternate, mesh-3 6.5s ease-in-out infinite alternate, mesh-4 9s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) { a.home-card:hover::before, a.home-card:focus-visible::before, .crumbbar:hover { animation: none; } }
 
 /* ---- Fade ao abrir uma tela ---- */
 @keyframes page-fade { from { opacity: 0; } to { opacity: 1; } }
