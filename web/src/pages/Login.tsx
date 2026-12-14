@@ -25,6 +25,12 @@ export function Login() {
 
   return (
     <div className="center login-page">
+      <div className="splash-bg" aria-hidden="true">
+        <span className="blob b1" />
+        <span className="blob b2" />
+        <span className="blob b3" />
+        <span className="blob b4" />
+      </div>
       <form className="login glass" onSubmit={submit}>
         <BrandLogo className="brand-logo" />
         <p className="muted">Entre com seu e-mail e senha.</p>

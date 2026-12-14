@@ -63,7 +63,7 @@ main { max-width: 1100px; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1.1rem 1.25rem; margin-bottom: 1rem; }
 .card.narrow { max-width: 460px; }
 .login { width: 100%; max-width: 360px; display: grid; gap: .9rem; }
-.login .brand-logo { height: 40px; width: auto; justify-self: start; }
+.login .brand-logo { height: 40px; width: auto; justify-self: center; }
 .grid { display: grid; gap: .8rem; }
 .row { display: flex; align-items: center; gap: .75rem; margin-bottom: 1rem; flex-wrap: wrap; }
 .row h1 { margin: 0; }
@@ -613,16 +613,19 @@ tr.selected td { background: var(--accent-soft); }
 .btn-pair { display: flex; flex-wrap: nowrap; gap: .5rem; }
 .btn-pair button { white-space: nowrap; }
 
-/* ---- Tela de login: fundo em degradê em movimento + box de vidro/acrílico ---- */
-.login-page {
-  background-image: repeating-linear-gradient(135deg,
-    #8c00ff var(--flow),
-    #ff7800 calc(var(--flow) + 233px),
-    #99c23b calc(var(--flow) + 467px),
-    #8c00ff calc(var(--flow) + 700px));
-  animation: gradient-flow 8s linear infinite;
-  overflow: hidden;
-}
+/* ---- Tela de login: fundo da splash + box de vidro/acrílico ---- */
+/* Mesmo fundo da splash (public/splash/index.html): quatro manchas de cor desfocadas que trocam de lugar sem parar. */
+.login-page { position: relative; background: #ff7800; overflow: hidden; }
+.splash-bg { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.splash-bg .blob { position: absolute; width: 90vmax; height: 90vmax; border-radius: 50%; filter: blur(8vmax); will-change: transform; }
+.splash-bg .b1 { opacity: .8; background: radial-gradient(circle at 50% 50%, #8c00ff 0%, rgba(140, 0, 255, 0) 68%); left: -35vmax; top: -30vmax; animation: bg-m1 7s ease-in-out infinite alternate; }
+.splash-bg .b2 { background: radial-gradient(circle at 50% 50%, #ff7800 0%, rgba(255, 120, 0, 0) 68%); left: 20vw; top: -10vmax; animation: bg-m2 8s ease-in-out infinite alternate; }
+.splash-bg .b3 { background: radial-gradient(circle at 50% 50%, #99c23b 0%, rgba(153, 194, 59, 0) 68%); right: -35vmax; bottom: -35vmax; animation: bg-m3 6.5s ease-in-out infinite alternate; }
+.splash-bg .b4 { opacity: .8; background: radial-gradient(circle at 50% 50%, #e0306e 0%, rgba(224, 48, 110, 0) 66%); left: 5vw; bottom: -45vmax; animation: bg-m4 9s ease-in-out infinite alternate; }
+@keyframes bg-m1 { from { transform: translate(0, 0) scale(1); } to { transform: translate(60vw, 25vh) scale(1.15); } }
+@keyframes bg-m2 { from { transform: translate(0, 0) scale(1.1); } to { transform: translate(-55vw, 45vh) scale(.9); } }
+@keyframes bg-m3 { from { transform: translate(0, 0) scale(1); } to { transform: translate(-65vw, -20vh) scale(1.2); } }
+@keyframes bg-m4 { from { transform: translate(0, 0) scale(.9); } to { transform: translate(55vw, -30vh) scale(1.1); } }
 .login.glass {
   position: relative;
   padding: 1.9rem 1.75rem 1.75rem;
@@ -668,6 +671,6 @@ html:not([data-splash='show']) .login.glass > :nth-child(5) { animation-delay: 0
 html:not([data-splash='show']) .login.glass > :nth-child(6) { animation-delay: 0.48s; }
 html:not([data-splash='show']) .login.glass > :nth-child(7) { animation-delay: 0.55s; }
 @media (prefers-reduced-motion: reduce) {
-  .login-page { animation: none; }
+  .splash-bg .blob { animation: none; }
   html:not([data-splash='show']) .login.glass, html:not([data-splash='show']) .login.glass > * { animation: none; }
 }
