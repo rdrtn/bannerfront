@@ -188,6 +188,7 @@ label.inline input:not([type='number']) { width: 11em; }
 .mini { padding: .15rem .45rem; font-size: .75rem; }
 .warn { color: var(--warn-fg); margin: .3rem 0; font-size: .85rem; }
 .issues { margin: 0; padding-left: 1.1rem; font-size: .85rem; }
+.issues li { white-space: pre-line; }
 .issues .warning { color: var(--warn-fg); } .issues .error { color: var(--danger); }
 .weight .bar-bg { height: 10px; background: var(--line); border-radius: 5px; overflow: hidden; }
 .weight .bar-fg { height: 100%; background: var(--ok); }

@@ -132,6 +132,27 @@ describe('templateStatus', () => {
     expect(s.issues[0]).toContain('80 caracteres');
   });
 
+  it('o aviso da chamada que não cabe traz os caminhos para resolver, com números que de fato resolvem', () => {
+    const base = { x: 20, y: 20, width: 150, height: 40 };
+    const s = templateStatus(doc([headline(base), cta({ x: 20, y: 150, width: 200, height: 40 }), image('logo', 'logo')]), fonts);
+    const msg = s.issues[0]!;
+    const lines = msg.split('\n');
+    expect(lines[0]).toContain('não cabe');
+    expect(lines.filter((l) => l.startsWith('• ')).length).toBe(3);
+    const num = (re: RegExp) => Number(msg.match(re)?.[1]);
+    const height = num(/altura da caixa para pelo menos (\d+) px/);
+    const width = num(/largura da caixa para pelo menos (\d+) px/);
+    const size = num(/fonte para (\d+) px ou menos/);
+    const fits = (patch: Record<string, number>, fontSize = 16) =>
+      templateStatus(doc([headline({ ...base, ...patch }, fontSize), cta({ x: 20, y: 150, width: 200, height: 40 }), image('logo', 'logo')]), fonts).complete;
+    expect(height).toBeGreaterThan(40);
+    expect(fits({ height })).toBe(true);
+    expect(fits({ height: height - 3 })).toBe(false);
+    expect(fits({ width, height: 40 })).toBe(true);
+    expect(fits({}, size)).toBe(true);
+    expect(fits({}, size + 1)).toBe(false);
+  });
+
   it('botão que passaria da borda com 20 caracteres deixa o template incompleto', () => {
     // 20 letras de 8,4 px = 168 px + 32 de espaço = 200 px, centrado em x=40: sai pela esquerda.
     const d = doc([headline({ x: 20, y: 20, width: 485, height: 60 }), cta({ x: 0, y: 150, width: 80, height: 40 }), image('logo', 'logo')]);

@@ -90,6 +90,44 @@ export function slotsUsed(doc: ProjectDocument): TemplateSlot[] {
 }
 
 /**
+ * Mensagem de "a chamada de 80 caracteres não cabe", já com os caminhos para resolver e os números de cada um
+ * (altura mínima da caixa, largura mínima e maior fonte que cabem), para a pessoa não ter que adivinhar.
+ * Linhas separadas por "\n": a tela mostra uma por linha.
+ */
+function headlineFitIssue(font: OutlineFont, layer: TextLayer, canvasWidth: number): string {
+  const style = { lineHeight: layer.lineHeight, letterSpacing: layer.letterSpacing, align: layer.align };
+  const heightAt = (width: number, fontSize: number) => layoutText(font, HEADLINE_SAMPLE, width, { fontSize, ...style }).height;
+  const px = (n: number) => `${Math.round(n)} px`;
+  const lines = [`Um texto de ${HEADLINE_MAX} caracteres não cabe na caixa do texto de chamada “${layer.name}”. Para resolver, escolha uma opção:`];
+
+  // 1) Aumentar a altura (a chamada curta continua no mesmo lugar: o texto fica alinhado ao topo da caixa).
+  const needH = Math.ceil(heightAt(layer.width, layer.fontSize));
+  lines.push(`• Aumente a altura da caixa para pelo menos ${px(needH)} (hoje ${px(layer.height)}). Uma chamada curta continua no mesmo lugar, porque o texto fica alinhado ao topo; só confira que a caixa maior não cobre o botão nem o logotipo.`);
+
+  // 2) Aumentar a largura (só sugere o que ainda cabe dentro do banner).
+  const maxW = canvasWidth - layer.x;
+  let needW: number | null = null;
+  for (let w = Math.ceil(layer.width) + 5; w <= maxW; w += 5) {
+    if (heightAt(w, layer.fontSize) <= layer.height + 0.5) {
+      needW = w;
+      break;
+    }
+  }
+  if (needW !== null) lines.push(`• Ou aumente a largura da caixa para pelo menos ${px(needW)} (hoje ${px(layer.width)}), mantendo a posição à esquerda.`);
+
+  // 3) Diminuir a fonte (a maior que ainda cabe na caixa atual).
+  let bestSize: number | null = null;
+  for (let size = Math.floor(layer.fontSize) - 1; size >= 6; size -= 1) {
+    if (heightAt(layer.width, size) <= layer.height + 0.5) {
+      bestSize = size;
+      break;
+    }
+  }
+  if (bestSize !== null) lines.push(`• Ou diminua a fonte para ${bestSize} px ou menos (hoje ${layer.fontSize} px). É a que mais muda o visual.`);
+  return lines.join('\n');
+}
+
+/**
  * Confere um template de um formato: precisa ter chamada, botão e logotipo, a chamada de exemplo
  * de 80 caracteres precisa caber na caixa e o botão com 20 caracteres precisa caber no banner.
  */
@@ -113,7 +151,7 @@ export function templateStatus(doc: ProjectDocument, fonts: Fonts): TemplateStat
         align: layer.align,
       });
       if (laid.height > layer.height + 0.5) {
-        issues.push(`Um texto de ${HEADLINE_MAX} caracteres não cabe na caixa do texto de chamada “${layer.name}”. Aumente a caixa ou diminua a fonte.`);
+        issues.push(headlineFitIssue(font, layer, doc.canvas.width));
       }
     }
     if (layer.templateSlot === 'cta-text' && layer.type === 'button') {
