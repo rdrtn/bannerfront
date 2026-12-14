@@ -388,6 +388,10 @@ export const borderSchema = z.discriminatedUnion('mode', [
 ]);
 export type CanvasBorder = z.infer<typeof borderSchema>;
 
+/** Borda escolhida para um formato num criativo: a mesma do projeto ou `none` (tira a que o template tinha). */
+export const formatBorderSchema = z.discriminatedUnion('mode', [...borderSchema.options, z.object({ mode: z.literal('none') })]);
+export type FormatBorder = z.infer<typeof formatBorderSchema>;
+
 /** Largura e cor efetivas da borda do banner, ou `null` se não houver. */
 export function resolveBorder(canvas: { border?: CanvasBorder | undefined }): { width: number; color: string } | null {
   const b = canvas.border;

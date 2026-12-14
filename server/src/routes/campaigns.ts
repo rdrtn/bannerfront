@@ -13,6 +13,7 @@ import {
   HERO_WORK_MAX_SIDE,
   migrateProject,
   PROJECT_SCHEMA_VERSION,
+  formatBorderSchema,
   projectDocumentSchema,
   SLOT_NAMES,
   textFitters,
@@ -23,6 +24,7 @@ import {
   type ProjectDocument,
   type SlotImage,
 } from '@bannerfront/shared';
+import type { FormatBorder } from '@bannerfront/shared';
 import { unzipSync, zipSync } from 'fflate';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -51,12 +53,21 @@ interface CampaignRow {
   updated_at: Date;
 }
 
+type LogoField = SlotImage & { logoId: string; /** Versão usada: colorido (padrão), preto ou branco. */ variant?: LogoVariant };
+type HeroField = SlotImage & { original?: { width: number; height: number } };
+
 /** Campos guardados na campanha. `logoId` e as imagens permitem saber o que mudou numa edição. */
 interface StoredFields {
   headline?: string | null;
   ctaText?: string | null;
-  logo?: (SlotImage & { logoId: string; /** Versão usada: colorido (padrão), preto ou branco. */ variant?: LogoVariant }) | null;
-  hero?: (SlotImage & { original?: { width: number; height: number } }) | null;
+  logo?: LogoField | null;
+  hero?: HeroField | null;
+  /** Logotipo próprio de um formato (quando o da campanha não serve nele). Quem não aparece aqui usa o da campanha. */
+  formatLogo?: Record<string, LogoField>;
+  /** Imagem de chamada própria de um formato. Quem não aparece aqui usa a da campanha. */
+  formatHero?: Record<string, HeroField>;
+  /** Borda interna escolhida em cada formato (só os que foram mexidos; os demais seguem o template). */
+  border?: Record<string, FormatBorder>;
   /** Enquadramento da imagem principal escolhido em cada formato (só os que foram mexidos). */
   framing?: Record<string, Framing>;
   /** Ajuste fino da posição do botão em cada formato (pixels a partir de onde o template o deixou). */
@@ -105,6 +116,8 @@ const moveSchema = z.object({ dx: z.number().int().min(-3000).max(3000), dy: z.n
 
 const logoAdjustSchema = moveSchema.extend({ scale: z.number().min(0.2).max(5) });
 
+const logoChoiceSchema = z.object({ logoId: z.uuid(), variant: z.enum(['color', 'black', 'white']).default('color') });
+
 const fieldSchemas = {
   headline: z
     .string()
@@ -139,6 +152,10 @@ const payloadSchema = z.object({
   ctaMove: fieldSchemas.ctaMove.optional(),
   headlineMove: fieldSchemas.headlineMove.optional(),
   logoAdjust: fieldSchemas.logoAdjust.optional(),
+  /** Logotipo diferente em formatos específicos (a imagem de chamada própria vai como arquivo `hero:<formato>`). */
+  formatLogo: z.record(z.string(), logoChoiceSchema).optional(),
+  /** Borda interna por formato (`none` tira a do template). */
+  border: z.record(z.string(), formatBorderSchema).optional(),
 });
 
 const updatePayloadSchema = z
@@ -153,6 +170,12 @@ const updatePayloadSchema = z
     ctaMove: fieldSchemas.ctaMove,
     headlineMove: fieldSchemas.headlineMove,
     logoAdjust: fieldSchemas.logoAdjust,
+    /** Logotipo próprio por formato; `null` volta a usar o da campanha. */
+    formatLogo: z.record(z.string(), logoChoiceSchema.nullable()),
+    /** Formatos que voltam a usar a imagem de chamada da campanha. */
+    formatHeroReset: z.array(z.string()).max(20),
+    /** Borda interna por formato; `null` volta à do template. */
+    border: z.record(z.string(), formatBorderSchema.nullable()),
   })
   .partial();
 
@@ -166,14 +189,18 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
 
   // -- Leitura do corpo (multipart: `payload` em JSON + arquivo opcional `hero`) -----------------
 
-  async function readForm(request: FastifyRequest): Promise<{ payload: unknown; hero: { name: string; data: Buffer } | null }> {
+  type Upload = { name: string; data: Buffer };
+
+  async function readForm(request: FastifyRequest): Promise<{ payload: unknown; hero: Upload | null; formatHeroes: Record<string, Upload> }> {
     let payload: unknown = {};
-    let hero: { name: string; data: Buffer } | null = null;
+    let hero: Upload | null = null;
+    const formatHeroes: Record<string, Upload> = {};
     if (request.isMultipart()) {
       for await (const part of request.parts()) {
         if (part.type === 'file') {
           const data = await part.toBuffer();
           if (part.fieldname === 'hero' && !hero && data.length > 0) hero = { name: part.filename || 'imagem', data };
+          else if (part.fieldname.startsWith('hero:') && data.length > 0) formatHeroes[part.fieldname.slice(5)] = { name: part.filename || 'imagem', data };
         } else if (part.fieldname === 'payload' && typeof part.value === 'string') {
           try {
             payload = JSON.parse(part.value);
@@ -185,7 +212,7 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
     } else {
       payload = request.body;
     }
-    return { payload, hero };
+    return { payload, hero, formatHeroes };
   }
 
   // -- Geração dos criativos ---------------------------------------------------------------
@@ -210,6 +237,28 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
     bytes,
   });
 
+  type LogoSlotResult = { ok: true; field: LogoField; file: { path: string; ext: ImageInfo['ext'] } } | { ok: false; message: string };
+
+  /** Logotipo do cliente na versão pedida, pronto para virar campo da campanha (e o arquivo a copiar). */
+  async function resolveLogoSlot(logoId: string, variant: LogoVariant, clientId: string | null): Promise<LogoSlotResult> {
+    const colorLogo = clientId ? await resolveLogoFile(pool, config.dataDir, logoId, 'color', clientId) : null;
+    if (!colorLogo) return { ok: false, message: 'Esse logotipo não é do cliente da campanha.' };
+    const l = await resolveLogoFile(pool, config.dataDir, logoId, variant, clientId);
+    if (!l) return { ok: false, message: `Esse logotipo não tem a versão ${VARIANT_LABEL[variant]}. Gere ou envie em Clientes.` };
+    const info: ImageInfo = { ext: l.ext, mimeType: l.mimeType, width: l.width, height: l.height };
+    return { ok: true, field: { logoId, variant, assetId: newAssetId(), asset: toAsset(info, l.fileName, l.bytes) }, file: { path: l.path, ext: l.ext } };
+  }
+
+  /** Caminho do arquivo de uma imagem na pasta do projeto (a extensão varia), se existir. */
+  async function findAssetFile(projectId: string, assetId: string): Promise<string | null> {
+    try {
+      const name = (await fs.readdir(assetsDir(config, projectId))).find((n) => path.parse(n).name === assetId);
+      return name ? path.join(assetsDir(config, projectId), name) : null;
+    } catch {
+      return null;
+    }
+  }
+
   async function rmAssets(projectIds: string[]): Promise<void> {
     await Promise.all(projectIds.map((id) => fs.rm(assetsDir(config, id), { recursive: true, force: true })));
   }
@@ -233,7 +282,7 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
   }
 
   /** Apaga do disco as imagens que o documento não usa mais (os placeholders do template, por exemplo). */
-  async function pruneAssetFiles(projectId: string, doc: ProjectDocument): Promise<void> {
+  async function pruneAssetFiles(projectId: string, doc: ProjectDocument, keep: string[] = []): Promise<void> {
     const dir = assetsDir(config, projectId);
     let names: string[];
     try {
@@ -242,7 +291,7 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
       return;
     }
     await Promise.all(
-      names.filter((n) => !(path.parse(n).name in doc.assets)).map((n) => fs.rm(path.join(dir, n), { force: true })),
+      names.filter((n) => !(path.parse(n).name in doc.assets) && !keep.includes(path.parse(n).name)).map((n) => fs.rm(path.join(dir, n), { force: true })),
     );
   }
 
@@ -304,6 +353,11 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
       ctaMove: c.fields.ctaMove ?? {},
       headlineMove: c.fields.headlineMove ?? {},
       logoAdjust: c.fields.logoAdjust ?? {},
+      formatLogo: Object.fromEntries(Object.entries(c.fields.formatLogo ?? {}).map(([f, l]) => [f, { logoId: l.logoId, variant: l.variant ?? 'color' }])),
+      border: c.fields.border ?? {},
+      formatHero: Object.fromEntries(
+        Object.entries(c.fields.formatHero ?? {}).map(([f, h]) => [f, { assetId: h.assetId, fileName: h.asset.fileName, width: h.asset.width, height: h.asset.height }]),
+      ),
     },
     createdAt: c.created_at.toISOString(),
     updatedAt: c.updated_at.toISOString(),
@@ -434,6 +488,29 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
       heroUpload = hero;
       fields.hero = hero.field;
     }
+    // Logotipo e imagem de chamada próprios de um formato (quando o da campanha não serve nele).
+    const formatLogoFiles = new Map<string, { path: string; ext: ImageInfo['ext'] }>();
+    const formatHeroUploads = new Map<string, Extract<HeroResult, { ok: true }>>();
+    fields.formatLogo = {};
+    fields.formatHero = {};
+    for (const [formatId, choice] of Object.entries(input.formatLogo ?? {})) {
+      if (!templates.has(formatId)) continue;
+      const own = await resolveLogoSlot(choice.logoId, choice.variant, input.clientId);
+      if (!own.ok) return reply.code(400).send(bad(`${findFormat(formatId)?.label ?? formatId}: ${own.message}`));
+      fields.formatLogo[formatId] = own.field;
+      formatLogoFiles.set(formatId, own.file);
+    }
+    if (!noHero) {
+      for (const [formatId, upload] of Object.entries(form.formatHeroes)) {
+        if (!templates.has(formatId)) continue;
+        const own = await readHero(upload);
+        if (!own.ok) return reply.code(own.status).send({ ...own.body, message: `${findFormat(formatId)?.label ?? formatId}: ${own.body.message}` });
+        fields.formatHero[formatId] = own.field;
+        formatHeroUploads.set(formatId, own);
+      }
+    }
+    fields.border = {};
+    for (const [formatId, border] of Object.entries(input.border ?? {})) if (templates.has(formatId)) fields.border[formatId] = border;
     for (const [formatId, framing] of Object.entries(input.framing ?? {})) if (templates.has(formatId)) fields.framing![formatId] = framing;
     for (const [formatId, move] of Object.entries(input.ctaMove ?? {})) if (templates.has(formatId) && (move.dx || move.dy)) fields.ctaMove![formatId] = move;
     for (const [formatId, move] of Object.entries(input.headlineMove ?? {})) if (templates.has(formatId) && (move.dx || move.dy)) fields.headlineMove![formatId] = move;
@@ -462,6 +539,10 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
         await fs.mkdir(assetsDir(config, projectId), { recursive: true });
         await fs.copyFile(logoFile.path, assetPath(config, projectId, fields.logo!.assetId, logoFile.info.ext));
         if (heroUpload) await saveImage(projectId, heroUpload.field.assetId, heroUpload.prepared.info, heroUpload.prepared.data);
+        const ownLogo = formatLogoFiles.get(formatId);
+        if (ownLogo) await fs.copyFile(ownLogo.path, assetPath(config, projectId, fields.formatLogo![formatId]!.assetId, ownLogo.ext));
+        const ownHero = formatHeroUploads.get(formatId);
+        if (ownHero) await saveImage(projectId, ownHero.field.assetId, ownHero.prepared.info, ownHero.prepared.data);
 
         const base = parseDoc(template.data);
         const overflow: string[] = [];
@@ -469,7 +550,8 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
         const applied = applyCampaignFields(base, toCampaignFields(fields, formatId), fitters);
         for (const slot of applied.missing.filter((m) => m !== 'hero-image')) warnings.push(`${label}: o template não usa o campo “${SLOT_NAMES[slot]}”, então ele foi ignorado.`);
         warnings.push(...overflow);
-        await pruneAssetFiles(projectId, applied.doc);
+        // Formato com imagem própria guarda também a da campanha, para poder voltar a ela depois.
+        await pruneAssetFiles(projectId, applied.doc, ownLogo || ownHero ? [fields.logo!.assetId, ...(fields.hero ? [fields.hero.assetId] : [])] : []);
 
         await pool.query(
           `INSERT INTO projects (id, name, client, client_id, media, subject, kind, format_id, width, height, schema_version, data,
@@ -519,6 +601,9 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
       ctaMove: { ...(campaign.fields.ctaMove ?? {}) },
       headlineMove: { ...(campaign.fields.headlineMove ?? {}) },
       logoAdjust: { ...(campaign.fields.logoAdjust ?? {}) },
+      formatLogo: { ...(campaign.fields.formatLogo ?? {}) },
+      formatHero: { ...(campaign.fields.formatHero ?? {}) },
+      border: { ...(campaign.fields.border ?? {}) },
     };
     const changed: CampaignFields = {};
     if (input.headline !== undefined) {
@@ -534,14 +619,11 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
     const wantedLogoId = input.logoId ?? currentLogo?.logoId ?? null;
     const wantedVariant: LogoVariant = input.logoVariant ?? currentLogo?.variant ?? 'color';
     if (wantedLogoId && (wantedLogoId !== currentLogo?.logoId || wantedVariant !== (currentLogo?.variant ?? 'color'))) {
-      const colorLogo = campaign.client_id ? await resolveLogoFile(pool, config.dataDir, wantedLogoId, 'color', campaign.client_id) : null;
-      if (!colorLogo) return reply.code(400).send(bad('Esse logotipo não é do cliente da campanha.'));
-      const l = await resolveLogoFile(pool, config.dataDir, wantedLogoId, wantedVariant, campaign.client_id);
-      if (!l) return reply.code(400).send(bad(`Esse logotipo não tem a versão ${VARIANT_LABEL[wantedVariant]}. Gere ou envie em Clientes.`));
-      const info: ImageInfo = { ext: l.ext, mimeType: l.mimeType, width: l.width, height: l.height };
-      next.logo = { logoId: wantedLogoId, variant: wantedVariant, assetId: newAssetId(), asset: toAsset(info, l.fileName, l.bytes) };
-      changed.logo = next.logo;
-      logoFile = { path: l.path, ext: l.ext };
+      const l = await resolveLogoSlot(wantedLogoId, wantedVariant, campaign.client_id);
+      if (!l.ok) return reply.code(400).send(bad(l.message));
+      next.logo = l.field;
+      changed.logo = l.field;
+      logoFile = l.file;
     }
     let heroUpload: Extract<HeroResult, { ok: true }> | null = null;
     if (form.hero) {
@@ -550,13 +632,78 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
       heroUpload = uploaded;
       next.hero = uploaded.field;
       changed.hero = uploaded.field;
-      // Foto nova: o enquadramento volta ao padrão do template (a menos que venha um novo junto).
-      next.framing = {};
     }
     const subject = campaign.media === 'avulsa' && input.subject !== undefined ? input.subject : campaign.subject;
 
     const creatives = await loadCreatives(campaign.id);
     const known = new Set(creatives.map((c) => c.format_id));
+
+    // Logotipo e imagem de chamada próprios de um formato: trocar, ou voltar a usar os da campanha.
+    const ownLogoSet = new Map<string, { field: LogoField; file: { path: string; ext: ImageInfo['ext'] } }>();
+    const ownLogoReset = new Set<string>();
+    for (const [formatId, choice] of Object.entries(input.formatLogo ?? {})) {
+      if (!known.has(formatId)) continue;
+      if (choice === null) {
+        if (next.formatLogo![formatId]) {
+          delete next.formatLogo![formatId];
+          ownLogoReset.add(formatId);
+        }
+        continue;
+      }
+      const own = await resolveLogoSlot(choice.logoId, choice.variant, campaign.client_id);
+      if (!own.ok) return reply.code(400).send(bad(`${findFormat(formatId)?.label ?? formatId}: ${own.message}`));
+      next.formatLogo![formatId] = own.field;
+      ownLogoSet.set(formatId, { field: own.field, file: own.file });
+    }
+    const ownHeroSet = new Map<string, Extract<HeroResult, { ok: true }>>();
+    const ownHeroReset = new Set<string>();
+    for (const [formatId, upload] of Object.entries(form.formatHeroes)) {
+      if (!known.has(formatId)) continue;
+      const own = await readHero(upload);
+      if (!own.ok) return reply.code(own.status).send({ ...own.body, message: `${findFormat(formatId)?.label ?? formatId}: ${own.body.message}` });
+      next.formatHero![formatId] = own.field;
+      ownHeroSet.set(formatId, own);
+    }
+    for (const formatId of input.formatHeroReset ?? []) {
+      if (!known.has(formatId) || ownHeroSet.has(formatId) || !next.formatHero![formatId]) continue;
+      delete next.formatHero![formatId];
+      ownHeroReset.add(formatId);
+    }
+    // Voltar ao da campanha precisa do arquivo dela: está na pasta de algum formato (ou o logotipo se busca na biblioteca do cliente).
+    const campaignHeroFile = new Map<string, string>();
+    if (ownHeroReset.size > 0 && next.hero) {
+      const heroId = next.hero.assetId;
+      for (const c of creatives) {
+        const found = await findAssetFile(c.id, heroId);
+        if (found) {
+          for (const f of ownHeroReset) campaignHeroFile.set(f, found);
+          break;
+        }
+      }
+      if (campaignHeroFile.size === 0) return reply.code(409).send(bad('A imagem de chamada da campanha não está mais disponível. Envie uma nova imagem para a campanha.'));
+    }
+    let resetLogo: Awaited<ReturnType<typeof resolveLogoSlot>> | null = null;
+    if (ownLogoReset.size > 0 && next.logo) {
+      resetLogo = await resolveLogoSlot(next.logo.logoId, next.logo.variant ?? 'color', campaign.client_id);
+      if (!resetLogo.ok) return reply.code(400).send(bad(resetLogo.message));
+    }
+
+    // Borda por formato: a escolha vale como está; `null` volta à borda do template.
+    const borderSet = new Map<string, FormatBorder | 'template'>();
+    for (const [formatId, choice] of Object.entries(input.border ?? {})) {
+      if (!known.has(formatId)) continue;
+      if (choice === null) {
+        delete next.border![formatId];
+        borderSet.set(formatId, 'template');
+      } else {
+        next.border![formatId] = choice;
+        borderSet.set(formatId, choice);
+      }
+    }
+
+    // Foto nova da campanha (ou própria do formato, ou devolvida): o enquadramento volta ao padrão do template.
+    if (changed.hero) for (const f of known) if (!next.formatHero![f]) delete next.framing![f];
+    for (const f of [...ownHeroSet.keys(), ...ownHeroReset]) delete next.framing![f];
     for (const [formatId, framing] of Object.entries(input.framing ?? {})) if (known.has(formatId)) next.framing![formatId] = framing;
     // O banner já carrega o deslocamento anterior: aplica-se só a diferença para o novo valor.
     const moveDelta = new Map<string, { dx: number; dy: number }>();
@@ -587,11 +734,34 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
 
     const warnings: string[] = [];
     for (const creative of creatives) {
-      if (changed.logo && logoFile) {
-        await fs.mkdir(assetsDir(config, creative.id), { recursive: true });
+      const fid = creative.format_id;
+      await fs.mkdir(assetsDir(config, creative.id), { recursive: true });
+      // O que muda neste formato: a escolha própria dele, a volta ao da campanha ou a troca geral (só para quem não tem a sua).
+      let logoApply: SlotImage | null = null;
+      const ownLogo = ownLogoSet.get(fid);
+      if (ownLogo) {
+        logoApply = ownLogo.field;
+        await fs.copyFile(ownLogo.file.path, assetPath(config, creative.id, ownLogo.field.assetId, ownLogo.file.ext));
+      } else if (ownLogoReset.has(fid) && resetLogo?.ok) {
+        logoApply = { ...resetLogo.field, assetId: next.logo!.assetId };
+        await fs.copyFile(resetLogo.file.path, assetPath(config, creative.id, logoApply.assetId, resetLogo.file.ext));
+      } else if (changed.logo && logoFile && !next.formatLogo![fid]) {
+        logoApply = changed.logo;
         await fs.copyFile(logoFile.path, assetPath(config, creative.id, changed.logo.assetId, logoFile.ext));
       }
-      if (changed.hero && heroUpload) await saveImage(creative.id, changed.hero.assetId, heroUpload.prepared.info, heroUpload.prepared.data);
+      let heroApply: SlotImage | null = null;
+      const ownHero = ownHeroSet.get(fid);
+      if (ownHero) {
+        heroApply = ownHero.field;
+        await saveImage(creative.id, ownHero.field.assetId, ownHero.prepared.info, ownHero.prepared.data);
+      } else if (ownHeroReset.has(fid) && next.hero) {
+        heroApply = next.hero;
+        const from = campaignHeroFile.get(fid)!;
+        await fs.copyFile(from, path.join(assetsDir(config, creative.id), path.basename(from))).catch(() => undefined);
+      } else if (changed.hero && heroUpload && !next.formatHero![fid]) {
+        heroApply = changed.hero;
+        await saveImage(creative.id, changed.hero.assetId, heroUpload.prepared.info, heroUpload.prepared.data);
+      }
 
       const label = findFormat(creative.format_id)?.label ?? creative.format_id;
       const base = creative.template_id
@@ -602,10 +772,13 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
       const fitters = await makeFitters(doc, base, overflow, label);
       // Enquadramento: o que foi escolhido neste formato; foto nova sem escolha volta ao padrão do template.
       const chosen = next.framing![creative.format_id];
-      const heroFraming = chosen ?? (changed.hero ? templateFraming(base) : null);
+      const heroFraming = chosen ?? (heroApply ? templateFraming(base) : null);
+      const borderChoice = borderSet.get(creative.format_id);
+      const templateBorder: FormatBorder = base?.canvas.border ?? { mode: 'none' };
+      const border = borderChoice === undefined ? null : borderChoice === 'template' ? templateBorder : borderChoice;
       const applied = applyCampaignFields(
         doc,
-        { ...changed, heroFraming, ctaMove: moveDelta.get(creative.format_id) ?? null, headlineMove: headlineDelta.get(creative.format_id) ?? null, logoAdjust: logoDelta.get(creative.format_id) ?? null },
+        { headline: changed.headline, ctaText: changed.ctaText, logo: logoApply, hero: heroApply, heroFraming, border, ctaMove: moveDelta.get(creative.format_id) ?? null, headlineMove: headlineDelta.get(creative.format_id) ?? null, logoAdjust: logoDelta.get(creative.format_id) ?? null },
         fitters,
       );
       for (const slot of applied.missing.filter((m) => m !== 'hero-image')) warnings.push(`${label}: este banner não usa o campo “${SLOT_NAMES[slot]}”, então ele foi ignorado.`);
@@ -622,7 +795,7 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
       JSON.stringify(next),
       subject,
     ]);
-    await audit(pool, request.user!.id, 'campaign_updated', 'campaign', campaign.id, { fields: [...Object.keys(changed), ...(input.framing ? ['framing'] : []), ...(input.ctaMove ? ['ctaMove'] : []), ...(input.headlineMove ? ['headlineMove'] : []), ...(input.logoAdjust ? ['logoAdjust'] : [])] });
+    await audit(pool, request.user!.id, 'campaign_updated', 'campaign', campaign.id, { fields: [...Object.keys(changed), ...(input.formatLogo ? ['formatLogo'] : []), ...(input.border ? ['border'] : []), ...(ownHeroSet.size || ownHeroReset.size ? ['formatHero'] : []), ...(input.framing ? ['framing'] : []), ...(input.ctaMove ? ['ctaMove'] : []), ...(input.headlineMove ? ['headlineMove'] : []), ...(input.logoAdjust ? ['logoAdjust'] : [])] });
     return { ...(await detail((await loadCampaign(campaign.id))!, true)), warnings };
   });
 
@@ -720,5 +893,5 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
 }
 
 function toCampaignFields(f: StoredFields, formatId: string): CampaignFields {
-  return { headline: f.headline ?? null, ctaText: f.ctaText ?? null, logo: f.logo ?? null, hero: f.hero ?? null, heroFraming: f.framing?.[formatId] ?? null, ctaMove: f.ctaMove?.[formatId] ?? null, headlineMove: f.headlineMove?.[formatId] ?? null, logoAdjust: f.logoAdjust?.[formatId] ?? null };
+  return { headline: f.headline ?? null, ctaText: f.ctaText ?? null, logo: f.formatLogo?.[formatId] ?? f.logo ?? null, hero: f.formatHero?.[formatId] ?? f.hero ?? null, heroFraming: f.framing?.[formatId] ?? null, ctaMove: f.ctaMove?.[formatId] ?? null, headlineMove: f.headlineMove?.[formatId] ?? null, border: f.border?.[formatId] ?? null, logoAdjust: f.logoAdjust?.[formatId] ?? null };
 }

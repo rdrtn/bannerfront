@@ -13,7 +13,10 @@ import {
   normalizeSlides,
   panHeroFocus,
   textFitters,
+  BORDER_MAX_WIDTH,
+  DEFAULT_BORDER,
   type CampaignFields,
+  type FormatBorder,
   type Framing,
   type Layer,
   type ProjectDocument,
@@ -64,7 +67,10 @@ interface Loaded {
 
 const SLOT_USED = (slots: string[], slot: string) => slots.includes(slot);
 
-type HeroPick = { file: File; url: string; width: number; height: number } | null;
+type HeroFile = { file: File; url: string; width: number; height: number };
+type HeroPick = HeroFile | null;
+/** Logotipo escolhido só para um formato: o cadastro do cliente (colorido, preto ou branco). */
+type FormatLogo = { logoId: string; variant: LogoVariant };
 
 const charCount = (s: string) => Array.from(s).length;
 const limitChars = (s: string, max: number) => Array.from(s).slice(0, max).join('');
@@ -126,6 +132,12 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
   const [ctaText, setCtaText] = useState('');
   const [hero, setHero] = useState<HeroPick>(null);
   const [heroError, setHeroError] = useState<string | null>(null);
+  /** Logotipo e imagem de chamada próprios de um formato (quem não aparece aqui usa os da campanha). */
+  const [fmtLogo, setFmtLogo] = useState<Record<string, FormatLogo>>({});
+  const [fmtHero, setFmtHero] = useState<Record<string, HeroFile>>({});
+  const [fmtHeroError, setFmtHeroError] = useState<Record<string, string>>({});
+  /** Borda interna escolhida em um formato (quem não aparece aqui segue o template). */
+  const [fmtBorder, setFmtBorder] = useState<Record<string, FormatBorder>>({});
   const [framing, setFraming] = useState<Record<string, Framing>>({});
   const [move, setMove] = useState<Record<string, { dx: number; dy: number }>>({});
   const [headMove, setHeadMove] = useState<Record<string, { dx: number; dy: number }>>({});
@@ -145,6 +157,9 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
     },
     [hero],
   );
+  const fmtHeroRef = useRef(fmtHero);
+  fmtHeroRef.current = fmtHero;
+  useEffect(() => () => Object.values(fmtHeroRef.current).forEach((h) => URL.revokeObjectURL(h.url)), []);
 
   // ----- template escolhido (modo novo) -----
   const options = useMemo(() => {
@@ -191,40 +206,72 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
   const logoFile = logo ? (logoVariant === 'color' ? logo : (logo.variants[logoVariant as 'black' | 'white'] ?? logo)) : null;
 
   // ----- imagem principal -----
+  /** Lê a imagem e confere o tamanho mínimo; recusa com a mensagem para o usuário. */
+  async function readHeroFile(file: File): Promise<HeroFile> {
+    const info = await readImage(file);
+    if (info.width < HERO_MIN.width || info.height < HERO_MIN.height) {
+      URL.revokeObjectURL(info.url);
+      throw new Error(`A imagem tem ${info.width}x${info.height}. O mínimo é ${HERO_MIN.width}x${HERO_MIN.height}.`);
+    }
+    return { file, ...info };
+  }
   async function pickHero(file: File | undefined) {
     setHeroError(null);
     if (!file) return setHero(null);
     try {
-      const info = await readImage(file);
-      if (info.width < HERO_MIN.width || info.height < HERO_MIN.height) {
-        URL.revokeObjectURL(info.url);
-        setHero(null);
-        if (heroInput.current) heroInput.current.value = '';
-        return setHeroError(`A imagem tem ${info.width}x${info.height}. O mínimo é ${HERO_MIN.width}x${HERO_MIN.height}.`);
-      }
-      setHero({ file, ...info });
-      setFraming({}); // foto nova: o enquadramento volta ao padrão do template
+      setHero(await readHeroFile(file));
+      // foto nova: o enquadramento volta ao padrão do template (nos formatos que usam a foto da campanha)
+      setFraming((cur) => Object.fromEntries(Object.entries(cur).filter(([f]) => fmtHero[f])));
     } catch (err) {
       setHero(null);
+      if (heroInput.current) heroInput.current.value = '';
       setHeroError(errorMessage(err));
     }
   }
-  const heroDims = hero;
+  async function pickFormatHero(formatId: string, file: File | undefined) {
+    setFmtHeroError((cur) => ({ ...cur, [formatId]: '' }));
+    if (!file) return;
+    try {
+      const picked = await readHeroFile(file);
+      setFmtHero((cur) => {
+        if (cur[formatId]) URL.revokeObjectURL(cur[formatId]!.url);
+        return { ...cur, [formatId]: picked };
+      });
+      setFraming((cur) => { const { [formatId]: _drop, ...rest } = cur; return rest; });
+    } catch (err) {
+      setFmtHeroError((cur) => ({ ...cur, [formatId]: errorMessage(err) }));
+    }
+  }
+  function clearFormatHero(formatId: string) {
+    setFmtHero((cur) => {
+      if (cur[formatId]) URL.revokeObjectURL(cur[formatId]!.url);
+      const { [formatId]: _drop, ...rest } = cur;
+      return rest;
+    });
+    setFraming((cur) => { const { [formatId]: _drop, ...rest } = cur; return rest; });
+  }
 
   // ----- documentos do preview (os mesmos campos e ajustes que o servidor aplica) -----
   const previews = useMemo(() => {
     if (!baseDocs) return null;
     return baseDocs.map(({ source, doc }) => {
       const tpl = doc;
-      const logoSlot: (SlotImage & { logoId: string }) | null = logo && logoFile
-        ? { logoId: logo.id, assetId: 'logo-local', asset: { kind: 'image', fileName: logoFile.fileName, mimeType: 'image/png', width: logoFile.width, height: logoFile.height, bytes: logoFile.bytes } }
+      const fid = source.formatId;
+      // Logotipo e imagem deste formato: o próprio dele, se escolhido, ou o da campanha.
+      const ownLogo = fmtLogo[fid];
+      const fLogo = ownLogo ? client?.logos.find((l) => l.id === ownLogo.logoId) : logo;
+      const fVariant = ownLogo ? ownLogo.variant : logoVariant;
+      const fLogoFile = fLogo ? (fVariant === 'color' ? fLogo : (fLogo.variants[fVariant as 'black' | 'white'] ?? fLogo)) : null;
+      const logoSlot: (SlotImage & { logoId: string }) | null = fLogo && fLogoFile
+        ? { logoId: fLogo.id, assetId: `logo-local-${fid}`, asset: { kind: 'image', fileName: fLogoFile.fileName, mimeType: 'image/png', width: fLogoFile.width, height: fLogoFile.height, bytes: fLogoFile.bytes } }
         : null;
-      const heroSlot: SlotImage | null = hero
-        ? { assetId: 'hero-local', asset: { kind: 'image', fileName: hero.file.name, mimeType: hero.file.type === 'image/jpeg' ? 'image/jpeg' : hero.file.type === 'image/webp' ? 'image/webp' : 'image/png', width: hero.width, height: hero.height, bytes: hero.file.size } }
+      const fHero = fmtHero[fid] ?? hero;
+      const heroSlot: SlotImage | null = fHero
+        ? { assetId: `hero-local-${fid}`, asset: { kind: 'image', fileName: fHero.file.name, mimeType: fHero.file.type === 'image/jpeg' ? 'image/jpeg' : fHero.file.type === 'image/webp' ? 'image/webp' : 'image/png', width: fHero.width, height: fHero.height, bytes: fHero.file.size } }
         : null;
       const templateLayer = tpl?.layers.find((l) => l.type === 'image' && l.templateSlot === 'hero-image');
       const chosen = framing[source.formatId];
-      const heroFraming = chosen ?? (hero && templateLayer && templateLayer.type === 'image' ? framingOf(templateLayer) : hero ? DEFAULT_FRAMING : null);
+      const heroFraming = chosen ?? (fHero && templateLayer && templateLayer.type === 'image' ? framingOf(templateLayer) : fHero ? DEFAULT_FRAMING : null);
       const fields: CampaignFields = {
         headline: headline.trim() || null,
         ctaText: ctaText.trim() || null,
@@ -234,18 +281,21 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
         ctaMove: move[source.formatId] ?? { dx: 0, dy: 0 },
         headlineMove: headMove[source.formatId] ?? null,
         logoAdjust: logoAdj[source.formatId] ?? null,
+        border: fmtBorder[source.formatId] ?? null,
       };
       const fit = textFitters(doc, doc, fonts, [], source.label);
       const applied = applyCampaignFields(doc, fields, fit);
       const localAssets: Record<string, string> = {};
-      if (hero) localAssets['hero-local'] = hero.url;
-      if (logo) localAssets['logo-local'] = logoUrl(logo.id, logoVariant, logoFile?.bytes);
+      if (fHero) localAssets[`hero-local-${fid}`] = fHero.url;
+      if (fLogo) localAssets[`logo-local-${fid}`] = logoUrl(fLogo.id, fVariant, fLogoFile?.bytes);
       const assetSrc = (id: string) => localAssets[id] ?? (id in doc.assets ? assetUrl(source.projectId, id) : null);
       return { source, doc: applied.doc, assetSrc, usesHero: applied.applied['hero-image'] > 0 || doc.layers.some((l) => l.visible && l.templateSlot === 'hero-image') };
     });
-  }, [baseDocs, fonts, headline, ctaText, logo, logoFile, logoVariant, hero, framing, move, headMove, logoAdj]);
+  }, [baseDocs, fonts, headline, ctaText, client, logo, logoVariant, hero, fmtLogo, fmtHero, fmtBorder, framing, move, headMove, logoAdj]);
 
   const current = previews?.find((p) => p.source.formatId === tab) ?? null;
+  /** Imagem de chamada que este formato usa (a própria ou a da campanha). */
+  const heroDims: HeroPick = (current && fmtHero[current.source.formatId]) || hero;
   const heroLayer = current?.doc.layers.find((l): l is Extract<Layer, { type: 'image' }> => l.type === 'image' && l.visible && l.templateSlot === 'hero-image') ?? null;
   const heroFraming = heroLayer ? framingOf(heroLayer) : null;
   const quality = heroLayer && heroDims && heroFraming ? heroQuality(heroDims, heroLayer, heroFraming.zoom) : null;
@@ -266,6 +316,12 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
   const logoAdjNow = (current && logoAdj[current.source.formatId]) || NO_LOGO_ADJUST;
   const heroFit = heroFraming?.fit ?? 'cover';
   const hasHeadline = !!current?.doc.layers.some((l) => l.visible && l.templateSlot === 'headline');
+  const ownLogoNow = current ? fmtLogo[current.source.formatId] : undefined;
+  const ownLogoItem = ownLogoNow ? client?.logos.find((l) => l.id === ownLogoNow.logoId) : undefined;
+  const ownFile = ownLogoItem && ownLogoNow ? (ownLogoNow.variant === 'color' ? ownLogoItem : (ownLogoItem.variants[ownLogoNow.variant as 'black' | 'white'] ?? ownLogoItem)) : null;
+  const ownHeroNow = current ? fmtHero[current.source.formatId] : undefined;
+  const borderNow = current ? fmtBorder[current.source.formatId] : undefined;
+  const fmtHeroInput = useRef<HTMLInputElement>(null);
   const hasLogoSlot = !!current?.doc.layers.some((l) => l.visible && l.templateSlot === 'logo');
 
   // Arrastar a imagem no preview: mexe no foco do formato aberto.
@@ -334,6 +390,7 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
     setBusy(true);
     try {
       const form = new FormData();
+      const ids = new Set(sources.map((x) => x.formatId));
       const payload: Record<string, unknown> = {
         name,
         clientId,
@@ -347,9 +404,12 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
         ctaMove: move,
         headlineMove: Object.fromEntries(Object.entries(headMove).filter(([, m]) => m.dx || m.dy)),
         logoAdjust: Object.fromEntries(Object.entries(logoAdj).filter(([, a]) => isLogoAdjusted(a))),
+        formatLogo: SLOT_USED(usedSlots, 'logo') ? Object.fromEntries(Object.entries(fmtLogo).filter(([f]) => ids.has(f))) : {},
+        border: Object.fromEntries(Object.entries(fmtBorder).filter(([f]) => ids.has(f))),
       };
       form.set('payload', JSON.stringify(payload));
       if (hero) form.set('hero', hero.file);
+      if (SLOT_USED(usedSlots, 'hero-image')) for (const [f, h] of Object.entries(fmtHero)) if (ids.has(f)) form.set(`hero:${f}`, h.file);
       await onSubmit(form);
     } catch (err) {
       setError(errorMessage(err));
@@ -365,7 +425,7 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
       <div className="card studio-form">
         <label>
           Template
-          <select value={choice} onChange={(e) => { setChoice(e.target.value); setFraming({}); }} required>
+          <select value={choice} onChange={(e) => { setChoice(e.target.value); setFraming({}); setFmtLogo({}); setFmtBorder({}); Object.values(fmtHero).forEach((h) => URL.revokeObjectURL(h.url)); setFmtHero({}); }} required>
             <option value="">Escolha um template…</option>
             {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
@@ -380,7 +440,7 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
             <label>Nome da campanha<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={160} placeholder="Ex.: Prêmio Melhores do Ano" /></label>
             <label>
               Cliente
-              <select value={clientId} onChange={(e) => setClientId(e.target.value)} required>
+              <select value={clientId} onChange={(e) => { setClientId(e.target.value); setFmtLogo({}); }} required>
                 <option value="">Escolha…</option>
                 {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
@@ -462,7 +522,7 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
               <div className="tabs" role="tablist">
                 {previews.map((p) => (
                   <button key={p.source.formatId} type="button" role="tab" className={tab === p.source.formatId ? 'on' : ''} onClick={() => { setTab(p.source.formatId); setPlaying(false); }}>
-                    {p.source.label}
+                    {p.source.label}{fmtLogo[p.source.formatId] || fmtHero[p.source.formatId] || fmtBorder[p.source.formatId] ? ' •' : ''}
                   </button>
                 ))}
               </div>
@@ -546,6 +606,40 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
                   <div className="framing">
                     <strong className="small">Logotipo ({current.source.label})</strong>
                     <p className="muted small" style={{ margin: '.1rem 0 .4rem' }}>Alguns logotipos ficam menores aplicados do que o espaço do template: aumente aqui e acerte a posição. Cada formato tem o seu ajuste.</p>
+                    {client && client.logos.length > 0 && (
+                      <>
+                        <label className="f-inline">
+                          <input
+                            type="checkbox"
+                            checked={!!ownLogoNow}
+                            onChange={(e) =>
+                              setFmtLogo((cur) => {
+                                if (!e.target.checked) { const { [current.source.formatId]: _drop, ...rest } = cur; return rest; }
+                                return { ...cur, [current.source.formatId]: { logoId: logo?.id ?? client.logos[0]!.id, variant: logoVariant } };
+                              })
+                            }
+                          />
+                          Usar outro logotipo só neste formato
+                        </label>
+                        {ownLogoNow && ownLogoItem && (
+                          <div className="logo-choice" style={{ marginBottom: '.4rem' }}>
+                            <select value={ownLogoNow.logoId} onChange={(e) => {
+                              const next = client.logos.find((l) => l.id === e.target.value);
+                              if (next) setFmtLogo((cur) => ({ ...cur, [current.source.formatId]: { logoId: next.id, variant: availableVariants(next).includes(ownLogoNow.variant) ? ownLogoNow.variant : 'color' } }));
+                            }}>
+                              {client.logos.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+                            </select>
+                            <select value={ownLogoNow.variant} onChange={(e) => setFmtLogo((cur) => ({ ...cur, [current.source.formatId]: { ...ownLogoNow, variant: e.target.value as LogoVariant } }))}>
+                              {(['color', 'black', 'white'] as const).map((v) => {
+                                const has = availableVariants(ownLogoItem).includes(v);
+                                return <option key={v} value={v} disabled={!has}>{VARIANT_LABEL[v]}{has ? '' : ' (indisponível)'}</option>;
+                              })}
+                            </select>
+                            <img src={logoUrl(ownLogoItem.id, ownLogoNow.variant, ownFile?.bytes)} alt="" className={`logo-pick${ownLogoNow.variant === 'white' ? ' on-dark' : ''}`} />
+                          </div>
+                        )}
+                      </>
+                    )}
                     <label className="f-inline">
                       Tamanho
                       <input
@@ -573,6 +667,81 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
                     <button type="button" onClick={() => setHeadMove((cur) => ({ ...cur, [current.source.formatId]: { dx: 0, dy: 0 } }))} disabled={!headMoveNow.dx && !headMoveNow.dy}>Voltar à posição do template</button>
                   </div>
                 )}
+                {heroLayer && (
+                  <div className="framing">
+                    <strong className="small">Imagem de chamada ({current.source.label})</strong>
+                    <p className="muted small" style={{ margin: '.1rem 0 .4rem' }}>
+                      Se a foto da campanha não serve neste formato, envie outra só para ele. Os demais formatos continuam com a da campanha.
+                    </p>
+                    {ownHeroNow ? (
+                      <p className="small" style={{ margin: '0 0 .4rem' }}>Imagem própria: {ownHeroNow.file.name} · {ownHeroNow.width}x{ownHeroNow.height}</p>
+                    ) : (
+                      <p className="muted small" style={{ margin: '0 0 .4rem' }}>Usando a imagem da campanha{hero ? `: ${hero.file.name}` : '.'}</p>
+                    )}
+                    <div className="row" style={{ marginBottom: 0 }}>
+                      <button type="button" onClick={() => fmtHeroInput.current?.click()}>{ownHeroNow ? 'Trocar a imagem deste formato' : 'Usar outra imagem neste formato'}</button>
+                      <button type="button" onClick={() => clearFormatHero(current.source.formatId)} disabled={!ownHeroNow}>Voltar à imagem da campanha</button>
+                    </div>
+                    <input
+                      ref={fmtHeroInput}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      hidden
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        void pickFormatHero(current.source.formatId, file);
+                      }}
+                    />
+                    {fmtHeroError[current.source.formatId] && <span className="error small">{fmtHeroError[current.source.formatId]}</span>}
+                  </div>
+                )}
+                <div className="framing">
+                  <strong className="small">Borda interna ({current.source.label})</strong>
+                  <p className="muted small" style={{ margin: '.1rem 0 .4rem' }}>Uma borda sobre todo o banner, para delimitar o espaço do anúncio. Cada formato tem a sua.</p>
+                  <label className="f-inline">
+                    Borda
+                    <select
+                      value={borderNow?.mode ?? 'template'}
+                      onChange={(e) => {
+                        const mode = e.target.value;
+                        const fid = current.source.formatId;
+                        setFmtBorder((cur) => {
+                          if (mode === 'template') { const { [fid]: _drop, ...rest } = cur; return rest; }
+                          if (mode === 'custom') return { ...cur, [fid]: { mode: 'custom', width: DEFAULT_BORDER.width, color: DEFAULT_BORDER.color } };
+                          return { ...cur, [fid]: { mode } as FormatBorder };
+                        });
+                      }}
+                    >
+                      <option value="template">Igual ao template</option>
+                      <option value="none">Sem borda</option>
+                      <option value="default">Padrão ({DEFAULT_BORDER.width}px, {DEFAULT_BORDER.color})</option>
+                      <option value="custom">Personalizada</option>
+                    </select>
+                  </label>
+                  {borderNow?.mode === 'custom' && (
+                    <div className="row" style={{ marginBottom: 0 }}>
+                      <label className="f-inline">
+                        Largura (px)
+                        <input
+                          type="number"
+                          min={1}
+                          max={BORDER_MAX_WIDTH}
+                          step={1}
+                          value={borderNow.width}
+                          onChange={(e) => {
+                            const w = Math.round(Number(e.target.value));
+                            if (w >= 1) setFmtBorder((cur) => ({ ...cur, [current.source.formatId]: { ...borderNow, width: Math.min(BORDER_MAX_WIDTH, w) } }));
+                          }}
+                        />
+                      </label>
+                      <label className="f-inline">
+                        Cor
+                        <input type="color" style={{ width: 44, height: 30, padding: 2 }} value={borderNow.color} onChange={(e) => setFmtBorder((cur) => ({ ...cur, [current.source.formatId]: { ...borderNow, color: e.target.value } }))} />
+                      </label>
+                    </div>
+                  )}
+                </div>
                 {heroLayer && heroFraming && heroDims ? (
                   <div className="framing">
                     <strong className="small">Enquadramento da imagem de chamada ({current.source.label})</strong>

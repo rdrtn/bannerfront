@@ -1,4 +1,4 @@
-import { layerAssetIds, type Layer, type ProjectDocument, type TEMPLATE_SLOTS } from './project';
+import { layerAssetIds, type FormatBorder, type Layer, type ProjectDocument, type TEMPLATE_SLOTS } from './project';
 import type { Framing } from './templates';
 
 export type TemplateSlot = (typeof TEMPLATE_SLOTS)[number];
@@ -25,6 +25,8 @@ export interface CampaignFields {
   logoAdjust?: LogoAdjust | null;
   /** Deslocamento do texto de chamada em pixels do banner, a partir de onde o template o deixou. */
   headlineMove?: { dx: number; dy: number } | null;
+  /** Borda interna deste formato: `none` tira a do template. Sem isso vale a do template. */
+  border?: FormatBorder | null;
 }
 
 export interface LogoAdjust {
@@ -174,5 +176,11 @@ export function applyCampaignFields(doc: ProjectDocument, fields: CampaignFields
   ];
   const missing = wanted.filter(([slot, given]) => given && applied[slot] === 0).map(([slot]) => slot);
 
-  return { doc: { ...doc, layers, assets }, applied, missing };
+  let canvas = doc.canvas;
+  if (fields.border) {
+    const { border: _old, ...rest } = canvas;
+    canvas = fields.border.mode === 'none' ? rest : { ...rest, border: fields.border };
+  }
+
+  return { doc: { ...doc, canvas, layers, assets }, applied, missing };
 }

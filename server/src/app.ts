@@ -44,7 +44,7 @@ export async function buildApp(base: Omit<AppContext, 'debug'>, options: { logge
 
   await app.register(fastifyCookie);
   await app.register(fastifyRateLimit, { global: false });
-  await app.register(fastifyMultipart, { limits: { fileSize: Math.max(config.maxFontBytes, config.maxFontZipBytes, config.maxImageBytes), files: 1, fields: 10 } });
+  await app.register(fastifyMultipart, { limits: { fileSize: Math.max(config.maxFontBytes, config.maxFontZipBytes, config.maxImageBytes), files: 6, fields: 10 } });
 
   app.decorateRequest('user', null);
   app.decorateRequest('sessionToken', null);

@@ -101,19 +101,19 @@ export function makeTestFont(family: string, style = 'Regular', extra: Record<st
 
 export function multipart(
   fields: Record<string, string>,
-  file?: { name: string; data: Buffer; field?: string },
+  file?: { name: string; data: Buffer; field?: string } | { name: string; data: Buffer; field?: string }[],
 ): { payload: Buffer; headers: Record<string, string> } {
   const boundary = '----bftest' + Math.random().toString(16).slice(2);
   const chunks: Buffer[] = [];
   for (const [k, v] of Object.entries(fields)) {
     chunks.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`));
   }
-  if (file) {
+  for (const f of Array.isArray(file) ? file : file ? [file] : []) {
     chunks.push(
       Buffer.from(
-        `--${boundary}\r\nContent-Disposition: form-data; name="${file.field ?? 'file'}"; filename="${file.name}"\r\nContent-Type: application/octet-stream\r\n\r\n`,
+        `--${boundary}\r\nContent-Disposition: form-data; name="${f.field ?? 'file'}"; filename="${f.name}"\r\nContent-Type: application/octet-stream\r\n\r\n`,
       ),
-      file.data,
+      f.data,
       Buffer.from('\r\n'),
     );
   }

@@ -22,7 +22,7 @@ describe.skipIf(!TEST_DATABASE_URL)('templates e campanhas (precisa de TEST_DATA
   const call = (method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, cookie: string, payload?: unknown) =>
     env.app.inject({ method, url, payload: payload as object, headers: { cookie } });
 
-  async function upload(cookie: string, method: 'POST' | 'PUT', url: string, fields: Record<string, string>, file?: { name: string; data: Buffer; field?: string }) {
+  async function upload(cookie: string, method: 'POST' | 'PUT', url: string, fields: Record<string, string>, file?: { name: string; data: Buffer; field?: string } | { name: string; data: Buffer; field?: string }[]) {
     const { payload, headers } = multipart(fields, file);
     return env.app.inject({ method, url, payload, headers: { ...headers, cookie } });
   }
@@ -365,6 +365,137 @@ describe.skipIf(!TEST_DATABASE_URL)('templates e campanhas (precisa de TEST_DATA
         expect(await centre(c.id, byId(d).logo.assetId)).toEqual([255, 255, 255]);
       }
       expect((await upload(operacional, 'PUT', `/api/campaigns/${id}`, { payload: JSON.stringify({ logoVariant: 'white', logoId: opaqueLogoId }) })).statusCode).toBe(400);
+    });
+
+    it('logotipo e imagem de chamada próprios por formato: só aquele formato muda; trocas gerais respeitam; dá para voltar ao da campanha', async () => {
+      const { operacional, designer, fontId, clientId, logoId } = await setup();
+      const packId = await makePack(designer, fontId);
+      const transparent = await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150"><circle cx="75" cy="75" r="60" fill="#c0392b"/></svg>')).png().toBuffer();
+      const up = await upload(designer, 'POST', `/api/clients/${clientId}/logos`, { label: 'Vazado' }, { name: 'vazado.png', data: transparent });
+      const otherLogo = up.json().logo.id as string;
+
+      const centre = async (projectId: string, assetId: string) => {
+        const file = await call('GET', `/api/projects/${projectId}/assets/${assetId}`, designer);
+        const { data, info } = await sharp(file.rawPayload).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+        const i = (Math.floor(info.height / 2) * info.width + Math.floor(info.width / 2)) * 4;
+        return [data[i], data[i + 1], data[i + 2]];
+      };
+      const heroName = async (projectId: string) => {
+        const d = await docOf(designer, projectId);
+        return d.assets[byId(d).foto.assetId].fileName as string;
+      };
+      const logoColor = async (projectId: string) => centre(projectId, byId(await docOf(designer, projectId)).logo.assetId);
+
+      const hero2 = { name: 'mobile.jpg', data: await jpg(900, 1200), field: 'hero:mobile' };
+      const res = await upload(
+        operacional,
+        'POST',
+        '/api/campaigns',
+        { payload: JSON.stringify({ name: 'Campanha', clientId, logoId: otherLogo, ...FIELDS, packId, formatLogo: { mobile: { logoId: otherLogo, variant: 'white' }, naoexiste: { logoId: otherLogo, variant: 'white' } } }) },
+        [{ name: 'foto.jpg', data: await jpg(800, 600), field: 'hero' }, hero2],
+      );
+      expect(res.statusCode).toBe(201);
+      const body = res.json();
+      const id = body.campaign.id as string;
+      const [bill, rmd, mobile] = body.creatives.map((c: { id: string }) => c.id) as string[];
+      expect(body.campaign.fields.formatLogo).toEqual({ mobile: { logoId: otherLogo, variant: 'white' } });
+      expect(body.campaign.fields.formatHero.mobile).toMatchObject({ fileName: 'mobile.jpg', width: 900, height: 1200 });
+      expect(Object.keys(body.campaign.fields.formatHero)).toEqual(['mobile']);
+
+      // só o Mobile usa o logotipo branco e a foto própria; os outros ficam com os da campanha
+      expect(await heroName(bill)).toBe('foto.jpg');
+      expect(await heroName(rmd)).toBe('foto.jpg');
+      expect(await heroName(mobile)).toBe('mobile.jpg');
+      expect(await logoColor(mobile)).toEqual([255, 255, 255]);
+      expect(await logoColor(bill)).not.toEqual([255, 255, 255]);
+      // o ZIP do Mobile leva a imagem própria
+      expect(body.creatives[2].report.ok).toBe(true);
+
+      // troca geral de foto e de versão do logotipo: o Mobile mantém os seus
+      const general = await upload(
+        operacional,
+        'PUT',
+        `/api/campaigns/${id}`,
+        { payload: JSON.stringify({ logoVariant: 'black' }) },
+        { name: 'nova.jpg', data: await jpg(820, 640), field: 'hero' },
+      );
+      expect(general.statusCode).toBe(200);
+      expect(await heroName(bill)).toBe('nova.jpg');
+      expect(await heroName(rmd)).toBe('nova.jpg');
+      expect(await heroName(mobile)).toBe('mobile.jpg');
+      expect(await logoColor(mobile)).toEqual([255, 255, 255]);
+      expect(await logoColor(bill)).toEqual([0, 0, 0]);
+
+      // troca só no Retângulo: logotipo e foto próprios
+      const own = await upload(
+        operacional,
+        'PUT',
+        `/api/campaigns/${id}`,
+        { payload: JSON.stringify({ formatLogo: { 'retangulo-medio': { logoId, variant: 'color' } } }) },
+        { name: 'rmd.jpg', data: await jpg(700, 700), field: 'hero:retangulo-medio' },
+      );
+      expect(own.statusCode).toBe(200);
+      expect(await heroName(rmd)).toBe('rmd.jpg');
+      expect(await logoColor(rmd)).toEqual([200, 60, 90]);
+      expect(await heroName(bill)).toBe('nova.jpg');
+      expect(own.json().campaign.fields.formatLogo['retangulo-medio']).toMatchObject({ logoId, variant: 'color' });
+
+      // voltar ao da campanha: o Mobile e o Retângulo retomam a foto e o logotipo gerais
+      const back = await upload(operacional, 'PUT', `/api/campaigns/${id}`, {
+        payload: JSON.stringify({ formatLogo: { mobile: null, 'retangulo-medio': null }, formatHeroReset: ['mobile', 'retangulo-medio'] }),
+      });
+      expect(back.statusCode).toBe(200);
+      expect(back.json().campaign.fields.formatLogo).toEqual({});
+      expect(back.json().campaign.fields.formatHero).toEqual({});
+      for (const pid of [rmd, mobile]) {
+        expect(await heroName(pid)).toBe('nova.jpg');
+        expect(await logoColor(pid)).toEqual([0, 0, 0]);
+      }
+      // os ZIPs continuam saindo
+      for (const c of back.json().creatives) expect(c.report.ok).toBe(true);
+
+      // imagem própria pequena demais ou logotipo de outro cliente são recusados
+      const small = await upload(operacional, 'PUT', `/api/campaigns/${id}`, { payload: '{}' }, { name: 'p.jpg', data: await jpg(100, 100), field: 'hero:mobile' });
+      expect(small.statusCode).toBe(422);
+      const otherClient = (await call('POST', '/api/clients', designer, { name: 'Outro' })).json().client.id as string;
+      const foreign = (await upload(designer, 'POST', `/api/clients/${otherClient}/logos`, { label: 'X' }, { name: 'x.png', data: await png(150, 150) })).json().logo.id as string;
+      expect((await upload(operacional, 'PUT', `/api/campaigns/${id}`, { payload: JSON.stringify({ formatLogo: { mobile: { logoId: foreign, variant: 'color' } } }) })).statusCode).toBe(400);
+    });
+
+    it('borda interna por formato: padrão, personalizada ou nenhuma; volta à do template; vai no HTML do ZIP', async () => {
+      const { operacional, designer, fontId, clientId, logoId } = await setup();
+      const packId = await makePack(designer, fontId);
+      const res = await newCampaign(operacional, clientId, logoId, { packId }, { border: { mobile: { mode: 'custom', width: 4, color: '#ff0000' }, billboard: { mode: 'default' }, naoexiste: { mode: 'default' } } });
+      expect(res.statusCode).toBe(201);
+      const body = res.json();
+      const id = body.campaign.id as string;
+      const [bill, rmd, mobile] = body.creatives.map((c: { id: string }) => c.id) as string[];
+      expect(Object.keys(body.campaign.fields.border).sort()).toEqual(['billboard', 'mobile']);
+      expect((await docOf(designer, bill)).canvas.border).toEqual({ mode: 'default' });
+      expect((await docOf(designer, rmd)).canvas.border).toBeUndefined();
+      expect((await docOf(designer, mobile)).canvas.border).toEqual({ mode: 'custom', width: 4, color: '#ff0000' });
+
+      const zipHtml = async (pid: string) => {
+        const r = await call('GET', `/api/campaigns/${id}/creatives/${pid}/preview/index.html`, designer);
+        return r.body;
+      };
+      expect(await zipHtml(mobile)).toContain('border:4px solid #ff0000');
+      expect(await zipHtml(bill)).toContain('border:1px solid #8c8c8c');
+      expect(await zipHtml(rmd)).not.toContain('class="bd"');
+
+      // troca: o Retângulo ganha borda, o Mobile fica sem borda e o Billboard volta à do template (que não tem)
+      const put = await upload(operacional, 'PUT', `/api/campaigns/${id}`, {
+        payload: JSON.stringify({ border: { 'retangulo-medio': { mode: 'custom', width: 2, color: '#00ff00' }, mobile: { mode: 'none' }, billboard: null } }),
+      });
+      expect(put.statusCode).toBe(200);
+      expect((await docOf(designer, rmd)).canvas.border).toEqual({ mode: 'custom', width: 2, color: '#00ff00' });
+      expect((await docOf(designer, mobile)).canvas.border).toBeUndefined();
+      expect((await docOf(designer, bill)).canvas.border).toBeUndefined();
+      expect(put.json().campaign.fields.border).toEqual({ 'retangulo-medio': { mode: 'custom', width: 2, color: '#00ff00' }, mobile: { mode: 'none' } });
+
+      // cor inválida e largura fora do limite são recusadas
+      expect((await upload(operacional, 'PUT', `/api/campaigns/${id}`, { payload: JSON.stringify({ border: { mobile: { mode: 'custom', width: 80, color: '#ff0000' } } }) })).statusCode).toBe(400);
+      expect((await upload(operacional, 'PUT', `/api/campaigns/${id}`, { payload: JSON.stringify({ border: { mobile: { mode: 'custom', width: 2, color: 'vermelho' } } }) })).statusCode).toBe(400);
     });
 
     it('lista corrida de banners: só o administrador vê; criativos e animações, com filtro, busca e paginação', async () => {
