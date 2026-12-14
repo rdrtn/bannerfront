@@ -8,6 +8,16 @@ const skipSplash = () =>
   !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
   !!(window as { __FRAMER_NO_SPLASH__?: boolean }).__FRAMER_NO_SPLASH__; // gancho dos testes automatizados
 
+/**
+ * Estado da splash exposto em <html data-splash="show"> enquanto ela cobre a tela (some quando começa o fade).
+ * Telas com animação de entrada (ex.: o box do login) usam isso para esperar a splash sair.
+ * Definido já na importação do módulo para não haver um quadro sem o atributo antes do React montar.
+ */
+if (typeof document !== 'undefined' && !skipSplash()) document.documentElement.dataset.splash = 'show';
+const setSplashFlag = (on: boolean) => {
+  if (on) document.documentElement.dataset.splash = 'show';
+  else delete document.documentElement.dataset.splash;
+};
 
 /** Tempo máximo que a splash fica na tela caso a animação não avise que terminou (ex.: arquivos não carregados). */
 const MAX_MS = 5000;
@@ -66,6 +76,11 @@ export function Splash() {
     if (phase !== 'fade') return;
     const t = window.setTimeout(() => setPhase('gone'), FADE_MS);
     return () => window.clearTimeout(t);
+  }, [phase]);
+
+  useEffect(() => {
+    setSplashFlag(phase === 'show');
+    return () => setSplashFlag(false);
   }, [phase]);
 
   if (phase === 'gone') return null;

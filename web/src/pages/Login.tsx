@@ -24,8 +24,8 @@ export function Login() {
   }
 
   return (
-    <div className="center">
-      <form className="card login" onSubmit={submit}>
+    <div className="center login-page">
+      <form className="login glass" onSubmit={submit}>
         <BrandLogo className="brand-logo" />
         <p className="muted">Entre com seu e-mail e senha.</p>
         <label>

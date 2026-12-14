@@ -63,7 +63,6 @@ main { max-width: 1100px; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1.1rem 1.25rem; margin-bottom: 1rem; }
 .card.narrow { max-width: 460px; }
 .login { width: 100%; max-width: 360px; display: grid; gap: .9rem; }
-.login { border-top: 4px solid transparent; border-image: var(--gradient) 1 0 0 0; }
 .login .brand-logo { height: 40px; width: auto; justify-self: start; }
 .grid { display: grid; gap: .8rem; }
 .row { display: flex; align-items: center; gap: .75rem; margin-bottom: 1rem; flex-wrap: wrap; }
@@ -613,3 +612,62 @@ tr.selected td { background: var(--accent-soft); }
 /* Dois botões que ficam sempre lado a lado (nunca um embaixo do outro). */
 .btn-pair { display: flex; flex-wrap: nowrap; gap: .5rem; }
 .btn-pair button { white-space: nowrap; }
+
+/* ---- Tela de login: fundo em degradê em movimento + box de vidro/acrílico ---- */
+.login-page {
+  background-image: repeating-linear-gradient(135deg,
+    #8c00ff var(--flow),
+    #ff7800 calc(var(--flow) + 233px),
+    #99c23b calc(var(--flow) + 467px),
+    #8c00ff calc(var(--flow) + 700px));
+  animation: gradient-flow 8s linear infinite;
+  overflow: hidden;
+}
+.login.glass {
+  position: relative;
+  padding: 1.9rem 1.75rem 1.75rem;
+  border-radius: 24px;
+  /* Acrílico: tint #14161c translúcido + desfoque do degradê que passa atrás + brilho fino na borda. */
+  background: rgba(20, 22, 28, .58);
+  -webkit-backdrop-filter: blur(22px) saturate(1.6);
+  backdrop-filter: blur(22px) saturate(1.6);
+  border: 1px solid rgba(255, 255, 255, .16);
+  box-shadow: 0 24px 60px rgba(10, 8, 24, .45), inset 0 1px 0 rgba(255, 255, 255, .18), inset 0 0 0 1px rgba(255, 255, 255, .03);
+  color: #f2f3f7;
+}
+/* Textura sutil de ruído/brilho no topo, típica do acrílico. */
+.login.glass::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(160deg, rgba(255, 255, 255, .12), rgba(255, 255, 255, 0) 38%); }
+.login.glass > * { position: relative; }
+.login.glass .logo-on-light { display: none !important; }
+.login.glass .logo-on-dark { display: block !important; }
+.login.glass .muted { color: rgba(242, 243, 247, .72); margin: 0; }
+.login.glass label { color: rgba(242, 243, 247, .92); }
+.login.glass input:not([type='checkbox']) { background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .2); color: #fff; border-radius: 10px; padding: .6rem .75rem; transition: background .2s, border-color .2s, box-shadow .2s; }
+.login.glass input::placeholder { color: rgba(255, 255, 255, .45); }
+.login.glass input:focus { outline: none; background: rgba(255, 255, 255, .13); border-color: rgba(255, 255, 255, .7); box-shadow: 0 0 0 3px rgba(255, 255, 255, .16); }
+.login.glass input:-webkit-autofill { -webkit-text-fill-color: #fff; transition: background-color 9999s ease-out; box-shadow: 0 0 0 100px rgba(40, 42, 52, .9) inset; }
+.login.glass .error { color: #ffe0dc; background: rgba(198, 40, 40, .38); border: 1px solid rgba(255, 140, 130, .35); border-radius: 10px; padding: .5rem .7rem; margin: 0; }
+.login.glass button.primary { border-radius: 10px; padding: .65rem 1rem; font-weight: 600; background: #fff; border-color: #fff; color: #14161c; transition: transform .15s, box-shadow .2s, background .2s; }
+.login.glass button.primary:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(0, 0, 0, .35); background: #f3eaff; }
+.login.glass button.primary:disabled { opacity: .7; }
+
+/* Entrada do box: espera a splash (html[data-splash='show']) e sobe enquanto ela se dissolve; os itens vêm em cascata. */
+@keyframes login-in {
+  from { opacity: 0; transform: translateY(34px) scale(.94); filter: blur(10px); }
+  to { opacity: 1; transform: none; filter: blur(0); }
+}
+@keyframes login-item { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+html[data-splash='show'] .login.glass, html[data-splash='show'] .login.glass > * { opacity: 0; }
+html:not([data-splash='show']) .login.glass { animation: login-in .85s cubic-bezier(.2, .8, .2, 1) backwards; }
+html:not([data-splash='show']) .login.glass > * { animation: login-item .6s ease-out backwards; }
+html:not([data-splash='show']) .login.glass > :nth-child(1) { animation-delay: 0.2s; }
+html:not([data-splash='show']) .login.glass > :nth-child(2) { animation-delay: 0.2s; }
+html:not([data-splash='show']) .login.glass > :nth-child(3) { animation-delay: 0.27s; }
+html:not([data-splash='show']) .login.glass > :nth-child(4) { animation-delay: 0.34s; }
+html:not([data-splash='show']) .login.glass > :nth-child(5) { animation-delay: 0.41s; }
+html:not([data-splash='show']) .login.glass > :nth-child(6) { animation-delay: 0.48s; }
+html:not([data-splash='show']) .login.glass > :nth-child(7) { animation-delay: 0.55s; }
+@media (prefers-reduced-motion: reduce) {
+  .login-page { animation: none; }
+  html:not([data-splash='show']) .login.glass, html:not([data-splash='show']) .login.glass > * { animation: none; }
+}
