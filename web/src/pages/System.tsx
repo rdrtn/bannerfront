@@ -18,7 +18,7 @@ interface AuditEntry {
 
 const mb = (b: number) => `${(b / 1_000_000).toFixed(1)} MB`;
 
-const TAB_LABELS: Record<string, string> = { fontes: 'Fontes', programas: 'Programas', usuarios: 'Usuários', geral: 'Geral', banners: 'Banners', preferencias: 'Preferências' };
+const TAB_LABELS: Record<string, string> = { fontes: 'Fontes', programas: 'Programas', usuarios: 'Usuários', geral: 'Geral', banners: 'Banners', debug: 'Debug', preferencias: 'Preferências' };
 
 /** Moldura do menu Sistema: abas por perfil (Fontes e Preferências para todos; Usuários e Geral só para o administrador). */
 export function SystemLayout() {
@@ -35,6 +35,7 @@ export function SystemLayout() {
         {can('users:manage') && <NavLink to="/sistema/usuarios">Usuários</NavLink>}
         {can('system:manage') && <NavLink to="/sistema/banners">Banners</NavLink>}
         {can('system:manage') && <NavLink to="/sistema/geral">Geral</NavLink>}
+        {can('system:manage') && <NavLink to="/sistema/debug">Debug</NavLink>}
         <NavLink to="/sistema/preferencias">Preferências</NavLink>
       </div>
       <Outlet />

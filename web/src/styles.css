@@ -687,3 +687,15 @@ html:not([data-splash='show']) .login.glass > :nth-child(7) { animation-delay: 0
   .splash-bg .blob { animation: none; }
   html:not([data-splash='show']) .login.glass, html:not([data-splash='show']) .login.glass > * { animation: none; }
 }
+
+/* Flag "Debug" no selo de build (canto da tela), quando o administrador liga o debug. */
+.build-badge .debug-flag { margin-left: 6px; padding: 0 6px; border-radius: 4px; background: #ff7800; color: #fff; font-weight: 700; letter-spacing: .02em; }
+
+/* Sistema › Debug */
+.debug-table td { vertical-align: top; }
+.debug-table .nowrap { white-space: nowrap; }
+.debug-path { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8rem; word-break: break-all; }
+.badge.debug-error { background: var(--err-bg); color: var(--danger); }
+.badge.debug-warn { background: var(--badge-bg); color: var(--badge-fg); }
+.badge.debug-info { background: var(--chip); color: var(--text); }
+.debug-detail pre { margin: 0; padding: .6rem .8rem; max-height: 320px; overflow: auto; background: var(--track); border-radius: 6px; font-size: .78rem; white-space: pre-wrap; word-break: break-word; }

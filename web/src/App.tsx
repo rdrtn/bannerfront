@@ -7,6 +7,7 @@ import { Login } from './pages/Login';
 import { Projects } from './pages/Projects';
 import { Fonts } from './pages/Fonts';
 import { Users } from './pages/Users';
+import { Debug } from './pages/Debug';
 import { System, SystemLayout } from './pages/System';
 import { Home } from './pages/Home';
 import { Preferences } from './pages/Preferences';
@@ -63,6 +64,7 @@ export function App() {
           <Route path="programas" element={<Guard permission="programs:read"><Programs /></Guard>} />
           <Route path="banners" element={<Guard permission="system:manage"><Banners /></Guard>} />
           <Route path="geral" element={<Guard permission="system:manage"><System /></Guard>} />
+          <Route path="debug" element={<Guard permission="system:manage"><Debug /></Guard>} />
           <Route path="usuarios" element={<Guard permission="users:manage"><Users /></Guard>} />
           <Route path="preferencias" element={<Preferences />} />
         </Route>

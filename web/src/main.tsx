@@ -7,6 +7,7 @@ import { BuildBadge } from './BuildBadge';
 import { CrumbsProvider } from './Breadcrumb';
 import { FeedbackProvider } from './Feedback';
 import { Splash } from './Splash';
+import { installDebugCapture } from './debug';
 import { initTheme } from './theme';
 import './styles.css';
 
@@ -27,6 +28,8 @@ function Root() {
     </AuthProvider>
   );
 }
+
+installDebugCapture();
 
 const router = createBrowserRouter([{ path: '*', element: <Root /> }]);
 

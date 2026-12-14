@@ -61,6 +61,7 @@ import { Resizer, useStoredSize } from './Resizer';
 import { Stage, type Box } from './Stage';
 import { combineLayers, fitBoxToContours, toPathLayer, type ShapeOp } from './vectorOps';
 import type { ClientItem, ClientLogo, LogoVariant } from '../pages/Clients';
+import { registerDebugContext } from '../debug';
 import { useHistory } from './useHistory';
 
 interface ProjectInfo {
@@ -217,6 +218,20 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const pasteCount = useRef(0);
   const [currentSlideId, setCurrentSlideId] = useState<string | null>(initial.slides[0]?.id ?? null);
+  // Debug: o que ajuda a reproduzir um erro do editor (lido só quando um erro é reportado).
+  const debugState = useRef<Record<string, unknown>>({});
+  debugState.current = {
+    projectId: project.id,
+    projectName: project.name,
+    formatId: doc.formatId,
+    canvas: `${doc.canvas.width}x${doc.canvas.height}`,
+    currentSlideId,
+    slides: doc.slides.length,
+    layers: doc.layers.length,
+    selectedIds,
+    selectedLayers: doc.layers.filter((l) => selectedIds.includes(l.id)).slice(0, 3),
+  };
+  useEffect(() => registerDebugContext('editor', () => debugState.current), []);
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [zoomMode, setZoomMode] = useState<'fit' | number>('fit');

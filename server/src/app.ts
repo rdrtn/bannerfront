@@ -8,7 +8,9 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { resolveSession, SESSION_COOKIE } from './auth.js';
 import type { Config } from './config.js';
 import type { Pool } from './db.js';
+import { DebugLog, SLOW_REQUEST_MS } from './debug.js';
 import { registerAssetRoutes } from './routes/assets.js';
+import { registerDebugRoutes } from './routes/debug.js';
 import { registerCampaignRoutes } from './routes/campaigns.js';
 import { registerClientRoutes } from './routes/clients.js';
 import { registerAuthRoutes } from './routes/auth.js';
@@ -23,11 +25,16 @@ import { registerUserRoutes } from './routes/users.js';
 export interface AppContext {
   pool: Pool;
   config: Config;
+  /** Preenchido pelo buildApp: interruptor de debug e gravação dos logs. */
+  debug: DebugLog;
 }
 
 const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
-export async function buildApp(ctx: AppContext, options: { logger?: boolean } = {}): Promise<FastifyInstance> {
+export async function buildApp(base: Omit<AppContext, 'debug'>, options: { logger?: boolean } = {}): Promise<FastifyInstance> {
+  const debug = new DebugLog(base.pool);
+  await debug.load();
+  const ctx: AppContext = { ...base, debug };
   const { pool, config } = ctx;
   const app = Fastify({
     logger: options.logger ?? false,
@@ -74,6 +81,28 @@ export async function buildApp(ctx: AppContext, options: { logger?: boolean } = 
     reply.header('referrer-policy', 'same-origin');
   });
 
+  // Debug ligado: registra respostas 4xx (exceto o "não logado" de rotina) e requisições lentas. Os 5xx são registrados no manipulador de erros.
+  app.addHook('onResponse', async (request, reply) => {
+    if (!debug.enabled || !request.url.startsWith('/api/') || request.url.startsWith('/api/debug/')) return;
+    const status = reply.statusCode;
+    const ms = reply.elapsedTime;
+    const routine401 = status === 401 && request.url.startsWith('/api/auth/me');
+    const client = status >= 400 && status < 500 && !routine401;
+    const slow = status < 400 && ms >= SLOW_REQUEST_MS;
+    if (!client && !slow) return;
+    await debug.log({
+      level: 'warn',
+      source: 'server',
+      message: slow ? `Requisição lenta (${Math.round(ms)} ms)` : `Resposta ${status}`,
+      userId: request.user?.id ?? null,
+      userName: request.user?.name ?? null,
+      method: request.method,
+      path: request.url,
+      status,
+      durationMs: ms,
+    });
+  });
+
   app.setErrorHandler((error: Error & { statusCode?: number; code?: string }, request, reply) => {
     if (error.code === 'FST_REQ_FILE_TOO_LARGE') {
       return reply.code(413).send({ error: 'file_too_large', message: 'O arquivo é maior que o limite permitido.' });
@@ -85,6 +114,17 @@ export async function buildApp(ctx: AppContext, options: { logger?: boolean } = 
       return reply.code(error.statusCode).send({ error: error.code ?? 'bad_request', message: error.message });
     }
     request.log.error(error);
+    void debug.log({
+      level: 'error',
+      source: 'server',
+      message: error.message || 'Erro interno',
+      userId: request.user?.id ?? null,
+      userName: request.user?.name ?? null,
+      method: request.method,
+      path: request.url,
+      status: 500,
+      details: { stack: error.stack, code: error.code },
+    });
     return reply.code(500).send({ error: 'internal', message: 'Erro interno. Tente novamente.' });
   });
 
@@ -99,6 +139,7 @@ export async function buildApp(ctx: AppContext, options: { logger?: boolean } = 
   registerCampaignRoutes(app, ctx);
   registerExportRoutes(app, ctx);
   registerSystemRoutes(app, ctx);
+  registerDebugRoutes(app, ctx);
 
   // Front-end compilado (produção / Docker), com fallback para o roteador do React.
   if (config.webDir && fs.existsSync(path.join(config.webDir, 'index.html'))) {
