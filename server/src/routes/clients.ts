@@ -181,6 +181,8 @@ function registerOwnerRoutes(app: FastifyInstance, { pool, config }: AppContext,
     q: z.string().trim().max(120).optional(),
     page: z.coerce.number().int().min(1).optional(),
     pageSize: z.coerce.number().int().min(1).max(100).default(20),
+    /** Ordem pelo nome: A→Z (padrão) ou Z→A. */
+    order: z.enum(['asc', 'desc']).default('asc'),
   });
 
   /**
@@ -190,7 +192,7 @@ function registerOwnerRoutes(app: FastifyInstance, { pool, config }: AppContext,
   app.get(base, { preHandler: requirePermission(spec.perms.read) }, async (request, reply) => {
     const query = listQuery.safeParse(request.query);
     if (!query.success) return reply.code(400).send({ error: 'invalid_request', message: 'Busca inválida.' });
-    const { q, page, pageSize } = query.data;
+    const { q, page, pageSize, order } = query.data;
     const params: unknown[] = [kind];
     let where = 'WHERE kind = $1';
     if (q) {
@@ -203,7 +205,7 @@ function registerOwnerRoutes(app: FastifyInstance, { pool, config }: AppContext,
       params.push(pageSize, (page - 1) * pageSize);
       paging = `LIMIT $${params.length - 1} OFFSET $${params.length}`;
     }
-    const { rows } = await pool.query<ClientRow>(`SELECT id, name, created_at FROM clients ${where} ORDER BY lower(name) ${paging}`, params);
+    const { rows } = await pool.query<ClientRow>(`SELECT id, name, created_at FROM clients ${where} ORDER BY lower(name) ${order === 'desc' ? 'DESC' : 'ASC'}, id ${paging}`, params);
     const ids = rows.map((c) => c.id);
     const logos = ids.length
       ? await pool.query<LogoRow>(`SELECT ${LOGO_COLUMNS} FROM client_logos WHERE client_id = ANY($1::uuid[]) ORDER BY created_at`, [ids])

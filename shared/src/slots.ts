@@ -1,4 +1,4 @@
-import type { Layer, ProjectDocument, TEMPLATE_SLOTS } from './project';
+import { layerAssetIds, type Layer, type ProjectDocument, type TEMPLATE_SLOTS } from './project';
 import type { Framing } from './templates';
 
 export type TemplateSlot = (typeof TEMPLATE_SLOTS)[number];
@@ -163,7 +163,7 @@ export function applyCampaignFields(doc: ProjectDocument, fields: CampaignFields
   });
 
   // Tira dos registros as imagens que nenhuma camada usa mais (os arquivos ficam na pasta).
-  const used = new Set(layers.flatMap((l) => (l.type === 'image' ? [l.assetId] : [])));
+  const used = new Set(layers.flatMap((l) => layerAssetIds(l)));
   for (const id of Object.keys(assets)) if (!used.has(id)) delete assets[id];
 
   const wanted: [TemplateSlot, boolean][] = [

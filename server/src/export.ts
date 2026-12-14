@@ -4,6 +4,7 @@ import {
   buildBannerHtml,
   checkProject,
   htmlFingerprint,
+  layerAssetIds,
   findFormat,
   maxBytesFor,
   migrateProject,
@@ -162,7 +163,16 @@ export async function buildExport(pool: Pool, config: Config, row: ExportRow, op
   // Imagens usadas por camadas visíveis, na ordem do primeiro uso.
   const usage = new Map<string, ImageUse[]>();
   for (const layer of doc.layers) {
-    if (!layer.visible || layer.type !== 'image') continue;
+    if (!layer.visible) continue;
+    if (layer.type === 'shape' && layer.image) {
+      // Imagem dentro da forma: nunca recortada no arquivo (o enquadramento vale no HTML); só reduzida ao tamanho em que aparece.
+      const z = layer.image.fit === 'crop' ? layer.image.zoom : 1;
+      const list = usage.get(layer.image.assetId) ?? [];
+      list.push({ width: layer.width * z, height: layer.height * z, fit: 'fill', focus: { x: 0.5, y: 0.5 } });
+      usage.set(layer.image.assetId, list);
+      continue;
+    }
+    if (layer.type !== 'image') continue;
     const l = layer as ImageLayer;
     const list = usage.get(l.assetId) ?? [];
     list.push({ width: l.width, height: l.height, fit: l.fit, focus: l.focus, zoom: l.zoom });
@@ -235,9 +245,11 @@ export async function buildExport(pool: Pool, config: Config, row: ExportRow, op
   const htmlBuf = Buffer.from(finalHtml, 'utf8');
   const layersByFile = new Map<string, string[]>();
   for (const l of doc.layers) {
-    if (!l.visible || l.type !== 'image') continue;
-    const file = out.names.get(l.assetId);
-    if (file) layersByFile.set(file, [...(layersByFile.get(file) ?? []), l.name]);
+    if (!l.visible) continue;
+    for (const id of layerAssetIds(l)) {
+      const file = out.names.get(id);
+      if (file) layersByFile.set(file, [...(layersByFile.get(file) ?? []), l.name]);
+    }
   }
   const fileList: ExportFile[] = [{ name: 'index.html', bytes: htmlBuf.length }];
   for (const [name, data] of out.files) fileList.push({ name, bytes: data.length, layers: layersByFile.get(name) ?? [] });

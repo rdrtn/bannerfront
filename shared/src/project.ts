@@ -280,6 +280,23 @@ export const patternSchema = z.object({
   opacity: z.number().min(0).max(1),
 });
 
+/**
+ * Imagem dentro da forma (vetor): aparece só onde a forma existe, por cima do preenchimento e por baixo do pattern.
+ * `fill` (Preencher): cobre a forma inteira mantendo a proporção, centralizada, e o que passa é cortado.
+ * `crop` (Cortar): igual, mas com aproximação (`zoom`) e posição (`focus`) ajustáveis.
+ * `stretch` (Expandir): estica a imagem para ocupar a forma inteira, sem manter a proporção.
+ */
+export const shapeImageSchema = z.object({
+  assetId: idSchema,
+  fit: z.enum(['fill', 'crop', 'stretch']),
+  opacity: z.number().min(0).max(1),
+  /** Aproximação de 1 a 5, só com `crop`. */
+  zoom: z.number().min(1).max(5),
+  /** Ponto da imagem que fica em evidência (0 a 1 em cada eixo), só com `crop`. */
+  focus: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }),
+});
+export type ShapeImage = z.infer<typeof shapeImageSchema>;
+
 export type Gradient = z.infer<typeof gradientSchema>;
 export type PatternIcon = z.infer<typeof iconSchema>;
 export type IconPattern = z.infer<typeof patternSchema>;
@@ -299,6 +316,8 @@ const shapeLayer = layerBase.extend({
   gradient: gradientSchema.nullable().optional(),
   /** Pattern de ícones por cima do preenchimento. */
   pattern: patternSchema.nullable().optional(),
+  /** Imagem encaixada dentro da forma (por cima do preenchimento, por baixo do pattern). */
+  image: shapeImageSchema.nullable().optional(),
 });
 
 /** Ícone solto no canvas (Lucide ou Font Awesome Free): posição, tamanho, cor e animação livres. */
@@ -312,6 +331,13 @@ const iconLayer = layerBase.extend({
 
 export const layerSchema = z.discriminatedUnion('type', [imageLayer, textLayer, buttonLayer, shapeLayer, iconLayer]);
 export type Layer = z.infer<typeof layerSchema>;
+
+/** Imagens (ids de `doc.assets`) que a camada usa: a da camada Imagem ou a de dentro de uma forma. */
+export function layerAssetIds(layer: Layer): string[] {
+  if (layer.type === 'image') return [layer.assetId];
+  if (layer.type === 'shape' && layer.image) return [layer.image.assetId];
+  return [];
+}
 
 export const slideSchema = z.object({
   id: idSchema,
@@ -520,6 +546,9 @@ export function checkProject(doc: ProjectDocument): ProjectIssue[] {
     }
     if (layer.type === 'image' && !(layer.assetId in doc.assets)) {
       error('unknown_asset', `A camada "${layer.name}" usa uma imagem que não foi enviada.`, `${at}.assetId`);
+    }
+    if (layer.type === 'shape' && layer.image && !(layer.image.assetId in doc.assets)) {
+      error('unknown_asset', `A camada "${layer.name}" usa uma imagem dentro da forma que não foi enviada.`, `${at}.image.assetId`);
     }
     if (layer.type === 'shape' && layer.shape === 'path' && !layer.path && !layer.contours?.length) {
       error('missing_path', `A camada "${layer.name}" é um path sem dados.`, `${at}.path`);

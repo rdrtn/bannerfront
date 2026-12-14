@@ -221,6 +221,39 @@ describe.skipIf(!TEST_DATABASE_URL)('imagens e exportação (precisa de TEST_DAT
       expect(html.match(/src="1\.jpg"/g)).toHaveLength(3);
     });
 
+    it('imagem dentro da forma entra no ZIP (reduzida, sem recorte no arquivo) e é usada pelo HTML', async () => {
+      const designer = await userSession(env, 'designer');
+      const created = await call('POST', '/api/projects', designer, { name: 'Banner', media: 'divulgacao', client: 'ACSO', kind: 'basic', formatId: 'billboard' });
+      const { project, document } = created.json();
+      const img = (await upload(designer, `/api/projects/${project.id}/assets`, {}, { name: 'foto.jpg', data: await photo(2000, 800) })).json();
+      document.assets[img.assetId] = img.asset;
+      document.layers = [
+        baseLayer('forma', {
+          type: 'shape', shape: 'ellipse', fill: '#ff0000', stroke: null, strokeWidth: 0, radius: 0, path: null,
+          image: { assetId: img.assetId, fit: 'crop', opacity: 0.8, zoom: 1.5, focus: { x: 0.3, y: 0.6 } },
+        }),
+      ];
+      expect((await call('PUT', `/api/projects/${project.id}`, designer, { version: 1, document })).statusCode).toBe(200);
+
+      const report = (await call('GET', `/api/projects/${project.id}/export/report`, designer)).json().report;
+      expect(report.ok).toBe(true);
+      expect(report.files.map((f: { name: string }) => f.name)).toEqual(['index.html', '1.jpg']);
+      expect(report.files[1].layers).toEqual(['forma']);
+      const files = unzipSync(new Uint8Array((await call('GET', `/api/projects/${project.id}/export/download`, designer)).rawPayload));
+      const html = Buffer.from(files['index.html']!).toString('utf8');
+      expect(html).toContain('<image href="1.jpg"');
+      expect(html).toContain('opacity="0.8"');
+      expect(html).toContain('<clipPath id="c0"><ellipse');
+      // a imagem não foi recortada no arquivo: continua com a proporção original (2000x800 = 2.5:1)
+      const meta = await sharp(Buffer.from(files['1.jpg']!)).metadata();
+      expect(meta.width! / meta.height!).toBeCloseTo(2.5, 1);
+
+      // sem a imagem no documento, o servidor recusa
+      document.layers[0].image.assetId = 'naoexiste';
+      const bad = await call('PUT', `/api/projects/${project.id}`, designer, { version: 2, document });
+      expect(bad.statusCode).toBeGreaterThanOrEqual(400);
+    });
+
     it('a borda interna e o tipo de mídia são salvos; a borda vai no HTML do ZIP', async () => {
       const designer = await userSession(env, 'designer');
       const { id } = await projectWithPhoto(designer);

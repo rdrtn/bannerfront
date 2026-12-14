@@ -3,6 +3,7 @@ import {
   buildBannerHtml,
   buildPassStops,
   checkProject,
+  layerAssetIds,
   createEmptyProject,
   ENTER_PRESETS,
   EXIT_PRESETS,
@@ -529,5 +530,51 @@ describe('logotipo com fundo (camada Programa)', () => {
     const { html } = build(doc([logo('rect', { backdrop: undefined })]));
     expect(html).not.toContain('<ellipse');
     expect(html).toContain('object-fit:contain');
+  });
+});
+
+describe('imagem dentro da forma', () => {
+  const img = (over: Record<string, unknown> = {}) => ({ assetId: 'img', fit: 'fill', opacity: 1, zoom: 1, focus: { x: 0.5, y: 0.5 }, ...over });
+
+  it('Preencher cobre a forma mantendo a proporção, recortada pelo contorno, por cima da cor', () => {
+    const html = build(doc([layer({ image: img() })])).html;
+    expect(html).toContain('<clipPath id="c0"><rect x="0" y="0" width="200" height="100"/></clipPath>');
+    expect(html).toContain('<image href="1.jpg" x="0" y="0" width="200" height="100" preserveAspectRatio="xMidYMid slice" clip-path="url(#c0)"/>');
+    // a cor continua embaixo da imagem
+    expect(html.indexOf('fill="#ff0000"')).toBeLessThan(html.indexOf('<image '));
+  });
+
+  it('Expandir estica na forma e a opacidade vai na imagem', () => {
+    const html = build(doc([layer({ image: img({ fit: 'stretch', opacity: 0.4 }) })])).html;
+    expect(html).toContain('preserveAspectRatio="none" opacity="0.4"');
+  });
+
+  it('Cortar amplia em torno da posição escolhida e o que passa é cortado', () => {
+    // foto 100x100 em caixa 200x100: cobre com 200x200; zoom 2 => 400x400, posição 25%/100%
+    const html = build(doc([layer({ image: img({ fit: 'crop', zoom: 2, focus: { x: 0.25, y: 1 } }) })])).html;
+    expect(html).toContain('<image href="1.jpg" x="-50" y="-300" width="400" height="400" preserveAspectRatio="none"');
+  });
+
+  it('o pattern fica por cima da imagem e o contorno por cima de tudo', () => {
+    const star = { lib: 'lucide', name: 'star', style: 'stroke', viewBox: [24, 24], body: '<path d="M12 2l3 7h7z"/>' };
+    const html = build(doc([layer({ stroke: '#000000', strokeWidth: 4, image: img(), pattern: { icon: star, color: '#ffffff', zoom: 1, spacing: 0, angle: 0, opacity: 1 } })])).html;
+    const at = (s: string) => html.indexOf(s);
+    expect(at('<image ')).toBeGreaterThan(-1);
+    expect(at('<image ')).toBeLessThan(at('fill="url(#p0)"'));
+    expect(html).toContain('fill="none" stroke="#000000" stroke-width="4"');
+  });
+
+  it('sem arquivo disponível, avisa e desenha só a forma', () => {
+    const built = build(doc([layer({ image: img() })]), { assetSrc: () => null });
+    expect(built.warnings.join(' ')).toContain('usa uma imagem que não está disponível');
+    expect(built.html).not.toContain('<image ');
+  });
+
+  it('o projeto recusa imagem de forma que não foi enviada e lista as imagens usadas', () => {
+    const d = doc([layer({ image: img({ assetId: 'nada' }) })]);
+    expect(checkProject(d).some((i) => i.code === 'unknown_asset')).toBe(true);
+    expect(checkProject(doc([layer({ image: img() })])).some((i) => i.code === 'unknown_asset')).toBe(false);
+    expect(layerAssetIds(layer({ image: img() }))).toEqual(['img']);
+    expect(layerAssetIds(layer())).toEqual([]);
   });
 });

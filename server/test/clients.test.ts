@@ -233,4 +233,16 @@ describe.skipIf(!TEST_DATABASE_URL)('clientes e logotipos (precisa de TEST_DATAB
     expect((await call('GET', '/api/clients?q=zzz&page=1', designer)).json()).toMatchObject({ clients: [], total: 0, pages: 1 });
     expect((await call('GET', '/api/clients?page=0', designer)).statusCode).toBe(400);
   });
+
+  it('ordena pelo nome: A→Z por padrão e Z→A com order=desc (vale na paginação)', async () => {
+    const designer = await userSession(env, 'designer');
+    for (const name of ['banco beta', 'Banco Alfa', 'Cervejaria Gama', 'Épsilon']) await call('POST', '/api/clients', designer, { name });
+    const names = async (qs: string) => (await call('GET', `/api/clients${qs}`, designer)).json().clients.map((c: { name: string }) => c.name);
+    expect(await names('')).toEqual(['Banco Alfa', 'banco beta', 'Cervejaria Gama', 'Épsilon']);
+    expect(await names('?order=asc')).toEqual(['Banco Alfa', 'banco beta', 'Cervejaria Gama', 'Épsilon']);
+    expect(await names('?order=desc')).toEqual(['Épsilon', 'Cervejaria Gama', 'banco beta', 'Banco Alfa']);
+    expect(await names('?page=1&pageSize=2&order=desc')).toEqual(['Épsilon', 'Cervejaria Gama']);
+    expect(await names('?page=2&pageSize=2&order=desc')).toEqual(['banco beta', 'Banco Alfa']);
+    expect((await call('GET', '/api/clients?order=nome', designer)).statusCode).toBe(400);
+  });
 });

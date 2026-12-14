@@ -33,6 +33,38 @@ export function NumField(props: {
   );
 }
 
+/** Controle deslizante com o valor ao lado (a pessoa arrasta ou lê o número). */
+export function SliderField(props: {
+  label: string;
+  value: number;
+  onChange(v: number): void;
+  min: number;
+  max: number;
+  step?: number;
+  /** Texto do valor (ex.: "80%"). Padrão: o número. */
+  format?(v: number): string;
+  disabled?: boolean;
+}) {
+  return (
+    <label className="f slider-field">
+      <span>{props.label}</span>
+      <span className="slider-wrap">
+        <input
+          type="range"
+          min={props.min}
+          max={props.max}
+          step={props.step ?? 1}
+          value={props.value}
+          disabled={props.disabled}
+          aria-label={props.label}
+          onChange={(e) => props.onChange(Number(e.target.value))}
+        />
+        <output>{props.format ? props.format(props.value) : props.value}</output>
+      </span>
+    </label>
+  );
+}
+
 /** Seletor de cor: o quadradinho abre o seletor (ColorPopover), que traz os códigos HEX e RGB para copiar. */
 export function ColorField(props: { label: string; value: string | null; onChange(v: string): void; nullable?: boolean; onClear?(): void; disabled?: boolean; /** Caixa de cor ao lado do texto, em vez de embaixo. */ inline?: boolean; className?: string }) {
   const [open, setOpen] = useState(false);

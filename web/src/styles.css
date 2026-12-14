@@ -183,6 +183,9 @@ label.inline input:not([type='number']) { width: 11em; }
 .f input:not([type='color']), .f select, .f textarea { width: 100%; min-width: 0; padding: .35rem .45rem; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
 .color-swatch { width: 44px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background-color: transparent; cursor: pointer; flex: none; }
 .color-swatch[aria-expanded='true'] { outline: 2px solid var(--accent); outline-offset: 1px; }
+.slider-wrap { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.slider-wrap input[type='range'] { flex: 1; min-width: 0; padding: 0; accent-color: var(--accent, #8c00ff); }
+.slider-wrap output { min-width: 2.8rem; text-align: right; font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .unit-wrap { display: flex; align-items: center; gap: .3rem; }
 .unit-wrap em { font-style: normal; color: var(--muted); font-size: .8rem; }
 .mini { padding: .15rem .45rem; font-size: .75rem; }
@@ -519,7 +522,12 @@ button.danger-solid:hover:not(:disabled), button.danger-solid:active:not(:disabl
 .shape-models { display: grid; gap: .5rem; min-width: 0; }
 .model-save { display: grid; gap: .4rem; min-width: 0; }
 .model-save input { min-width: 0; width: 100%; box-sizing: border-box; }
-.model-title { font-weight: 600; margin-top: .25rem; }
+.accordion { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.accordion-head { width: 100%; display: flex; align-items: center; gap: .5rem; padding: .45rem .6rem; border: 0; border-radius: 0; background: var(--track); font-weight: 600; font-size: .82rem; text-align: left; cursor: pointer; }
+.accordion-head:hover { background: var(--chip); }
+.accordion-chevron { display: inline-block; transition: transform .18s ease; font-size: .75rem; }
+.accordion-head[aria-expanded='true'] .accordion-chevron { transform: rotate(90deg); }
+.accordion-body { padding: .5rem; display: grid; gap: .4rem; border-top: 1px solid var(--line); }
 .model-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; max-height: 220px; overflow-y: auto; }
 .model-list li { display: flex; align-items: center; gap: .5rem; padding: .25rem .4rem; border: 1px solid var(--line); border-radius: 8px; }
 .model-thumb { flex: none; color: var(--muted); border-radius: 4px; background: #8881; }

@@ -4,7 +4,7 @@ import { GradientEditor } from './GradientEditor';
 import { ToolIcon } from './ToolIcon';
 import { IconPicker } from './IconPicker';
 import { iconSvg } from './icons';
-import { ColorField, DraftInput, NumField, Section, SelectField } from './fields';
+import { ColorField, DraftInput, NumField, Section, SelectField, SliderField } from './fields';
 import { fmtSeconds } from './ops';
 import { ShapeModels, type ShapeModelItem } from './ShapeModels';
 
@@ -105,6 +105,8 @@ interface Props {
   canTemplate: boolean;
   onChange(patch: Record<string, unknown>, coalesce?: string): void;
   onUploadImage(file: File): void;
+  /** Sobe a imagem que fica dentro da forma (vetor). */
+  onUploadShapeImage(file: File): void;
   onEditNodes(): void;
   /** Modelos de forma da equipe (`null` enquanto carrega). */
   shapeModels: ShapeModelItem[] | null;
@@ -129,7 +131,7 @@ const saveLock = (on: boolean) => {
   }
 };
 
-export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTemplate, onChange, onUploadImage, onEditNodes, shapeModels, canDeleteModel, onSaveModel, onDeleteModel }: Props) {
+export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTemplate, onChange, onUploadImage, onUploadShapeImage, onEditNodes, shapeModels, canDeleteModel, onSaveModel, onDeleteModel }: Props) {
   const key = (field: string) => `${layer.id}:${field}`;
   const set = (field: string, value: unknown) => onChange({ [field]: value }, key(field));
   /** Cadeado de proporção (como o corrente do Photoshop): vale para qualquer camada e fica lembrado no navegador. */
@@ -143,6 +145,7 @@ export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTempla
     else onChange({ height: v, width: Math.max(1, Math.round(v * ratio)) }, key('size'));
   };
   const fileInput = useRef<HTMLInputElement>(null);
+  const shapeImageInput = useRef<HTMLInputElement>(null);
   const [pickingIcon, setPickingIcon] = useState(false);
   const slide = doc.slides.find((s) => s.id === layer.slideId);
 
@@ -160,6 +163,8 @@ export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTempla
   const setFrom = (patch: Record<string, number>) => setEnter({ from: { ...(layer.enter?.from ?? {}), ...patch } });
   const setPattern = (patch: Record<string, unknown>) =>
     layer.type === 'shape' && layer.pattern && onChange({ pattern: { ...layer.pattern, ...patch } }, key('pattern'));
+  const setShapeImage = (patch: Record<string, unknown>, coalesce = 'shapeImage') =>
+    layer.type === 'shape' && layer.image && onChange({ image: { ...layer.image, ...patch } }, key(coalesce));
   const setExit = (patch: Record<string, unknown>) =>
     onChange({ exit: { ...(layer.exit ?? { preset: 'fade-out', durationMs: 500, delayMs: 0, easing: 'ease-in' }), ...patch } }, key('exit'));
 
@@ -325,14 +330,64 @@ export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTempla
       )}
 
       {layer.type === 'shape' && (
-        <Section title="Pattern de ícones">
+        <Section title="Preenchimento de Forma">
+          <label className="wide" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+            <input
+              type="checkbox"
+              checked={!!layer.image}
+              onChange={(e) => (e.target.checked ? shapeImageInput.current?.click() : onChange({ image: null }, key('shapeImage')))}
+            />
+            <span>Inserir imagem dentro da forma</span>
+          </label>
+          <input
+            ref={shapeImageInput}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) onUploadShapeImage(file);
+            }}
+          />
+          {layer.image && (
+            <>
+              <div className="wide pattern-icon">
+                <span className="small" title={doc.assets[layer.image.assetId]?.fileName}>
+                  {doc.assets[layer.image.assetId]
+                    ? `${doc.assets[layer.image.assetId]!.fileName} · ${doc.assets[layer.image.assetId]!.width}x${doc.assets[layer.image.assetId]!.height}`
+                    : 'Imagem não encontrada.'}
+                </span>
+                <button type="button" onClick={() => shapeImageInput.current?.click()}>Trocar imagem</button>
+              </div>
+              <SelectField
+                label="Ajuste"
+                value={layer.image.fit}
+                options={[
+                  { value: 'fill', label: 'Preencher (cobre a forma)' },
+                  { value: 'crop', label: 'Cortar (zoom e posição)' },
+                  { value: 'stretch', label: 'Expandir (estica na forma)' },
+                ]}
+                onChange={(v) => setShapeImage({ fit: v }, 'shapeImageFit')}
+              />
+              <SliderField label="Opacidade" value={Math.round(layer.image.opacity * 100)} min={0} max={100} format={(v) => `${v}%`} onChange={(v) => setShapeImage({ opacity: v / 100 })} />
+              {layer.image.fit === 'crop' && (
+                <>
+                  <SliderField label="Zoom" value={layer.image.zoom} min={1} max={5} step={0.05} format={(v) => `${v.toFixed(2)}×`} onChange={(v) => setShapeImage({ zoom: v })} />
+                  <SliderField label="Posição horizontal" value={Math.round(layer.image.focus.x * 100)} min={0} max={100} format={(v) => `${v}%`} onChange={(v) => setShapeImage({ focus: { ...layer.image!.focus, x: v / 100 } })} />
+                  <SliderField label="Posição vertical" value={Math.round(layer.image.focus.y * 100)} min={0} max={100} format={(v) => `${v}%`} onChange={(v) => setShapeImage({ focus: { ...layer.image!.focus, y: v / 100 } })} />
+                </>
+              )}
+              <p className="muted small wide">A imagem aparece só dentro da forma, por cima da cor e por baixo do pattern de ícones.</p>
+            </>
+          )}
           <label className="wide" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
             <input
               type="checkbox"
               checked={!!layer.pattern}
               onChange={(e) => (e.target.checked ? setPickingIcon(true) : onChange({ pattern: null }, key('pattern')))}
             />
-            <span>Repetir um ícone dentro da forma</span>
+            <span>Pattern de ícones: repetir um ícone dentro da forma</span>
           </label>
           {layer.pattern && (
             <>

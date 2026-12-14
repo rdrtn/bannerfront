@@ -107,11 +107,12 @@ function OwnerList({ embedded }: { embedded: boolean }) {
   const [name, setName] = useState('');
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
+  const [order, setOrder] = useState<'asc' | 'desc'>('asc');
   const [openId, setOpenId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
+      const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE), order });
       if (q.trim()) params.set('q', q.trim());
       const raw = await api<Record<string, unknown>>('GET', `${spec.base}?${params}`);
       const r = { ...(raw as unknown as ClientPage), items: raw[spec.listKey] as ClientItem[] };
@@ -122,7 +123,7 @@ function OwnerList({ embedded }: { embedded: boolean }) {
     } catch (err) {
       setError(errorMessage(err));
     }
-  }, [q, page, spec]);
+  }, [q, page, order, spec]);
 
   useEffect(() => {
     const t = setTimeout(() => void load(), 200);
@@ -147,6 +148,10 @@ function OwnerList({ embedded }: { embedded: boolean }) {
       <div className="row">
         {embedded ? <h2>{spec.plural}</h2> : <h1>{spec.plural}</h1>}
         <div className="spacer" />
+        <select value={order} onChange={(e) => { setOrder(e.target.value as 'asc' | 'desc'); setPage(1); }} aria-label="Ordenar pelo nome">
+          <option value="asc">Nome (A → Z)</option>
+          <option value="desc">Nome (Z → A)</option>
+        </select>
         <input type="search" placeholder={`Buscar ${spec.noun} pelo nome`} value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} aria-label={`Buscar ${spec.noun}`} />
       </div>
       {can(spec.write) && (

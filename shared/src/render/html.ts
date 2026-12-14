@@ -75,7 +75,31 @@ function patternDef(id: string, p: NonNullable<Extract<Layer, { type: 'shape' }>
   );
 }
 
-function shapeMarkup(layer: Extract<Layer, { type: 'shape' }>, index: number): string {
+/** `<image>` dentro da forma (já recortada pelo `clipPath`), conforme Preencher / Cortar / Expandir. */
+function shapeImageMarkup(layer: Extract<Layer, { type: 'shape' }>, src: string, asset: { width: number; height: number } | undefined, clipId: string): string {
+  const im = layer.image!;
+  const W = layer.width;
+  const H = layer.height;
+  let box = { x: 0, y: 0, w: W, h: H };
+  let aspect = 'xMidYMid slice';
+  if (im.fit === 'stretch') aspect = 'none';
+  else if (im.fit === 'crop' && asset && asset.width > 0 && asset.height > 0) {
+    // Cobre a caixa e amplia por `zoom` em torno do ponto de foco (o que passa da forma é cortado).
+    const scale = Math.max(W / asset.width, H / asset.height) * im.zoom;
+    const w = asset.width * scale;
+    const h = asset.height * scale;
+    box = { x: -(w - W) * im.focus.x, y: -(h - H) * im.focus.y, w, h };
+    aspect = 'none';
+  }
+  const opacity = im.opacity < 1 ? ` opacity="${num(im.opacity)}"` : '';
+  return `<image href="${escapeHtml(src)}" x="${num(box.x)}" y="${num(box.y)}" width="${num(box.w)}" height="${num(box.h)}" preserveAspectRatio="${aspect}"${opacity} clip-path="url(#${clipId})"/>`;
+}
+
+function shapeMarkup(
+  layer: Extract<Layer, { type: 'shape' }>,
+  index: number,
+  image: { src: string; asset: { width: number; height: number } | undefined } | null = null,
+): string {
   const sw = layer.stroke && layer.strokeWidth > 0 ? layer.strokeWidth : 0;
   const gid = `g${index}`;
   const pid = `p${index}`;
@@ -95,8 +119,15 @@ function shapeMarkup(layer: Extract<Layer, { type: 'shape' }>, index: number): s
     return `<rect x="${num(half)}" y="${num(half)}" width="${num(Math.max(0, layer.width - sw))}" height="${num(Math.max(0, layer.height - sw))}"${r > 0 ? ` rx="${num(r)}"` : ''}${paint}/>`;
   };
   const patDef = layer.pattern ? patternDef(pid, layer.pattern) : null;
-  const defs = [layer.gradient ? gradientDef(gid, layer.gradient) : '', patDef ?? ''].join('');
+  const cid = `c${index}`;
+  const clipDef = layer.image && image ? `<clipPath id="${cid}">${geometry('')}</clipPath>` : '';
+  const defs = [layer.gradient ? gradientDef(gid, layer.gradient) : '', patDef ?? '', clipDef].join('');
   let body = geometry(`${fillAttr}${strokeAttr}`);
+  if (layer.image && image) {
+    body += shapeImageMarkup(layer, image.src, image.asset, cid);
+    // O contorno fica por cima da imagem.
+    if (sw) body += geometry(` fill="none"${strokeAttr}`);
+  }
   if (layer.pattern && patDef) {
     const { alpha } = parseColor(layer.pattern.color);
     const opacity = Math.round(layer.pattern.opacity * alpha * 1000) / 1000;
@@ -205,7 +236,13 @@ export function buildBannerHtml(options: BuildHtmlOptions): BuiltHtml {
     let content: string | null = null;
     switch (layer.type) {
       case 'shape':
-        content = shapeMarkup(layer, i);
+        let image: { src: string; asset: { width: number; height: number } | undefined } | null = null;
+        if (layer.image) {
+          const src = assetSrc(layer.image.assetId);
+          if (src) image = { src, asset: doc.assets[layer.image.assetId] };
+          else warnings.push(`A forma "${layer.name}" usa uma imagem que não está disponível.`);
+        }
+        content = shapeMarkup(layer, i, image);
         break;
       case 'icon':
         content = iconMarkup(layer);

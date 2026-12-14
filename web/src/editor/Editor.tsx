@@ -4,6 +4,7 @@ import {
   copyLayers,
   duplicateToSlides,
   hasAnimation,
+  layerAssetIds,
   CTA_SAMPLE,
   defaultHeadlineFontSize,
   defaultSlotBox,
@@ -500,6 +501,27 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
     }
   };
 
+  /** Sobe a imagem que vai dentro da forma e a encaixa na camada (mantém o ajuste se já havia imagem). */
+  async function uploadShapeImage(file: File, layerId: string) {
+    setMessage(null);
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      const r = await api<{ assetId: string; asset: ProjectDocument['assets'][string] }>('POST', `/api/projects/${project.id}/assets`, form);
+      edit((d) => ({
+        ...d,
+        assets: { ...d.assets, [r.assetId]: r.asset },
+        layers: d.layers.map((l) =>
+          l.id === layerId && l.type === 'shape'
+            ? { ...l, image: l.image ? { ...l.image, assetId: r.assetId } : { assetId: r.assetId, fit: 'fill', opacity: 1, zoom: 1, focus: { x: 0.5, y: 0.5 } } }
+            : l,
+        ),
+      }));
+    } catch (err) {
+      setMessage({ kind: 'error', text: errorMessage(err) });
+    }
+  }
+
   async function uploadImage(file: File, replaceId?: string) {
     setMessage(null);
     try {
@@ -786,7 +808,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
     const items = copyLayers(doc, selectedIds);
     const assets: ProjectDocument['assets'] = {};
     for (const it of items) {
-      if (it.layer.type === 'image' && doc.assets[it.layer.assetId]) assets[it.layer.assetId] = doc.assets[it.layer.assetId]!;
+      for (const id of layerAssetIds(it.layer)) if (doc.assets[id]) assets[id] = doc.assets[id]!;
     }
     clipStore.setLayers({
       items,
@@ -814,7 +836,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
     // Imagens que ainda não existem neste projeto: copia os arquivos no servidor.
     const newAssets: ProjectDocument['assets'] = {};
     if (foreign) {
-      const need = [...new Set(lc.items.flatMap((c) => (c.layer.type === 'image' && !(c.layer.assetId in doc.assets) ? [c.layer.assetId] : [])))];
+      const need = [...new Set(lc.items.flatMap((c) => layerAssetIds(c.layer).filter((id) => !(id in doc.assets))))];
       if (need.length > 0) {
         try {
           await api('POST', `/api/projects/${project.id}/assets/import`, { fromProjectId: lc.source.projectId, assetIds: need });
@@ -1485,6 +1507,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
               canTemplate={can('templates:write')}
               onChange={(patch, coalesce) => edit((d) => updateLayer(d, selected.id, withButtonFit(selected, patch)), coalesce)}
               onUploadImage={(file) => void uploadImage(file, selected.id)}
+              onUploadShapeImage={(file) => void uploadShapeImage(file, selected.id)}
               onEditNodes={() => enterNodeEdit(selected.id)}
               shapeModels={shapeModels}
               canDeleteModel={(m) => m.mine || user?.role === 'admin'}

@@ -38,6 +38,8 @@ export function ShapeModels(props: {
   const { layer, models } = props;
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
+  /** Sanfona: as formas salvas só aparecem quando a pessoa abre. */
+  const [open, setOpen] = useState(false);
   const data = shapeModelFromLayer(layer);
 
   const save = async () => {
@@ -71,29 +73,38 @@ export function ShapeModels(props: {
           Salvar como modelo
         </button>
       </div>
-      <div className="model-title small muted">Modelos salvos{models ? ` (${models.length})` : ''}</div>
-      {models === null && <p className="muted small">Carregando modelos…</p>}
-      {models?.length === 0 && <p className="muted small">Nenhum modelo salvo ainda. Desenhe uma forma, dê um nome e clique em “Salvar como modelo”.</p>}
-      {models && models.length > 0 && (
-        <ul className="model-list">
-          {models.map((m) => (
-            <li key={m.id}>
-              <Thumb data={m.data} />
-              <span className="model-name" title={m.createdBy ? `${m.name} · por ${m.createdBy}` : m.name}>
-                {m.name}
-              </span>
-              <button type="button" onClick={() => props.onApply(shapeModelPatch(layer, m.data), m)} title="Troca o desenho desta forma pelo modelo (mantém cor, contorno e animação)">
-                Aplicar
-              </button>
-              {props.canDelete(m) && (
-                <button type="button" className="mini danger" aria-label={`Excluir o modelo ${m.name}`} title="Excluir modelo" onClick={() => props.onDelete(m)}>
-                  ×
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      <div className="accordion">
+        <button type="button" className="accordion-head" aria-expanded={open} aria-controls="shape-models-panel" onClick={() => setOpen(!open)}>
+          <span className="accordion-chevron" aria-hidden>▸</span>
+          <span>Modelos salvos{models ? ` (${models.length})` : ''}</span>
+        </button>
+        {open && (
+          <div id="shape-models-panel" className="accordion-body">
+            {models === null && <p className="muted small">Carregando modelos…</p>}
+            {models?.length === 0 && <p className="muted small">Nenhum modelo salvo ainda. Desenhe uma forma, dê um nome e clique em “Salvar como modelo”.</p>}
+            {models && models.length > 0 && (
+              <ul className="model-list">
+                {models.map((m) => (
+                  <li key={m.id}>
+                    <Thumb data={m.data} />
+                    <span className="model-name" title={m.createdBy ? `${m.name} · por ${m.createdBy}` : m.name}>
+                      {m.name}
+                    </span>
+                    <button type="button" onClick={() => props.onApply(shapeModelPatch(layer, m.data), m)} title="Troca o desenho desta forma pelo modelo (mantém cor, contorno e animação)">
+                      Aplicar
+                    </button>
+                    {props.canDelete(m) && (
+                      <button type="button" className="mini danger" aria-label={`Excluir o modelo ${m.name}`} title="Excluir modelo" onClick={() => props.onDelete(m)}>
+                        ×
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
