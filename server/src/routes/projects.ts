@@ -66,6 +66,7 @@ interface ProjectRow {
   campaign_id: string | null;
   pack_id: string | null;
   template_info: unknown;
+  no_hero: boolean;
   subject: string | null;
   media: string;
   kind: string;
@@ -87,6 +88,7 @@ const summary = (r: ProjectRow) => ({
   campaignId: r.campaign_id,
   packId: r.pack_id,
   templateInfo: r.is_template ? readInfo(r.template_info) : null,
+  noHero: r.no_hero ?? false,
   subject: r.subject,
   media: r.media,
   kind: r.kind,
@@ -103,7 +105,7 @@ interface AuthorRow {
   updated_by_name: string | null;
 }
 
-const SUMMARY_COLUMNS = 'id, name, client, client_id, is_template, campaign_id, pack_id, template_info, subject, media, kind, format_id, width, height, version, created_at, updated_at';
+const SUMMARY_COLUMNS = 'id, name, client, client_id, is_template, campaign_id, pack_id, template_info, no_hero, subject, media, kind, format_id, width, height, version, created_at, updated_at';
 
 export function registerProjectRoutes(app: FastifyInstance, { pool, config }: AppContext): void {
   const notFound = { error: 'not_found', message: 'Projeto não encontrado.' };

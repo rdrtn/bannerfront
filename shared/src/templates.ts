@@ -142,28 +142,42 @@ export interface PackStatus {
   label: string;
   /** Formatos que ainda não estão completos. */
   incompleteFormats: string[];
-  /** Nenhum formato usa a imagem principal. */
+  /** Nenhum formato usa a imagem principal (e o pacote não foi marcado como "sem imagem de chamada"). */
   missingHero: boolean;
+  /** O pacote foi marcado como "sem imagem de chamada", mas algum formato tem o campo Imagem de Chamada. */
+  heroConflict: boolean;
+}
+
+/** Opções de um template que mudam a conferência. */
+export interface TemplateOptions {
+  /** "Este template não usa imagem de chamada": a imagem principal deixa de ser exigida. */
+  noHero?: boolean;
 }
 
 const listLabels = (items: string[]) => (items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} e ${items[items.length - 1]}`);
 
 /** Estado de um pacote de divulgação: os 3 formatos completos e a imagem principal em pelo menos um deles. */
-export function packStatus(formats: PackFormatStatus[]): PackStatus {
+export function packStatus(formats: PackFormatStatus[], options: TemplateOptions = {}): PackStatus {
+  const noHero = options.noHero === true;
   const incompleteFormats = DIVULGACAO_FORMAT_IDS.filter((id) => !formats.find((f) => f.formatId === id)?.status.complete).map((id) => findFormat(id)?.label ?? id);
-  const missingHero = !formats.some((f) => f.status.slots.includes('hero-image'));
-  const complete = incompleteFormats.length === 0 && !missingHero;
+  const hasHero = formats.some((f) => f.status.slots.includes('hero-image'));
+  const missingHero = !noHero && !hasHero;
+  const heroConflict = noHero && hasHero;
+  const complete = incompleteFormats.length === 0 && !missingHero && !heroConflict;
   const parts: string[] = [];
   if (incompleteFormats.length === DIVULGACAO_FORMAT_IDS.length) parts.push('os 3 formatos');
   else if (incompleteFormats.length > 0) parts.push(listLabels(incompleteFormats));
   if (missingHero) parts.push('imagem de chamada');
-  return { complete, label: complete ? 'Completo' : `Falta ${listLabels(parts)}`, incompleteFormats, missingHero };
+  const label = complete ? 'Completo' : heroConflict && parts.length === 0 ? 'Marcado sem imagem de chamada, mas tem o campo' : `Falta ${listLabels(parts)}`;
+  return { complete, label, incompleteFormats, missingHero, heroConflict };
 }
 
 /** Estado de um template avulso: um banner só, com os 4 campos. */
-export function avulsoStatus(status: TemplateStatus): { complete: boolean; label: string } {
+export function avulsoStatus(status: TemplateStatus, options: TemplateOptions = {}): { complete: boolean; label: string } {
   const issues = [...status.issues];
-  if (!status.slots.includes('hero-image')) issues.push(`Falta o campo “${SLOT_NAMES['hero-image']}”.`);
+  const hasHero = status.slots.includes('hero-image');
+  if (!options.noHero && !hasHero) issues.push(`Falta o campo “${SLOT_NAMES['hero-image']}”.`);
+  if (options.noHero && hasHero) issues.push(`O template está marcado como sem imagem de chamada, mas tem o campo “${SLOT_NAMES['hero-image']}”. Tire o campo ou desmarque a opção.`);
   return { complete: issues.length === 0, label: issues.length === 0 ? 'Completo' : 'Incompleto' };
 }
 

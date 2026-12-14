@@ -180,6 +180,21 @@ describe('packStatus e avulsoStatus', () => {
     expect(avulsoStatus(ok).complete).toBe(false);
     expect(avulsoStatus(withHero)).toEqual({ complete: true, label: 'Completo' });
   });
+
+  it('"sem imagem de chamada" dispensa a imagem; com o campo presente vira conflito', () => {
+    const three = (s: TemplateStatus) => [
+      { formatId: 'billboard', status: s },
+      { formatId: 'retangulo-medio', status: s },
+      { formatId: 'mobile', status: s },
+    ];
+    expect(packStatus(three(ok), { noHero: true })).toMatchObject({ complete: true, label: 'Completo', missingHero: false, heroConflict: false });
+    expect(packStatus(three(withHero), { noHero: true })).toMatchObject({ complete: false, missingHero: false, heroConflict: true });
+    // outros problemas continuam aparecendo
+    expect(packStatus([...three(ok).slice(0, 2), { formatId: 'mobile', status: bad }], { noHero: true }).label).toBe('Falta Mobile');
+    expect(avulsoStatus(ok, { noHero: true })).toEqual({ complete: true, label: 'Completo' });
+    expect(avulsoStatus(withHero, { noHero: true }).complete).toBe(false);
+    expect(avulsoStatus(bad, { noHero: true }).complete).toBe(false);
+  });
 });
 
 describe('caixas padrão', () => {

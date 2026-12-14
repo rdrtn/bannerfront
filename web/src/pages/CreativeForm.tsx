@@ -325,7 +325,7 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
   if (clientId && !logoId) missing.push('o logotipo do cliente');
   if (SLOT_USED(usedSlots, 'headline') && !headline.trim()) missing.push('o texto de chamada');
   if (SLOT_USED(usedSlots, 'cta-text') && !ctaText.trim()) missing.push('o texto do botão');
-  if (!hero) missing.push('a imagem de chamada');
+  if (SLOT_USED(usedSlots, 'hero-image') && !hero) missing.push('a imagem de chamada');
 
   async function submit(e: FormEvent) {
     e.preventDefault();

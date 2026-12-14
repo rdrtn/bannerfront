@@ -679,4 +679,84 @@ describe.skipIf(!TEST_DATABASE_URL)('templates e campanhas (precisa de TEST_DATA
       expect((await call('GET', `/api/campaigns/${id}`, admin)).statusCode).toBe(404);
     });
   });
+  describe('template sem imagem de chamada', () => {
+    const makePackNoHero = async (designer: string, fontId: string, name = 'Sem imagem') => {
+      const pack = (await call('POST', '/api/template-packs', designer, { name })).json().pack;
+      for (const f of pack.formats) await fillTemplate(designer, f.projectId, fontId, { hero: false });
+      return pack.id as string;
+    };
+
+    it('pacote sem o campo fica incompleto até ser marcado como "sem imagem de chamada" (só quem edita template marca)', async () => {
+      const { designer, operacional, fontId } = await setup();
+      const packId = await makePackNoHero(designer, fontId);
+      let pack = (await call('GET', `/api/template-packs/${packId}`, designer)).json().pack;
+      expect(pack.noHero).toBe(false);
+      expect(pack.status).toMatchObject({ complete: false, label: 'Falta imagem de chamada', missingHero: true });
+
+      expect((await call('PUT', `/api/template-packs/${packId}/options`, operacional, { noHero: true })).statusCode).toBe(403);
+      expect((await call('PUT', `/api/template-packs/${packId}/options`, designer, { noHero: 'sim' })).statusCode).toBe(400);
+      expect((await call('PUT', '/api/template-packs/00000000-0000-4000-8000-000000000000/options', designer, { noHero: true })).statusCode).toBe(404);
+      pack = (await call('PUT', `/api/template-packs/${packId}/options`, designer, { noHero: true })).json().pack;
+      expect(pack.noHero).toBe(true);
+      expect(pack.status).toMatchObject({ complete: true, label: 'Completo', missingHero: false });
+      const usable = (await call('GET', '/api/templates?usable=1', designer)).json();
+      expect(usable.packs.map((p: { id: string }) => p.id)).toContain(packId);
+
+      pack = (await call('PUT', `/api/template-packs/${packId}/options`, designer, { noHero: false })).json().pack;
+      expect(pack.status.complete).toBe(false);
+    });
+
+    it('marcado, o banner é criado sem imagem (e uma foto enviada é ignorada); desmarcado, continua exigindo', async () => {
+      const { designer, operacional, fontId, clientId, logoId } = await setup();
+      const packId = await makePackNoHero(designer, fontId);
+      await call('PUT', `/api/template-packs/${packId}/options`, designer, { noHero: true });
+
+      const semFoto = await newCampaign(operacional, clientId, logoId, { packId }, {}, null);
+      expect(semFoto.statusCode).toBe(201);
+      const campaign = semFoto.json();
+      expect(JSON.stringify(campaign)).not.toContain('"fileName":"foto.jpg"');
+      expect(((await call('GET', `/api/campaigns/${campaign.campaign.id}`, operacional)).json().campaign.fields ?? campaign.campaign.fields).hero).toBeNull();
+
+      const comFoto = await newCampaign(operacional, clientId, logoId, { packId }, { name: 'Com foto' });
+      expect(comFoto.statusCode).toBe(201);
+      expect(comFoto.json().campaign.fields.hero).toBeNull();
+
+      await call('PUT', `/api/template-packs/${packId}/options`, designer, { noHero: false });
+      expect((await newCampaign(operacional, clientId, logoId, { packId }, {}, null)).statusCode).toBe(422);
+    });
+
+    it('marcado como sem imagem mas com o campo Imagem de Chamada em algum formato: conflito, fica incompleto', async () => {
+      const { designer, fontId } = await setup();
+      const packId = (await makePack(designer, fontId)) as string; // 3 formatos com o campo
+      expect((await call('GET', `/api/template-packs/${packId}`, designer)).json().pack.status.complete).toBe(true);
+      const pack = (await call('PUT', `/api/template-packs/${packId}/options`, designer, { noHero: true })).json().pack;
+      expect(pack.status).toMatchObject({ complete: false, heroConflict: true });
+      expect(pack.status.label).toMatch(/sem imagem de chamada/i);
+    });
+
+    it('template avulso: mesma regra, e a opção acompanha a duplicação do pacote e do avulso', async () => {
+      const { designer, operacional, fontId, clientId, logoId } = await setup();
+      const created = await call('POST', '/api/projects', designer, { name: 'Avulso sem foto', media: 'avulsa', isTemplate: true, kind: 'basic', formatId: 'custom', width: 600, height: 300 });
+      const id = created.json().project.id as string;
+      await fillTemplate(designer, id, fontId, { hero: false });
+      const listed = async () => (await call('GET', '/api/templates', designer)).json().avulsos.find((a: { id: string }) => a.id === id);
+      expect((await listed()).complete).toBe(false);
+      expect((await call('GET', `/api/projects/${id}`, designer)).json().project.noHero).toBe(false);
+
+      expect((await call('PUT', `/api/templates/${id}/options`, operacional, { noHero: true })).statusCode).toBe(403);
+      const on = (await call('PUT', `/api/templates/${id}/options`, designer, { noHero: true })).json().template;
+      expect(on).toMatchObject({ noHero: true, complete: true });
+      expect((await call('GET', `/api/projects/${id}`, designer)).json().project.noHero).toBe(true);
+      expect((await newCampaign(operacional, clientId, logoId, { templateId: id }, { subject: 'Assunto' }, null)).statusCode).toBe(201);
+
+      const dup = (await call('POST', `/api/templates/${id}/duplicate`, designer, { name: 'Cópia sem foto' })).json().template;
+      expect(dup).toMatchObject({ noHero: true, complete: true });
+
+      const packId = await makePackNoHero(designer, fontId, 'Pacote sem foto');
+      await call('PUT', `/api/template-packs/${packId}/options`, designer, { noHero: true });
+      const packCopy = (await call('POST', `/api/template-packs/${packId}/duplicate`, designer, { name: 'Pacote cópia' })).json().pack;
+      expect(packCopy).toMatchObject({ noHero: true });
+      expect(packCopy.status.complete).toBe(true);
+    });
+  });
 });

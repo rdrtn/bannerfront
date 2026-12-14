@@ -75,6 +75,8 @@ interface ProjectInfo {
   isTemplate?: boolean;
   campaignId?: string | null;
   packId?: string | null;
+  /** Template avulso marcado como "sem imagem de chamada" (nos pacotes vale o do pacote). */
+  noHero?: boolean;
   version: number;
   createdAt?: string;
   updatedAt?: string;
@@ -253,7 +255,22 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
   const isTemplate = !!project.isTemplate;
   // Situação do template ao vivo (o que está na tela, mesmo sem salvar): campos obrigatórios e se o texto de exemplo cabe.
   const liveStatus = useMemo(() => (isTemplate ? templateStatus(doc, outlineFonts) : null), [isTemplate, doc, outlineFonts]);
-  const packLabel = pack && liveStatus ? livePackStatus(pack, project.id, liveStatus).label : null;
+  /** "Este template não usa imagem de chamada": vale para o pacote inteiro (divulgação) ou para o template avulso. Salvo na hora, fora do histórico do editor. */
+  const [noHero, setNoHeroState] = useState<boolean>(pack ? (pack.noHero ?? false) : (project.noHero ?? false));
+  const [noHeroBusy, setNoHeroBusy] = useState(false);
+  const packLabel = pack && liveStatus ? livePackStatus(pack, project.id, liveStatus, noHero).label : null;
+  async function setNoHero(value: boolean): Promise<void> {
+    setNoHeroBusy(true);
+    try {
+      await api('PUT', pack ? `/api/template-packs/${pack.id}/options` : `/api/templates/${project.id}/options`, { noHero: value });
+      setNoHeroState(value);
+      toast(value ? 'Marcado: este template não usa imagem de chamada.' : 'Desmarcado: o template volta a exigir a imagem de chamada.', 'ok');
+    } catch (err) {
+      toast(errorMessage(err), 'error');
+    } finally {
+      setNoHeroBusy(false);
+    }
+  }
   const passMs = projectPassDurationMs(doc);
   const selectedLayers = doc.layers.filter((l) => selectedIds.includes(l.id));
   const selected = selectedLayers.length === 1 ? selectedLayers[0]! : null;
@@ -392,6 +409,15 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
 
   const addField = async (slot: 'headline' | 'cta-text' | 'logo' | 'hero-image') => {
     setMessage(null);
+    if (slot === 'hero-image' && noHero) {
+      const ok = await dialog.confirm({
+        title: 'Template sem imagem de chamada',
+        message: 'Este template está marcado como "não usa imagem de chamada". Para inserir o campo é preciso desmarcar essa opção. Desmarcar e inserir?',
+        confirmLabel: 'Desmarcar e inserir',
+      });
+      if (!ok) return;
+      await setNoHero(false);
+    }
     const { width: cw, height: ch } = doc.canvas;
     try {
       if (slot === 'logo' || slot === 'hero-image') {
@@ -1446,7 +1472,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
               readOnly={readOnly}
               onMeta={(patch) => setMeta((m) => ({ ...m, ...patch }))}
               onDoc={edit}
-              extra={liveStatus ? <TemplateStatusPanel status={liveStatus} isPack={!!pack} packLabel={packLabel} /> : null}
+              extra={liveStatus ? <TemplateStatusPanel status={liveStatus} isPack={!!pack} packLabel={packLabel} noHero={noHero} canEdit={!readOnly} busy={noHeroBusy} onNoHero={(v) => void setNoHero(v)} /> : null}
             />
           ) : selected ? (
             <Properties

@@ -51,11 +51,11 @@ export function packFormats(rows: PackFormatRow[]) {
     });
 }
 
-export function packStatusOf(rows: PackFormatRow[]): PackStatus {
+export function packStatusOf(rows: PackFormatRow[], noHero = false): PackStatus {
   const formats: PackFormatStatus[] = rows.map((r) => ({ formatId: r.format_id, status: readInfo(r.template_info) }));
-  return packStatus(formats);
+  return packStatus(formats, { noHero });
 }
 
-export function avulsoStatusOf(raw: unknown) {
-  return avulsoStatus(readInfo(raw));
+export function avulsoStatusOf(raw: unknown, noHero = false) {
+  return avulsoStatus(readInfo(raw), { noHero });
 }

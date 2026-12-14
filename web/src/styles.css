@@ -699,3 +699,7 @@ html:not([data-splash='show']) .login.glass > :nth-child(7) { animation-delay: 0
 .badge.debug-warn { background: var(--badge-bg); color: var(--badge-fg); }
 .badge.debug-info { background: var(--chip); color: var(--text); }
 .debug-detail pre { margin: 0; padding: .6rem .8rem; max-height: 320px; overflow: auto; background: var(--track); border-radius: 6px; font-size: .78rem; white-space: pre-wrap; word-break: break-word; }
+
+/* Opção "sem imagem de chamada" na aba Projeto do template. */
+.no-hero-option { margin: .7rem 0; padding: .6rem .7rem; border: 1px solid var(--line); border-radius: 8px; background: var(--track); }
+.no-hero-option > span { display: grid; gap: .2rem; }

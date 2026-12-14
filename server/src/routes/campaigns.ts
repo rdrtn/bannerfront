@@ -384,20 +384,24 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
     // Template escolhido: o pacote (3 formatos) ou o template avulso. Só os completos servem.
     const media: 'divulgacao' | 'avulsa' = input.packId ? 'divulgacao' : 'avulsa';
     const templates = new Map<string, TemplateRow>();
+    /** O template declara que não usa imagem de chamada: o upload não é exigido nem guardado. */
+    let noHero = false;
     if (input.packId) {
-      const pack = await pool.query<{ id: string }>('SELECT id FROM template_packs WHERE id = $1', [input.packId]);
+      const pack = await pool.query<{ id: string; no_hero: boolean }>('SELECT id, no_hero FROM template_packs WHERE id = $1', [input.packId]);
       if (!pack.rows[0]) return reply.code(404).send(bad('Template não encontrado.'));
+      noHero = pack.rows[0].no_hero;
       const { rows } = await pool.query<TemplateRow>('SELECT id, name, format_id, template_info, data FROM projects WHERE pack_id = $1', [input.packId]);
-      const status = packStatusOf(rows as unknown as PackFormatRow[]);
+      const status = packStatusOf(rows as unknown as PackFormatRow[], noHero);
       if (!status.complete) return reply.code(422).send({ error: 'template_incomplete', message: `Este template ainda não está completo (${status.label.toLowerCase()}).` });
       for (const r of rows) templates.set(r.format_id, r);
     } else {
-      const { rows } = await pool.query<TemplateRow>(
-        'SELECT id, name, format_id, template_info, data FROM projects WHERE id = $1 AND is_template AND pack_id IS NULL',
+      const { rows } = await pool.query<TemplateRow & { no_hero: boolean }>(
+        'SELECT id, name, format_id, template_info, data, no_hero FROM projects WHERE id = $1 AND is_template AND pack_id IS NULL',
         [input.templateId],
       );
       if (!rows[0]) return reply.code(404).send(bad('Template não encontrado.'));
-      if (!avulsoStatusOf(rows[0].template_info).complete) return reply.code(422).send({ error: 'template_incomplete', message: 'Este template ainda não está completo.' });
+      noHero = rows[0].no_hero;
+      if (!avulsoStatusOf(rows[0].template_info, noHero).complete) return reply.code(422).send({ error: 'template_incomplete', message: 'Este template ainda não está completo.' });
       templates.set(rows[0].format_id, rows[0]);
       if (!input.subject) return reply.code(400).send(bad('Informe o assunto.'));
     }
@@ -421,11 +425,15 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
       logoAdjust: {},
     };
 
-    // Imagem principal (obrigatória).
-    if (!form.hero) return reply.code(400).send(bad('Envie a imagem de chamada.'));
-    const hero = await readHero(form.hero);
-    if (!hero.ok) return reply.code(hero.status).send(hero.body);
-    fields.hero = hero.field;
+    // Imagem principal: obrigatória, salvo quando o template declara que não usa (nesse caso, um envio é ignorado).
+    let heroUpload: Extract<HeroResult, { ok: true }> | null = null;
+    if (!noHero) {
+      if (!form.hero) return reply.code(400).send(bad('Envie a imagem de chamada.'));
+      const hero = await readHero(form.hero);
+      if (!hero.ok) return reply.code(hero.status).send(hero.body);
+      heroUpload = hero;
+      fields.hero = hero.field;
+    }
     for (const [formatId, framing] of Object.entries(input.framing ?? {})) if (templates.has(formatId)) fields.framing![formatId] = framing;
     for (const [formatId, move] of Object.entries(input.ctaMove ?? {})) if (templates.has(formatId) && (move.dx || move.dy)) fields.ctaMove![formatId] = move;
     for (const [formatId, move] of Object.entries(input.headlineMove ?? {})) if (templates.has(formatId) && (move.dx || move.dy)) fields.headlineMove![formatId] = move;
@@ -453,7 +461,7 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
         });
         await fs.mkdir(assetsDir(config, projectId), { recursive: true });
         await fs.copyFile(logoFile.path, assetPath(config, projectId, fields.logo!.assetId, logoFile.info.ext));
-        await saveImage(projectId, hero.field.assetId, hero.prepared.info, hero.prepared.data);
+        if (heroUpload) await saveImage(projectId, heroUpload.field.assetId, heroUpload.prepared.info, heroUpload.prepared.data);
 
         const base = parseDoc(template.data);
         const overflow: string[] = [];
