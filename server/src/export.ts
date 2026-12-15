@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
+import path from 'node:path';
 import {
   buildBannerHtml,
   checkProject,
@@ -22,8 +23,9 @@ import type { Config } from './config.js';
 import type { Pool } from './db.js';
 import { fontFilePath } from './routes/fonts.js';
 import { parseFont } from './fonts.js';
-import { optimizeImage, type ImageUse } from './images.js';
-import { findAsset } from './storage.js';
+import { encodeImage, prepareImage, type ImageUse, type PreparedImage } from './images.js';
+import { noteTiming } from './debug.js';
+import { assetsDir, findAsset } from './storage.js';
 
 export interface ExportRow {
   id: string;
@@ -123,8 +125,64 @@ export async function loadFonts(pool: Pool, config: Config, doc: ProjectDocument
 
 type ImageLayer = Extract<Layer, { type: 'image' }>;
 
-/** Gera o ZIP do banner e o relatório de peso. Não altera nada no banco. */
+const EXPORT_CACHE_MAX = 80;
+const EXPORT_CACHE_TTL_MS = 10 * 60_000;
+const exportCache = new Map<string, { at: number; result: ExportResult }>();
+const exportPending = new Map<string, Promise<ExportResult>>();
+
+const cloneResult = (r: ExportResult): ExportResult => ({ ...r, report: structuredClone(r.report) });
+
+/** Impressão digital do que entra no pacote: os dados do banner e os arquivos de imagem da pasta dele. */
+async function exportKey(config: Config, row: ExportRow, options: BuildExportOptions): Promise<string> {
+  const h = createHash('sha256');
+  h.update(JSON.stringify([row.id, row.name, row.client, row.subject, row.media, row.created_at.getTime(), !!options.preview, options.document ?? row.data]));
+  try {
+    const dir = assetsDir(config, row.id);
+    for (const name of (await fs.readdir(dir)).sort()) {
+      const st = await fs.stat(path.join(dir, name));
+      h.update(`|${name}:${st.size}:${Math.round(st.mtimeMs)}`);
+    }
+  } catch {
+    // sem pasta de imagens
+  }
+  return h.digest('hex');
+}
+
+/**
+ * Gera o ZIP do banner e o relatório de peso. Não altera nada no banco.
+ * O resultado fica guardado em memória (a chave muda sozinha quando o banner ou as imagens mudam) e pedidos iguais
+ * ao mesmo tempo dividem o mesmo trabalho: abrir um pacote pede o relatório e cada arquivo de pré-visualização,
+ * e sem isso o servidor refazia a compressão das imagens a cada pedido.
+ */
 export async function buildExport(pool: Pool, config: Config, row: ExportRow, options: BuildExportOptions = {}): Promise<ExportResult> {
+  const key = await exportKey(config, row, options);
+  const hit = exportCache.get(key);
+  if (hit && Date.now() - hit.at < EXPORT_CACHE_TTL_MS) {
+    exportCache.delete(key);
+    exportCache.set(key, hit);
+    noteTiming('buildExport', 0, { projeto: row.id, cache: 'sim' });
+    return cloneResult(hit.result);
+  }
+  const running = exportPending.get(key);
+  if (running) {
+    const started = Date.now();
+    const result = await running;
+    noteTiming('buildExport', Date.now() - started, { projeto: row.id, cache: 'esperou outro pedido igual' });
+    return cloneResult(result);
+  }
+  const work = buildExportUncached(pool, config, row, options);
+  exportPending.set(key, work);
+  try {
+    const result = await work;
+    exportCache.set(key, { at: Date.now(), result });
+    while (exportCache.size > EXPORT_CACHE_MAX) exportCache.delete(exportCache.keys().next().value!);
+    return cloneResult(result);
+  } finally {
+    exportPending.delete(key);
+  }
+}
+
+async function buildExportUncached(pool: Pool, config: Config, row: ExportRow, options: BuildExportOptions = {}): Promise<ExportResult> {
   const empty: ExportReport = {
     ok: false,
     errors: [],
@@ -205,6 +263,14 @@ export async function buildExport(pool: Pool, config: Config, row: ExportRow, op
 
   const fonts = await loadFonts(pool, config, doc);
 
+  // A parte cara (decodificar, recortar, reduzir) não depende da qualidade: faz uma vez por imagem e a escada só recomprime.
+  const prepStart = Date.now();
+  const preparedSources = new Map<string, PreparedImage>();
+  for (const [assetId, source] of sources) preparedSources.set(assetId, await prepareImage(source, usage.get(assetId)!));
+  const prepMs = Date.now() - prepStart;
+  const encodeStart = Date.now();
+  let steps = 0;
+
   // Tenta qualidades cada vez menores até caber no peso máximo.
   let best: { files: Map<string, Buffer>; html: string; names: Map<string, string>; quality: number | null; htmlWarnings: string[] } | null = null;
   const ladder = sources.size > 0 ? QUALITY_LADDER : [null];
@@ -213,8 +279,8 @@ export async function buildExport(pool: Pool, config: Config, row: ExportRow, op
     const names = new Map<string, string>();
     const cropped = new Set<string>();
     let n = 0;
-    for (const [assetId, source] of sources) {
-      const optimized = await optimizeImage(source, usage.get(assetId)!, quality ?? 88);
+    for (const assetId of sources.keys()) {
+      const optimized = await encodeImage(preparedSources.get(assetId)!, quality ?? 88);
       n += 1;
       const fileName = `${n}.${optimized.ext}`;
       files.set(fileName, optimized.data);
@@ -232,12 +298,21 @@ export async function buildExport(pool: Pool, config: Config, row: ExportRow, op
       fonts,
       mode: 'export',
     });
+    steps += 1;
     best = { files, html: built.html, names, quality, htmlWarnings: built.warnings };
     const total = Buffer.byteLength(doc.htmlOverride?.html ?? built.html) + [...files.values()].reduce((s, b) => s + b.length, 0);
     if (total <= maxBytes) break;
   }
 
   const out = best!;
+  noteTiming('buildExport', Date.now() - prepStart, {
+    projeto: row.id,
+    imagens: [...sources.values()].map((b) => `${(b.length / 1024).toFixed(0)} KB`),
+    prepararMs: prepMs,
+    comprimirMs: Date.now() - encodeStart,
+    passosDaEscada: steps,
+    qualidadeFinal: out.quality,
+  });
   const generatedHash = htmlFingerprint(out.html);
   // HTML editado à mão na aba HTML vale no lugar do gerado.
   const override = doc.htmlOverride;

@@ -65,6 +65,22 @@ export interface OptimizedImage {
  * e recomprime. `quality` vai de 1 a 100.
  */
 export async function optimizeImage(source: Buffer, uses: ImageUse[], quality: number): Promise<OptimizedImage> {
+  return encodeImage(await prepareImage(source, uses), quality);
+}
+
+/** Imagem já reduzida/recortada ao que aparece, pronta para ser comprimida em qualquer qualidade. */
+export interface PreparedImage {
+  prepared: Buffer;
+  wasJpeg: boolean;
+  usesAlpha: boolean;
+  cropped: boolean;
+}
+
+/**
+ * Primeira metade de `optimizeImage`: decodifica, aplica a rotação, recorta e reduz. É a parte cara e não depende da
+ * qualidade, então quem tenta várias qualidades (escada do peso máximo) faz uma vez só e chama `encodeImage` em cada passo.
+ */
+export async function prepareImage(source: Buffer, uses: ImageUse[]): Promise<PreparedImage> {
   const oriented = sharp(source, { failOn: 'none' }).rotate();
   const { data: base, info } = await oriented.toBuffer({ resolveWithObject: true });
   const iw = info.width;
@@ -104,7 +120,8 @@ export async function optimizeImage(source: Buffer, uses: ImageUse[], quality: n
       pipeline = pipeline.resize(Math.max(1, Math.round(iw * scale)), Math.max(1, Math.round(ih * scale)), { fit: 'fill', kernel: 'lanczos3' });
     }
   }
-  const prepared = await pipeline.png().toBuffer();
+  // PNG sem compressão: só passa de uma etapa para a outra, então o que importa é a velocidade.
+  const prepared = await pipeline.png({ compressionLevel: 0 }).toBuffer();
 
   const wasJpeg = info.format === 'jpeg';
   let usesAlpha = false;
@@ -113,11 +130,16 @@ export async function optimizeImage(source: Buffer, uses: ImageUse[], quality: n
     const alpha = stats.channels[3];
     usesAlpha = !!alpha && alpha.min < 255;
   }
+  return { prepared, wasJpeg, usesAlpha, cropped };
+}
 
+/** Segunda metade: comprime a imagem preparada na qualidade pedida (1 a 100). */
+export async function encodeImage(img: PreparedImage, quality: number): Promise<OptimizedImage> {
+  const { prepared, wasJpeg, usesAlpha, cropped } = img;
   const asJpeg = () =>
     sharp(prepared).flatten({ background: '#ffffff' }).jpeg({ quality, mozjpeg: true }).toBuffer();
   const asPng = () =>
-    sharp(prepared).png({ palette: true, quality, effort: 10, compressionLevel: 9 }).toBuffer();
+    sharp(prepared).png({ palette: true, quality, effort: 5, compressionLevel: 9 }).toBuffer();
 
   if (usesAlpha) return { data: await asPng(), ext: 'png', cropped };
   if (wasJpeg) return { data: await asJpeg(), ext: 'jpg', cropped };

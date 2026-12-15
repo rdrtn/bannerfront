@@ -270,6 +270,31 @@ describe.skipIf(!TEST_DATABASE_URL)('imagens e exportação (precisa de TEST_DAT
       expect(html).toContain('<div class="bd" style="border:3px solid #112233"></div>');
     });
 
+    it('pedidos repetidos reaproveitam o pacote pronto, e qualquer mudança no banner ou nas imagens gera outro', async () => {
+      const designer = await userSession(env, 'designer');
+      const { id } = await projectWithPhoto(designer);
+      const download = async () => Buffer.from((await call('GET', `/api/projects/${id}/export/download`, designer)).rawPayload);
+      const first = await download();
+      // vários pedidos ao mesmo tempo (relatório e arquivos), como ao abrir um pacote
+      const parallel = await Promise.all([download(), download(), call('GET', `/api/projects/${id}/export/report`, designer)]);
+      expect(parallel[0].equals(first)).toBe(true);
+      expect(parallel[1].equals(first)).toBe(true);
+      expect(parallel[2].json().report.ok).toBe(true);
+
+      // o banner muda: o pacote muda
+      const current = (await call('GET', `/api/projects/${id}`, designer)).json();
+      const document = { ...current.document, canvas: { ...current.document.canvas, border: { mode: 'custom', width: 5, color: '#abcdef' } } };
+      expect((await call('PUT', `/api/projects/${id}`, designer, { version: current.project.version, document })).statusCode).toBe(200);
+      const changed = await download();
+      expect(changed.equals(first)).toBe(false);
+      expect(Buffer.from(unzipSync(new Uint8Array(changed))['index.html']!).toString('utf8')).toContain('border:5px solid #abcdef');
+
+      // sem mudança nenhuma, o relatório é o mesmo
+      const report1 = (await call('GET', `/api/projects/${id}/export/report`, designer)).json().report;
+      const report2 = (await call('GET', `/api/projects/${id}/export/report`, designer)).json().report;
+      expect(report2).toEqual(report1);
+    });
+
     it('a conferência do rascunho mostra o HTML gerado, o peso e as imagens com as camadas que as usam', async () => {
       const designer = await userSession(env, 'designer');
       const { id } = await projectWithPhoto(designer);

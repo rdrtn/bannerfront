@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { DEBUG_MAX_ROWS, DebugLog, sanitizeDetails } from '../src/debug.js';
+import { DEBUG_MAX_ROWS, DebugLog, noteTiming, requestDiagnostics, sanitizeDetails } from '../src/debug.js';
 import { setupEnv, TEST_DATABASE_URL, userSession, type TestEnv } from './helpers.js';
 
 describe('sanitizeDetails', () => {
@@ -14,6 +14,19 @@ describe('sanitizeDetails', () => {
     let deep: any = 'fim';
     for (let i = 0; i < 10; i++) deep = { a: deep };
     expect(JSON.stringify(sanitizeDetails(deep))).toContain('profundo demais');
+  });
+});
+
+describe('noteTiming', () => {
+  it('anota as etapas só dentro de uma requisição e limita a quantidade', () => {
+    expect(() => noteTiming('fora', 5)).not.toThrow();
+    const store = { timings: [] as Array<Record<string, unknown>> };
+    requestDiagnostics.run(store as never, () => {
+      noteTiming('gerar pacote', 1234.6, { imagens: 2 });
+      for (let i = 0; i < 50; i++) noteTiming('x', 1);
+    });
+    expect(store.timings[0]).toEqual({ etapa: 'gerar pacote', ms: 1235, imagens: 2 });
+    expect(store.timings.length).toBe(30);
   });
 });
 

@@ -1,3 +1,5 @@
+import { reportClientIssue } from './debug';
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -14,14 +16,27 @@ export function setUnauthorizedHandler(fn: (() => void) | null): void {
   onUnauthorized = fn;
 }
 
+/** Respostas mais lentas que isso, vistas pelo navegador, vão para o registro de debug. */
+const SLOW_FETCH_MS = 8000;
+
 export async function api<T = unknown>(method: string, url: string, body?: unknown): Promise<T> {
   const isForm = body instanceof FormData;
-  const res = await fetch(url, {
-    method,
-    credentials: 'same-origin',
-    headers: body !== undefined && !isForm ? { 'content-type': 'application/json' } : undefined,
-    body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
-  });
+  const startedAt = performance.now();
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method,
+      credentials: 'same-origin',
+      headers: body !== undefined && !isForm ? { 'content-type': 'application/json' } : undefined,
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
+    });
+  } catch (err) {
+    // Sem resposta: servidor fora do ar, conexão cortada ou tempo esgotado no caminho (proxy, WSL).
+    reportClientIssue('error', `Sem resposta do servidor: ${method} ${url} (${Math.round(performance.now() - startedAt)} ms): ${(err as Error).message}`);
+    throw err;
+  }
+  const waited = performance.now() - startedAt;
+  if (waited >= SLOW_FETCH_MS) reportClientIssue('warn', `Resposta lenta do servidor: ${method} ${url} levou ${(waited / 1000).toFixed(1)} s (HTTP ${res.status})`);
 
   if (res.status === 204) return undefined as T;
   const text = await res.text();

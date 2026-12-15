@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Pool } from './db.js';
 
 /** Quanto tempo e quantas linhas o registro guarda (vale o que estourar primeiro). */
@@ -106,3 +107,18 @@ export class DebugLog {
     );
   }
 }
+
+/** Tempos de etapas internas de uma requisição (ex.: gerar o pacote), que entram nos detalhes das requisições lentas. */
+export interface RequestDiagnostics {
+  timings: Array<{ etapa: string; ms: number } & Record<string, unknown>>;
+}
+export const requestDiagnostics = new AsyncLocalStorage<RequestDiagnostics>();
+
+/** Anota o tempo de uma etapa na requisição em andamento (não faz nada fora de uma requisição). */
+export function noteTiming(etapa: string, ms: number, extra: Record<string, unknown> = {}): void {
+  const store = requestDiagnostics.getStore();
+  if (store && store.timings.length < 30) store.timings.push({ etapa, ms: Math.round(ms), ...extra });
+}
+
+/** Quantas requisições estão em andamento agora (mostra se a lentidão foi por disputa de processador). */
+export const inFlight = { count: 0 };

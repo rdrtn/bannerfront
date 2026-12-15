@@ -8,7 +8,8 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { resolveSession, SESSION_COOKIE } from './auth.js';
 import type { Config } from './config.js';
 import type { Pool } from './db.js';
-import { DebugLog, SLOW_REQUEST_MS } from './debug.js';
+import os from 'node:os';
+import { DebugLog, SLOW_REQUEST_MS, inFlight, requestDiagnostics, type RequestDiagnostics } from './debug.js';
 import { registerAssetRoutes } from './routes/assets.js';
 import { registerDebugRoutes } from './routes/debug.js';
 import { registerCampaignRoutes } from './routes/campaigns.js';
@@ -81,8 +82,18 @@ export async function buildApp(base: Omit<AppContext, 'debug'>, options: { logge
     reply.header('referrer-policy', 'same-origin');
   });
 
+  // Contagem de requisições em andamento e tempos das etapas internas (para explicar uma requisição lenta no registro de debug).
+  const diagnostics = new WeakMap<object, { concurrentAtStart: number; store: RequestDiagnostics }>();
+  app.addHook('onRequest', (request, _reply, done) => {
+    inFlight.count += 1;
+    const store: RequestDiagnostics = { timings: [] };
+    diagnostics.set(request, { concurrentAtStart: inFlight.count, store });
+    requestDiagnostics.run(store, done);
+  });
+
   // Debug ligado: registra respostas 4xx (exceto o "não logado" de rotina) e requisições lentas. Os 5xx são registrados no manipulador de erros.
   app.addHook('onResponse', async (request, reply) => {
+    inFlight.count = Math.max(0, inFlight.count - 1);
     if (!debug.enabled || !request.url.startsWith('/api/') || request.url.startsWith('/api/debug/')) return;
     const status = reply.statusCode;
     const ms = reply.elapsedTime;
@@ -100,6 +111,15 @@ export async function buildApp(base: Omit<AppContext, 'debug'>, options: { logge
       path: request.url,
       status,
       durationMs: ms,
+      details: slow
+        ? {
+            requisicoesEmAndamento: { aoIniciar: diagnostics.get(request)?.concurrentAtStart ?? null, aoTerminar: inFlight.count + 1 },
+            cargaDoServidor: os.loadavg().map((n) => Math.round(n * 100) / 100),
+            nucleos: os.cpus().length,
+            memoriaMB: Math.round(process.memoryUsage().rss / 1048576),
+            etapas: diagnostics.get(request)?.store.timings ?? [],
+          }
+        : undefined,
     });
   });
 
