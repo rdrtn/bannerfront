@@ -365,12 +365,18 @@ export function registerCampaignRoutes(app: FastifyInstance, { pool, config }: A
 
   async function detail(campaign: CampaignRow, withReports: boolean) {
     const creatives = await loadCreatives(campaign.id);
-    const items = [];
-    for (const c of creatives) {
-      let report: ExportReport | null = null;
-      if (withReports) report = (await buildExport(pool, config, toExportRow(c))).report;
-      items.push({ ...creativeSummary(c), report });
-    }
+    // Os pacotes dos criativos são independentes: monta alguns ao mesmo tempo (e os já prontos vêm do cache).
+    const items: { report: ExportReport | null }[] = new Array(creatives.length);
+    let next = 0;
+    const worker = async () => {
+      while (next < creatives.length) {
+        const i = next++;
+        const c = creatives[i]!;
+        const report = withReports ? (await buildExport(pool, config, toExportRow(c))).report : null;
+        items[i] = { ...creativeSummary(c), report };
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(3, creatives.length) }, worker));
     return { campaign: campaignSummary(campaign), creatives: items };
   }
 

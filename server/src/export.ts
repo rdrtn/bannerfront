@@ -271,10 +271,8 @@ async function buildExportUncached(pool: Pool, config: Config, row: ExportRow, o
   const encodeStart = Date.now();
   let steps = 0;
 
-  // Tenta qualidades cada vez menores até caber no peso máximo.
-  let best: { files: Map<string, Buffer>; html: string; names: Map<string, string>; quality: number | null; htmlWarnings: string[] } | null = null;
-  const ladder = sources.size > 0 ? QUALITY_LADDER : [null];
-  for (const quality of ladder) {
+  // Monta o pacote numa qualidade e diz se coube no peso máximo.
+  const attempt = async (quality: number | null) => {
     const files = new Map<string, Buffer>();
     const names = new Map<string, string>();
     const cropped = new Set<string>();
@@ -299,18 +297,43 @@ async function buildExportUncached(pool: Pool, config: Config, row: ExportRow, o
       mode: 'export',
     });
     steps += 1;
-    best = { files, html: built.html, names, quality, htmlWarnings: built.warnings };
-    const total = Buffer.byteLength(doc.htmlOverride?.html ?? built.html) + [...files.values()].reduce((s, b) => s + b.length, 0);
-    if (total <= maxBytes) break;
+    const total = Buffer.byteLength(doc.htmlOverride?.html ?? built.html) + [...files.values()].reduce((sum, b) => sum + b.length, 0);
+    return { files, html: built.html, names, quality, htmlWarnings: built.warnings, fits: total <= maxBytes };
+  };
+
+  // Busca a MAIOR qualidade que cabe no peso máximo. A melhor (88) e a pior (40) são testadas primeiro: se a melhor cabe, acabou;
+  // se nem a pior cabe, as do meio não ajudam. Só então divide ao meio (3 a 4 tentativas no máximo, em vez de 7).
+  let best: Awaited<ReturnType<typeof attempt>>;
+  if (sources.size === 0) {
+    best = await attempt(null);
+  } else {
+    let lo = 0;
+    let hi = QUALITY_LADDER.length - 1;
+    best = await attempt(QUALITY_LADDER[lo]!);
+    if (!best.fits) {
+      const worst = await attempt(QUALITY_LADDER[hi]!);
+      best = worst;
+      if (worst.fits) {
+        // Cabe em hi, não cabe em lo: procura o menor índice que cabe.
+        while (hi - lo > 1) {
+          const mid = (lo + hi) >> 1;
+          const tried = await attempt(QUALITY_LADDER[mid]!);
+          if (tried.fits) {
+            hi = mid;
+            best = tried;
+          } else lo = mid;
+        }
+      }
+    }
   }
 
-  const out = best!;
+  const out = best;
   noteTiming('buildExport', Date.now() - prepStart, {
     projeto: row.id,
     imagens: [...sources.values()].map((b) => `${(b.length / 1024).toFixed(0)} KB`),
     prepararMs: prepMs,
     comprimirMs: Date.now() - encodeStart,
-    passosDaEscada: steps,
+    tentativasDePeso: steps,
     qualidadeFinal: out.quality,
   });
   const generatedHash = htmlFingerprint(out.html);
