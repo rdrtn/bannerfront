@@ -387,6 +387,14 @@ a.home-card:hover .muted, a.home-card:focus-visible .muted { color: rgba(255, 25
 .framing .f-inline { display: grid !important; grid-template-columns: 6.5rem minmax(0, 1fr) 4.5rem; align-items: center; gap: .5rem; }
 .framing .f-inline input[type='range'] { width: 100%; }
 .framing + .framing { margin-top: .9rem; padding-top: .8rem; border-top: 1px solid var(--line); }
+.refine-head { margin: 1.1rem 0 0; font-size: 1.05rem; }
+.refine-section { margin: .9rem 0 .4rem; font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.framing.refine-card, .refine-accordion { margin: 0 0 .6rem; padding: .65rem .75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+.refine-accordion { padding: 0; }
+.framing.refine-card + .framing.refine-card { margin-top: 0; padding-top: .65rem; border-top: 1px solid var(--line); }
+.refine-title { margin: 0; font-size: .85rem; font-weight: 600; }
+.framing.refine-flat { margin: 0; padding: .65rem .75rem; border-top: 1px solid var(--line); }
+.refine-dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--orange); margin-left: auto; }
 .cta-drag { position: absolute; cursor: move; touch-action: none; outline: 1px dashed transparent; outline-offset: 1px; }
 .cta-drag:hover, .cta-drag:focus-visible, .cta-drag:active { outline-color: #ff7800; }
 

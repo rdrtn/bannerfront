@@ -22,7 +22,7 @@ import {
   type ProjectDocument,
   type SlotImage,
 } from '@bannerfront/shared';
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { api, errorMessage } from '../api';
 import { assetUrl } from '../editor/Stage';
 import { BannerFrame, useFontsFor } from './BannerFrame';
@@ -569,9 +569,109 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
         </div>
         {sources.length > 0 && previews && current && (
           <>
+                <h4 className="refine-head">Refinamento</h4>
+                <h5 className="refine-section">Básico</h5>
+                <div className="framing refine-card">
+                  <h5 className="refine-title">Borda interna ({current.source.label})</h5>
+                  <p className="muted small" style={{ margin: '.1rem 0 .4rem' }}>Uma borda sobre todo o banner, para delimitar o espaço do anúncio. Cada formato tem a sua.</p>
+                  <label className="f-inline">
+                    Borda
+                    <select
+                      value={borderNow?.mode ?? 'template'}
+                      onChange={(e) => {
+                        const mode = e.target.value;
+                        const fid = current.source.formatId;
+                        setFmtBorder((cur) => {
+                          if (mode === 'template') { const { [fid]: _drop, ...rest } = cur; return rest; }
+                          if (mode === 'custom') return { ...cur, [fid]: { mode: 'custom', width: DEFAULT_BORDER.width, color: DEFAULT_BORDER.color } };
+                          return { ...cur, [fid]: { mode } as FormatBorder };
+                        });
+                      }}
+                    >
+                      <option value="template">Igual ao template</option>
+                      <option value="none">Sem borda</option>
+                      <option value="default">Padrão ({DEFAULT_BORDER.width}px, {DEFAULT_BORDER.color})</option>
+                      <option value="custom">Personalizada</option>
+                    </select>
+                  </label>
+                  {borderNow?.mode === 'custom' && (
+                    <div className="row" style={{ marginBottom: 0 }}>
+                      <label className="f-inline">
+                        Largura (px)
+                        <input
+                          type="number"
+                          min={1}
+                          max={BORDER_MAX_WIDTH}
+                          step={1}
+                          value={borderNow.width}
+                          onChange={(e) => {
+                            const w = Math.round(Number(e.target.value));
+                            if (w >= 1) setFmtBorder((cur) => ({ ...cur, [current.source.formatId]: { ...borderNow, width: Math.min(BORDER_MAX_WIDTH, w) } }));
+                          }}
+                        />
+                      </label>
+                      <label className="f-inline">
+                        Cor
+                        <input type="color" style={{ width: 44, height: 30, padding: 2 }} value={borderNow.color} onChange={(e) => setFmtBorder((cur) => ({ ...cur, [current.source.formatId]: { ...borderNow, color: e.target.value } }))} />
+                      </label>
+                    </div>
+                  )}
+                </div>
+                {heroLayer && heroFraming && heroDims ? (
+                  <div className="framing refine-card">
+                    <h5 className="refine-title">Enquadramento da imagem de chamada ({current.source.label})</h5>
+                    <p className="muted small" style={{ margin: '.1rem 0 .4rem' }}>Arraste a imagem no banner (ou use os controles abaixo) para reposicionar, aumente com a aproximação ou escolha como ela ocupa a área. Cada formato tem o seu.</p>
+                    <label className="f-inline">
+                      Ajuste
+                      <select value={heroFit} onChange={(e) => setFramingFor(current.source.formatId, { ...heroFraming, fit: e.target.value as 'cover' | 'contain' | 'fill' })}>
+                        <option value="cover">Preencher (recorta)</option>
+                        <option value="contain">Caber inteira</option>
+                        <option value="fill">Esticar</option>
+                      </select>
+                    </label>
+                    {heroFit === 'cover' && (
+                      <>
+                        <label className="f-inline">
+                          Aproximação
+                          <input type="range" min={1} max={5} step={0.05} value={heroFraming.zoom} onChange={(e) => setFramingFor(current.source.formatId, { ...heroFraming, zoom: Number(e.target.value) })} />
+                          <span className="small">{heroFraming.zoom.toFixed(2).replace('.', ',')}×</span>
+                        </label>
+                        <label className="f-inline">
+                          Horizontal
+                          <input type="range" min={0} max={100} step={1} value={Math.round(heroFraming.x * 100)} onChange={(e) => setFramingFor(current.source.formatId, { ...heroFraming, x: Number(e.target.value) / 100 })} />
+                          <span className="small">{Math.round(heroFraming.x * 100)}%</span>
+                        </label>
+                        <label className="f-inline">
+                          Vertical
+                          <input type="range" min={0} max={100} step={1} value={Math.round(heroFraming.y * 100)} onChange={(e) => setFramingFor(current.source.formatId, { ...heroFraming, y: Number(e.target.value) / 100 })} />
+                          <span className="small">{Math.round(heroFraming.y * 100)}%</span>
+                        </label>
+                        {!canPan && <p className="muted small" style={{ margin: '.1rem 0' }}>A foto já ocupa toda a área da imagem neste formato e não tem para onde andar. Aumente a aproximação para poder reposicionar.</p>}
+                      </>
+                    )}
+                    <div className="row" style={{ marginBottom: 0 }}>
+                      <button type="button" onClick={() => setFramingFor(current.source.formatId, { ...heroFraming, x: 0.5, y: 0.5 })}>Centralizar</button>
+                      <button type="button" onClick={() => setFraming((cur) => { const { [current.source.formatId]: _drop, ...rest } = cur; return rest; })} disabled={!framing[current.source.formatId]}>Voltar ao enquadramento do template</button>
+                    </div>
+                    {heroFit === 'cover' && quality?.warn && (
+                      <p className="warn small" style={{ margin: '.4rem 0 0' }}>
+                        ⚠ A imagem está ampliada {quality.scale.toFixed(1).replace('.', ',')}× sobre o tamanho original e pode perder nitidez. Use uma imagem maior ou diminua a aproximação.
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="muted small">{heroLayer ? 'Envie a imagem de chamada para ajustar o enquadramento.' : 'Este formato não usa a imagem de chamada.'}</p>
+                )}
+                {hasHeadline && (
+                  <div className="framing refine-card">
+                    <h5 className="refine-title">Posição do texto de chamada ({current.source.label})</h5>
+                    <MoveSliders canvas={current.doc.canvas} value={headMoveNow} onChange={(m) => setHeadMove((cur) => ({ ...cur, [current.source.formatId]: m }))} />
+                    <button type="button" onClick={() => setHeadMove((cur) => ({ ...cur, [current.source.formatId]: { dx: 0, dy: 0 } }))} disabled={!headMoveNow.dx && !headMoveNow.dy}>Voltar à posição do template</button>
+                  </div>
+                )}
                 {ctaLayer && (
-                  <div className="framing">
-                    <strong className="small">Posição do botão ({current.source.label})</strong>
+                  <div className="framing refine-card">
+                    <h5 className="refine-title">Posição do botão CTA ({current.source.label})</h5>
                     <p className="muted small" style={{ margin: '.1rem 0 .4rem' }}>
                       O botão já segue o alinhamento do template quando o texto muda. Para acertar a posição neste formato, arraste o botão no banner (ou use as setas do teclado) ou use os ajustes abaixo.
                     </p>
@@ -602,9 +702,9 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
                     <button type="button" onClick={() => setMoveFor(current.source.formatId, { dx: 0, dy: 0 })} disabled={!ctaMoveNow.dx && !ctaMoveNow.dy}>Voltar à posição do template</button>
                   </div>
                 )}
+                {(hasLogoSlot || heroLayer) && <h5 className="refine-section">Avançado</h5>}
                 {hasLogoSlot && (
-                  <div className="framing">
-                    <strong className="small">Logotipo ({current.source.label})</strong>
+                  <RefineAccordion title={`Logotipo (${current.source.label})`} badge={!!fmtLogo[current.source.formatId] || isLogoAdjusted(logoAdjNow)}>
                     <p className="muted small" style={{ margin: '.1rem 0 .4rem' }}>Alguns logotipos ficam menores aplicados do que o espaço do template: aumente aqui e acerte a posição. Cada formato tem o seu ajuste.</p>
                     {client && client.logos.length > 0 && (
                       <>
@@ -658,18 +758,10 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
                       onChange={(m) => setLogoAdj((cur) => ({ ...cur, [current.source.formatId]: { ...logoAdjNow, ...m } }))}
                     />
                     <button type="button" onClick={() => setLogoAdj((cur) => ({ ...cur, [current.source.formatId]: NO_LOGO_ADJUST }))} disabled={!isLogoAdjusted(logoAdjNow)}>Voltar ao logotipo do template</button>
-                  </div>
-                )}
-                {hasHeadline && (
-                  <div className="framing">
-                    <strong className="small">Posição do texto de chamada ({current.source.label})</strong>
-                    <MoveSliders canvas={current.doc.canvas} value={headMoveNow} onChange={(m) => setHeadMove((cur) => ({ ...cur, [current.source.formatId]: m }))} />
-                    <button type="button" onClick={() => setHeadMove((cur) => ({ ...cur, [current.source.formatId]: { dx: 0, dy: 0 } }))} disabled={!headMoveNow.dx && !headMoveNow.dy}>Voltar à posição do template</button>
-                  </div>
+                  </RefineAccordion>
                 )}
                 {heroLayer && (
-                  <div className="framing">
-                    <strong className="small">Imagem de chamada ({current.source.label})</strong>
+                  <RefineAccordion title={`Imagem de chamada customizada (${current.source.label})`} badge={!!fmtHero[current.source.formatId]}>
                     <p className="muted small" style={{ margin: '.1rem 0 .4rem' }}>
                       Se a foto da campanha não serve neste formato, envie outra só para ele. Os demais formatos continuam com a da campanha.
                     </p>
@@ -694,103 +786,28 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
                       }}
                     />
                     {fmtHeroError[current.source.formatId] && <span className="error small">{fmtHeroError[current.source.formatId]}</span>}
-                  </div>
-                )}
-                <div className="framing">
-                  <strong className="small">Borda interna ({current.source.label})</strong>
-                  <p className="muted small" style={{ margin: '.1rem 0 .4rem' }}>Uma borda sobre todo o banner, para delimitar o espaço do anúncio. Cada formato tem a sua.</p>
-                  <label className="f-inline">
-                    Borda
-                    <select
-                      value={borderNow?.mode ?? 'template'}
-                      onChange={(e) => {
-                        const mode = e.target.value;
-                        const fid = current.source.formatId;
-                        setFmtBorder((cur) => {
-                          if (mode === 'template') { const { [fid]: _drop, ...rest } = cur; return rest; }
-                          if (mode === 'custom') return { ...cur, [fid]: { mode: 'custom', width: DEFAULT_BORDER.width, color: DEFAULT_BORDER.color } };
-                          return { ...cur, [fid]: { mode } as FormatBorder };
-                        });
-                      }}
-                    >
-                      <option value="template">Igual ao template</option>
-                      <option value="none">Sem borda</option>
-                      <option value="default">Padrão ({DEFAULT_BORDER.width}px, {DEFAULT_BORDER.color})</option>
-                      <option value="custom">Personalizada</option>
-                    </select>
-                  </label>
-                  {borderNow?.mode === 'custom' && (
-                    <div className="row" style={{ marginBottom: 0 }}>
-                      <label className="f-inline">
-                        Largura (px)
-                        <input
-                          type="number"
-                          min={1}
-                          max={BORDER_MAX_WIDTH}
-                          step={1}
-                          value={borderNow.width}
-                          onChange={(e) => {
-                            const w = Math.round(Number(e.target.value));
-                            if (w >= 1) setFmtBorder((cur) => ({ ...cur, [current.source.formatId]: { ...borderNow, width: Math.min(BORDER_MAX_WIDTH, w) } }));
-                          }}
-                        />
-                      </label>
-                      <label className="f-inline">
-                        Cor
-                        <input type="color" style={{ width: 44, height: 30, padding: 2 }} value={borderNow.color} onChange={(e) => setFmtBorder((cur) => ({ ...cur, [current.source.formatId]: { ...borderNow, color: e.target.value } }))} />
-                      </label>
-                    </div>
-                  )}
-                </div>
-                {heroLayer && heroFraming && heroDims ? (
-                  <div className="framing">
-                    <strong className="small">Enquadramento da imagem de chamada ({current.source.label})</strong>
-                    <p className="muted small" style={{ margin: '.1rem 0 .4rem' }}>Arraste a imagem no banner (ou use os controles abaixo) para reposicionar, aumente com a aproximação ou escolha como ela ocupa a área. Cada formato tem o seu.</p>
-                    <label className="f-inline">
-                      Ajuste
-                      <select value={heroFit} onChange={(e) => setFramingFor(current.source.formatId, { ...heroFraming, fit: e.target.value as 'cover' | 'contain' | 'fill' })}>
-                        <option value="cover">Preencher (recorta)</option>
-                        <option value="contain">Caber inteira</option>
-                        <option value="fill">Esticar</option>
-                      </select>
-                    </label>
-                    {heroFit === 'cover' && (
-                      <>
-                        <label className="f-inline">
-                          Aproximação
-                          <input type="range" min={1} max={5} step={0.05} value={heroFraming.zoom} onChange={(e) => setFramingFor(current.source.formatId, { ...heroFraming, zoom: Number(e.target.value) })} />
-                          <span className="small">{heroFraming.zoom.toFixed(2).replace('.', ',')}×</span>
-                        </label>
-                        <label className="f-inline">
-                          Horizontal
-                          <input type="range" min={0} max={100} step={1} value={Math.round(heroFraming.x * 100)} onChange={(e) => setFramingFor(current.source.formatId, { ...heroFraming, x: Number(e.target.value) / 100 })} />
-                          <span className="small">{Math.round(heroFraming.x * 100)}%</span>
-                        </label>
-                        <label className="f-inline">
-                          Vertical
-                          <input type="range" min={0} max={100} step={1} value={Math.round(heroFraming.y * 100)} onChange={(e) => setFramingFor(current.source.formatId, { ...heroFraming, y: Number(e.target.value) / 100 })} />
-                          <span className="small">{Math.round(heroFraming.y * 100)}%</span>
-                        </label>
-                        {!canPan && <p className="muted small" style={{ margin: '.1rem 0' }}>A foto já ocupa toda a área da imagem neste formato e não tem para onde andar. Aumente a aproximação para poder reposicionar.</p>}
-                      </>
-                    )}
-                    <div className="row" style={{ marginBottom: 0 }}>
-                      <button type="button" onClick={() => setFramingFor(current.source.formatId, { ...heroFraming, x: 0.5, y: 0.5 })}>Centralizar</button>
-                      <button type="button" onClick={() => setFraming((cur) => { const { [current.source.formatId]: _drop, ...rest } = cur; return rest; })} disabled={!framing[current.source.formatId]}>Voltar ao enquadramento do template</button>
-                    </div>
-                    {heroFit === 'cover' && quality?.warn && (
-                      <p className="warn small" style={{ margin: '.4rem 0 0' }}>
-                        ⚠ A imagem está ampliada {quality.scale.toFixed(1).replace('.', ',')}× sobre o tamanho original e pode perder nitidez. Use uma imagem maior ou diminua a aproximação.
-                      </p>
-                    )}
-                  </div>
-                ) : (
-                  <p className="muted small">{heroLayer ? 'Envie a imagem de chamada para ajustar o enquadramento.' : 'Este formato não usa a imagem de chamada.'}</p>
+                  </RefineAccordion>
                 )}
           </>
         )}
       </div>
     </form>
+  );
+}
+
+/** Card do Refinamento que abre e fecha no clique (a seção Avançado fica recolhida para não poluir a página). */
+function RefineAccordion({ title, badge, children }: { title: string; badge?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className="accordion refine-accordion">
+      <button type="button" className="accordion-head" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+        <span className="accordion-chevron" aria-hidden>▸</span>
+        <span>{title}</span>
+        {badge && <span className="refine-dot" title="Ajustado neste formato" aria-label="Ajustado neste formato" />}
+      </button>
+      {open && <div id={id} className="accordion-body framing refine-flat">{children}</div>}
+    </div>
   );
 }
 
