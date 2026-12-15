@@ -626,6 +626,64 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
                     </div>
                   )}
                 </div>
+                {hasLogoSlot && (
+                  <div className="framing refine-card">
+                    <h5 className="refine-title">Logotipo ({current.source.label})</h5>
+                    <p className="muted small" style={{ margin: '.1rem 0 .4rem' }}>Alguns logotipos ficam menores aplicados do que o espaço do template: aumente aqui e acerte a posição. Cada formato tem o seu ajuste.</p>
+                    {client && client.logos.length > 0 && (
+                      <>
+                        <label className="f-inline">
+                          <input
+                            type="checkbox"
+                            checked={!!ownLogoNow}
+                            onChange={(e) =>
+                              setFmtLogo((cur) => {
+                                if (!e.target.checked) { const { [current.source.formatId]: _drop, ...rest } = cur; return rest; }
+                                return { ...cur, [current.source.formatId]: { logoId: logo?.id ?? client.logos[0]!.id, variant: logoVariant } };
+                              })
+                            }
+                          />
+                          Usar outro logotipo só neste formato
+                        </label>
+                        {ownLogoNow && ownLogoItem && (
+                          <div className="logo-choice" style={{ marginBottom: '.4rem' }}>
+                            <select value={ownLogoNow.logoId} onChange={(e) => {
+                              const next = client.logos.find((l) => l.id === e.target.value);
+                              if (next) setFmtLogo((cur) => ({ ...cur, [current.source.formatId]: { logoId: next.id, variant: availableVariants(next).includes(ownLogoNow.variant) ? ownLogoNow.variant : 'color' } }));
+                            }}>
+                              {client.logos.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+                            </select>
+                            <select value={ownLogoNow.variant} onChange={(e) => setFmtLogo((cur) => ({ ...cur, [current.source.formatId]: { ...ownLogoNow, variant: e.target.value as LogoVariant } }))}>
+                              {(['color', 'black', 'white'] as const).map((v) => {
+                                const has = availableVariants(ownLogoItem).includes(v);
+                                return <option key={v} value={v} disabled={!has}>{VARIANT_LABEL[v]}{has ? '' : ' (indisponível)'}</option>;
+                              })}
+                            </select>
+                            <img src={logoUrl(ownLogoItem.id, ownLogoNow.variant, ownFile?.bytes)} alt="" className={`logo-pick${ownLogoNow.variant === 'white' ? ' on-dark' : ''}`} />
+                          </div>
+                        )}
+                      </>
+                    )}
+                    <label className="f-inline">
+                      Tamanho
+                      <input
+                        type="range"
+                        min={20}
+                        max={Math.max(300, Math.round(logoAdjNow.scale * 100))}
+                        step={1}
+                        value={Math.round(logoAdjNow.scale * 100)}
+                        onChange={(e) => setLogoAdj((cur) => ({ ...cur, [current.source.formatId]: { ...logoAdjNow, scale: Number(e.target.value) / 100 } }))}
+                      />
+                      <span className="small">{Math.round(logoAdjNow.scale * 100)}%</span>
+                    </label>
+                    <MoveSliders
+                      canvas={current.doc.canvas}
+                      value={logoAdjNow}
+                      onChange={(m) => setLogoAdj((cur) => ({ ...cur, [current.source.formatId]: { ...logoAdjNow, ...m } }))}
+                    />
+                    <button type="button" onClick={() => setLogoAdj((cur) => ({ ...cur, [current.source.formatId]: NO_LOGO_ADJUST }))} disabled={!isLogoAdjusted(logoAdjNow)}>Voltar ao logotipo do template</button>
+                  </div>
+                )}
                 {heroLayer && heroFraming && heroDims ? (
                   <div className="framing refine-card">
                     <h5 className="refine-title">Enquadramento da imagem de chamada ({current.source.label})</h5>
@@ -742,64 +800,7 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
                     <button type="button" onClick={() => setMoveFor(current.source.formatId, { dx: 0, dy: 0 })} disabled={!ctaMoveNow.dx && !ctaMoveNow.dy}>Voltar à posição do template</button>
                   </div>
                 )}
-                {(hasLogoSlot || heroLayer) && <h5 className="refine-section">Avançado</h5>}
-                {hasLogoSlot && (
-                  <RefineAccordion title={`Logotipo (${current.source.label})`} badge={!!fmtLogo[current.source.formatId] || isLogoAdjusted(logoAdjNow)}>
-                    <p className="muted small" style={{ margin: '.1rem 0 .4rem' }}>Alguns logotipos ficam menores aplicados do que o espaço do template: aumente aqui e acerte a posição. Cada formato tem o seu ajuste.</p>
-                    {client && client.logos.length > 0 && (
-                      <>
-                        <label className="f-inline">
-                          <input
-                            type="checkbox"
-                            checked={!!ownLogoNow}
-                            onChange={(e) =>
-                              setFmtLogo((cur) => {
-                                if (!e.target.checked) { const { [current.source.formatId]: _drop, ...rest } = cur; return rest; }
-                                return { ...cur, [current.source.formatId]: { logoId: logo?.id ?? client.logos[0]!.id, variant: logoVariant } };
-                              })
-                            }
-                          />
-                          Usar outro logotipo só neste formato
-                        </label>
-                        {ownLogoNow && ownLogoItem && (
-                          <div className="logo-choice" style={{ marginBottom: '.4rem' }}>
-                            <select value={ownLogoNow.logoId} onChange={(e) => {
-                              const next = client.logos.find((l) => l.id === e.target.value);
-                              if (next) setFmtLogo((cur) => ({ ...cur, [current.source.formatId]: { logoId: next.id, variant: availableVariants(next).includes(ownLogoNow.variant) ? ownLogoNow.variant : 'color' } }));
-                            }}>
-                              {client.logos.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
-                            </select>
-                            <select value={ownLogoNow.variant} onChange={(e) => setFmtLogo((cur) => ({ ...cur, [current.source.formatId]: { ...ownLogoNow, variant: e.target.value as LogoVariant } }))}>
-                              {(['color', 'black', 'white'] as const).map((v) => {
-                                const has = availableVariants(ownLogoItem).includes(v);
-                                return <option key={v} value={v} disabled={!has}>{VARIANT_LABEL[v]}{has ? '' : ' (indisponível)'}</option>;
-                              })}
-                            </select>
-                            <img src={logoUrl(ownLogoItem.id, ownLogoNow.variant, ownFile?.bytes)} alt="" className={`logo-pick${ownLogoNow.variant === 'white' ? ' on-dark' : ''}`} />
-                          </div>
-                        )}
-                      </>
-                    )}
-                    <label className="f-inline">
-                      Tamanho
-                      <input
-                        type="range"
-                        min={20}
-                        max={Math.max(300, Math.round(logoAdjNow.scale * 100))}
-                        step={1}
-                        value={Math.round(logoAdjNow.scale * 100)}
-                        onChange={(e) => setLogoAdj((cur) => ({ ...cur, [current.source.formatId]: { ...logoAdjNow, scale: Number(e.target.value) / 100 } }))}
-                      />
-                      <span className="small">{Math.round(logoAdjNow.scale * 100)}%</span>
-                    </label>
-                    <MoveSliders
-                      canvas={current.doc.canvas}
-                      value={logoAdjNow}
-                      onChange={(m) => setLogoAdj((cur) => ({ ...cur, [current.source.formatId]: { ...logoAdjNow, ...m } }))}
-                    />
-                    <button type="button" onClick={() => setLogoAdj((cur) => ({ ...cur, [current.source.formatId]: NO_LOGO_ADJUST }))} disabled={!isLogoAdjusted(logoAdjNow)}>Voltar ao logotipo do template</button>
-                  </RefineAccordion>
-                )}
+                {heroLayer && <h5 className="refine-section">Avançado</h5>}
                 {heroLayer && (
                   <RefineAccordion title={`Imagem de chamada customizada (${current.source.label})`} badge={!!fmtHero[current.source.formatId]}>
                     <p className="muted small" style={{ margin: '.1rem 0 .4rem' }}>
