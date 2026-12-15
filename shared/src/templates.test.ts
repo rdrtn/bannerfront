@@ -11,7 +11,10 @@ import {
   fitButton,
   HEADLINE_MAX,
   HEADLINE_SAMPLE,
+  focusToShift,
+  heroOverflow,
   heroQuality,
+  shiftToFocus,
   heroScale,
   lastScreenTime,
   textFitters,
@@ -302,6 +305,25 @@ describe('imagem principal', () => {
     expect(heroQuality({ width: 424, height: 237 }, box).warn).toBe(false);
     expect(heroQuality({ width: 424, height: 237 }, box, 2).warn).toBe(true);
     expect(heroQuality({ width: 1920, height: 1080 }, box).warn).toBe(false);
+  });
+
+  it('foco e deslocamento em px são o mesmo ajuste visto de dois jeitos', () => {
+    const box = { width: 444, height: 250 };
+    const img = { width: 1920, height: 1280 };
+    // 3:2 numa caixa larga: preenche a largura (sem sobra) e sobra altura.
+    const ov = heroOverflow(img, box);
+    expect(ov.x).toBe(0);
+    expect(ov.y).toBeCloseTo(1280 * (444 / 1920) - 250, 5);
+    expect(heroOverflow(img, box, 2).x).toBeCloseTo(444, 5);
+    // centro = 0 px; foco 0 mostra o topo (foto para baixo, positivo); foco 1 o fim (negativo).
+    expect(focusToShift(ov.y, 0.5)).toBe(0);
+    expect(focusToShift(ov.y, 0)).toBe(Math.round(ov.y / 2));
+    expect(focusToShift(ov.y, 1)).toBe(-Math.round(ov.y / 2));
+    for (const px of [-20, -3, 0, 7, 21]) expect(focusToShift(ov.y, shiftToFocus(ov.y, px))).toBe(px);
+    // passa do limite: trava; sem sobra: centro.
+    expect(shiftToFocus(ov.y, 9999)).toBe(0);
+    expect(shiftToFocus(ov.y, -9999)).toBe(1);
+    expect(shiftToFocus(0, 15)).toBe(0.5);
   });
 
   it('arrastar mexe só no eixo que tem sobra e respeita os limites', () => {

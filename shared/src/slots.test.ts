@@ -191,5 +191,15 @@ describe('ajustes por formato: logotipo, texto de chamada e enquadramento', () =
     const cover = get(applyCampaignFields(t, { heroFraming: { x: 0.5, y: 0.5, zoom: 2 } }).doc, 'hero') as Extract<Layer, { type: 'image' }>;
     expect(cover.fit).toBe('cover');
   });
+
+  it('caber inteira leva o deslocamento em px; nos outros ajustes ele não vale', () => {
+    const t = template();
+    const moved = get(applyCampaignFields(t, { heroFraming: { x: 0.5, y: 0.5, zoom: 1, fit: 'contain', dx: 30, dy: -12 } }).doc, 'hero') as Extract<Layer, { type: 'image' }>;
+    expect(moved.shift).toEqual({ x: 30, y: -12 });
+    const centered = get(applyCampaignFields(t, { heroFraming: { x: 0.5, y: 0.5, zoom: 1, fit: 'contain' } }).doc, 'hero') as Extract<Layer, { type: 'image' }>;
+    expect(centered.shift).toBeUndefined();
+    const cover = get(applyCampaignFields(t, { heroFraming: { x: 0.5, y: 0.5, zoom: 1, fit: 'cover', dx: 30, dy: 5 } }).doc, 'hero') as Extract<Layer, { type: 'image' }>;
+    expect(cover.shift).toBeUndefined();
+  });
 });
 

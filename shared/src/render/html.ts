@@ -207,9 +207,12 @@ function imageMarkup(layer: Extract<Layer, { type: 'image' }>, src: string): str
   }
   const position = `${num(layer.focus.x * 100)}% ${num(layer.focus.y * 100)}%`;
   const zoom = layer.fit === 'cover' ? (layer.zoom ?? 1) : 1;
-  const img = `<img src="${escapeHtml(src)}" alt="" style="width:100%;height:100%;object-fit:${layer.fit};object-position:${position}${zoom > 1 ? `;transform:scale(${num(zoom)});transform-origin:${position}` : ''}">`;
+  // `contain` com deslocamento: a imagem inteira é empurrada em px a partir do centro e o que passa da caixa é cortado.
+  const shift = layer.fit === 'contain' && layer.shift && (layer.shift.x || layer.shift.y) ? layer.shift : null;
+  const move = shift ? `;transform:translate(${num(shift.x)}px,${num(shift.y)}px)` : '';
+  const img = `<img src="${escapeHtml(src)}" alt="" style="width:100%;height:100%;object-fit:${layer.fit};object-position:${position}${zoom > 1 ? `;transform:scale(${num(zoom)});transform-origin:${position}` : move}">`;
   // Com aproximação, a imagem cresce em torno do foco e o que passa da caixa é cortado.
-  return zoom > 1 ? `<div style="width:100%;height:100%;overflow:hidden">${img}</div>` : img;
+  return zoom > 1 || shift ? `<div style="width:100%;height:100%;overflow:hidden">${img}</div>` : img;
 }
 
 /**

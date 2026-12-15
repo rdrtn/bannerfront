@@ -739,6 +739,12 @@ describe.skipIf(!TEST_DATABASE_URL)('templates e campanhas (precisa de TEST_DATA
       expect(adjDoc.logo.width).toBeCloseTo(plainDoc.logo.width * 1.5, 0);
       expect(adjDoc.chamada.y).toBe(plainDoc.chamada.y + 6);
       expect(adjDoc.foto.fit).toBe('contain');
+      expect(adjDoc.foto.shift).toBeUndefined();
+      // Caber inteira com deslocamento em px: guardado na campanha e aplicado na camada da foto.
+      const shifted = (await newCampaign(operacional, clientId, logoId, { packId }, { framing: { billboard: { x: 0.5, y: 0.5, zoom: 1, fit: 'contain', dx: 25, dy: -10 } } })).json();
+      expect(shifted.campaign.fields.framing).toEqual({ billboard: { x: 0.5, y: 0.5, zoom: 1, fit: 'contain', dx: 25, dy: -10 } });
+      expect(byId(await docOf(designer, shifted.creatives[0].id)).foto.shift).toEqual({ x: 25, y: -10 });
+      expect((await newCampaign(operacional, clientId, logoId, { packId }, { framing: { billboard: { x: 0.5, y: 0.5, zoom: 1, fit: 'contain', dx: 9999 } } })).statusCode).toBe(400);
       // Na edição vale a razão: de 1,5 para 3 dobra o tamanho que o banner tem.
       const adj2 = await upload(operacional, 'PUT', `/api/campaigns/${adj.campaign.id}`, { payload: JSON.stringify({ logoAdjust: { billboard: { dx: 8, dy: 0, scale: 3 } } }) });
       expect(adj2.statusCode).toBe(200);

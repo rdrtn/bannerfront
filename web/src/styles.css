@@ -392,6 +392,8 @@ a.home-card:hover .muted, a.home-card:focus-visible .muted { color: rgba(255, 25
 .framing.refine-card, .refine-accordion { margin: 0 0 .6rem; padding: .65rem .75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
 .refine-accordion { padding: 0; }
 .framing.refine-card + .framing.refine-card { margin-top: 0; padding-top: .65rem; border-top: 1px solid var(--line); }
+.px-input { display: inline-flex; align-items: center; gap: .25rem; font-size: .8rem; color: var(--muted); }
+.px-input input { width: 4.2rem; padding: .2rem .3rem; text-align: right; }
 .refine-title { margin: 0; font-size: .85rem; font-weight: 600; }
 .framing.refine-flat { margin: 0; padding: .65rem .75rem; border-top: 1px solid var(--line); }
 .refine-dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--orange); margin-left: auto; }

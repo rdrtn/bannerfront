@@ -2,7 +2,10 @@ import {
   applyCampaignFields,
   CTA_MAX,
   DEFAULT_FRAMING,
+  focusToShift,
   framingOf,
+  heroOverflow,
+  shiftToFocus,
   HEADLINE_MAX,
   HERO_MIN,
   heroQuality,
@@ -301,6 +304,7 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
   const quality = heroLayer && heroDims && heroFraming ? heroQuality(heroDims, heroLayer, heroFraming.zoom) : null;
 
   // Sem sobra em nenhum sentido a foto não tem para onde andar: o usuário precisa saber que é a aproximação que libera o arraste.
+  const overflow = heroLayer && heroDims && heroFraming ? heroOverflow(heroDims, heroLayer, heroFraming.zoom) : { x: 0, y: 0 };
   const canPan = (() => {
     if (!heroLayer || !heroDims || !heroFraming) return true;
     const sc = heroScale(heroDims, heroLayer, heroFraming.zoom);
@@ -337,7 +341,12 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
   const onMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     const d = drag.current;
     if (!d || !heroLayer || !heroDims || !current) return;
-    const next = panHeroFocus(heroDims, heroLayer, d.framing, (e.clientX - d.x) / scale, (e.clientY - d.y) / scale);
+    const mx = (e.clientX - d.x) / scale;
+    const my = (e.clientY - d.y) / scale;
+    // Caber inteira: a imagem acompanha o ponteiro em px; Preencher: mexe no foco da foto.
+    const next = d.framing.fit === 'contain'
+      ? { ...d.framing, dx: Math.round((d.framing.dx ?? 0) + mx), dy: Math.round((d.framing.dy ?? 0) + my) }
+      : panHeroFocus(heroDims, heroLayer, d.framing, mx, my);
     setFramingFor(current.source.formatId, next);
   };
   const onUp = () => {
@@ -531,7 +540,7 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
               <>
                 <div className="studio-stage" style={{ width: displayWidth }}>
                   <BannerFrame doc={current.doc} fonts={fonts} assetSrc={current.assetSrc} displayWidth={displayWidth} playing={playing} debounceMs={90} />
-                  {heroLayer && heroFraming && heroDims && !playing && heroFit === 'cover' && (
+                  {heroLayer && heroFraming && heroDims && !playing && (heroFit === 'cover' || heroFit === 'contain') && (
                     <div
                       className="hero-drag"
                       title="Arraste para reposicionar a imagem de chamada"
@@ -636,21 +645,52 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
                           <input type="range" min={1} max={5} step={0.05} value={heroFraming.zoom} onChange={(e) => setFramingFor(current.source.formatId, { ...heroFraming, zoom: Number(e.target.value) })} />
                           <span className="small">{heroFraming.zoom.toFixed(2).replace('.', ',')}×</span>
                         </label>
-                        <label className="f-inline">
-                          Horizontal
-                          <input type="range" min={0} max={100} step={1} value={Math.round(heroFraming.x * 100)} onChange={(e) => setFramingFor(current.source.formatId, { ...heroFraming, x: Number(e.target.value) / 100 })} />
-                          <span className="small">{Math.round(heroFraming.x * 100)}%</span>
-                        </label>
-                        <label className="f-inline">
-                          Vertical
-                          <input type="range" min={0} max={100} step={1} value={Math.round(heroFraming.y * 100)} onChange={(e) => setFramingFor(current.source.formatId, { ...heroFraming, y: Number(e.target.value) / 100 })} />
-                          <span className="small">{Math.round(heroFraming.y * 100)}%</span>
-                        </label>
+                        <PxField
+                          label="Horizontal"
+                          title="Posição da foto em px a partir do centro (positivo = foto para a direita)"
+                          value={focusToShift(overflow.x, heroFraming.x)}
+                          min={-Math.round(overflow.x / 2)}
+                          max={Math.round(overflow.x / 2)}
+                          disabled={overflow.x <= 0.5}
+                          onChange={(v) => setFramingFor(current.source.formatId, { ...heroFraming, x: shiftToFocus(overflow.x, v) })}
+                        />
+                        <PxField
+                          label="Vertical"
+                          title="Posição da foto em px a partir do centro (positivo = foto para baixo)"
+                          value={focusToShift(overflow.y, heroFraming.y)}
+                          min={-Math.round(overflow.y / 2)}
+                          max={Math.round(overflow.y / 2)}
+                          disabled={overflow.y <= 0.5}
+                          onChange={(v) => setFramingFor(current.source.formatId, { ...heroFraming, y: shiftToFocus(overflow.y, v) })}
+                        />
                         {!canPan && <p className="muted small" style={{ margin: '.1rem 0' }}>A foto já ocupa toda a área da imagem neste formato e não tem para onde andar. Aumente a aproximação para poder reposicionar.</p>}
                       </>
                     )}
+                    {heroFit === 'contain' && (
+                      <>
+                        <PxField
+                          label="Horizontal"
+                          title="Posição da imagem inteira em px a partir do centro (positivo = para a direita)"
+                          value={heroFraming.dx ?? 0}
+                          min={-Math.round(heroLayer.width)}
+                          max={Math.round(heroLayer.width)}
+                          free
+                          onChange={(v) => setFramingFor(current.source.formatId, { ...heroFraming, dx: v })}
+                        />
+                        <PxField
+                          label="Vertical"
+                          title="Posição da imagem inteira em px a partir do centro (positivo = para baixo)"
+                          value={heroFraming.dy ?? 0}
+                          min={-Math.round(heroLayer.height)}
+                          max={Math.round(heroLayer.height)}
+                          free
+                          onChange={(v) => setFramingFor(current.source.formatId, { ...heroFraming, dy: v })}
+                        />
+                        <p className="muted small" style={{ margin: '.1rem 0' }}>Em px a partir do centro da área da imagem. O que passar da área é cortado. Também dá para arrastar a imagem no banner.</p>
+                      </>
+                    )}
                     <div className="row" style={{ marginBottom: 0 }}>
-                      <button type="button" onClick={() => setFramingFor(current.source.formatId, { ...heroFraming, x: 0.5, y: 0.5 })}>Centralizar</button>
+                      <button type="button" onClick={() => setFramingFor(current.source.formatId, { ...heroFraming, x: 0.5, y: 0.5, dx: 0, dy: 0 })}>Centralizar</button>
                       <button type="button" onClick={() => setFraming((cur) => { const { [current.source.formatId]: _drop, ...rest } = cur; return rest; })} disabled={!framing[current.source.formatId]}>Voltar ao enquadramento do template</button>
                     </div>
                     {heroFit === 'cover' && quality?.warn && (
@@ -792,6 +832,21 @@ export function CreativeForm({ choices, media, initialChoice, onSubmit, submitLa
         )}
       </div>
     </form>
+  );
+}
+
+/** Ajuste em px: controle deslizante e campo numérico. `free` deixa digitar além do alcance do controle (a imagem pode sair da área e ser cortada). */
+function PxField({ label, title, value, min, max, disabled, free, onChange }: { label: string; title: string; value: number; min: number; max: number; disabled?: boolean; free?: boolean; onChange(v: number): void }) {
+  const limit = (v: number) => Math.round(free ? Math.min(5000, Math.max(-5000, v)) : Math.min(max, Math.max(min, v)));
+  return (
+    <label className="f-inline" title={title}>
+      {label}
+      <input type="range" min={Math.min(min, value)} max={Math.max(max, value)} step={1} value={value} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))} />
+      <span className="px-input">
+        <input type="number" step={1} value={value} disabled={disabled} onChange={(e) => e.target.value !== '' && Number.isFinite(Number(e.target.value)) && onChange(limit(Number(e.target.value)))} />
+        px
+      </span>
+    </label>
   );
 }
 

@@ -178,6 +178,8 @@ const imageLayer = layerBase.extend({
   focus: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }),
   /** Aproximação (1 a 5) em torno do foco, só com `fit: cover`. Ausente = 1. */
   zoom: z.number().min(1).max(5).optional(),
+  /** Deslocamento em px a partir do centro da caixa, só com `fit: contain` (a imagem inteira, empurrada para onde se quer). Ausente = centralizada. */
+  shift: z.object({ x: z.number().min(-5000).max(5000), y: z.number().min(-5000).max(5000) }).optional(),
   /**
    * Fundo do logotipo (camada "Programa"): uma forma desenhada atrás da imagem, na mesma camada. A caixa da
    * camada é a da forma; a imagem fica dentro dela, a `padding` px da borda, sem cortar nem deformar.

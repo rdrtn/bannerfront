@@ -531,6 +531,16 @@ describe('logotipo com fundo (camada Programa)', () => {
     expect(html).not.toContain('<ellipse');
     expect(html).toContain('object-fit:contain');
   });
+
+  it('caber inteira com deslocamento empurra a imagem em px e corta o que passa da caixa', () => {
+    const moved = build(doc([logo('rect', { backdrop: undefined, fit: 'contain', shift: { x: 12, y: -5 } })])).html;
+    expect(moved).toContain('transform:translate(12px,-5px)');
+    expect(moved).toContain('overflow:hidden');
+    const still = build(doc([logo('rect', { backdrop: undefined, fit: 'contain', shift: { x: 0, y: 0 } })])).html;
+    expect(still).not.toContain('translate(');
+    // O deslocamento só vale em caber inteira.
+    expect(build(doc([logo('rect', { backdrop: undefined, fit: 'cover', shift: { x: 12, y: 0 } })])).html).not.toContain('translate(');
+  });
 });
 
 describe('imagem dentro da forma', () => {

@@ -154,8 +154,9 @@ export function applyCampaignFields(doc: ProjectDocument, fields: CampaignFields
           next = { ...layer, assetId: fields.hero.assetId, fit: 'cover' };
         }
         if (fields.heroFraming) {
-          const { x, y, zoom, fit } = fields.heroFraming;
-          next = { ...(next as Extract<Layer, { type: 'image' }>), fit: fit ?? 'cover', focus: { x, y }, zoom };
+          const { x, y, zoom, fit, dx, dy } = fields.heroFraming;
+          const { shift: _old, ...rest } = next as Extract<Layer, { type: 'image' }>;
+          next = { ...rest, fit: fit ?? 'cover', focus: { x, y }, zoom, ...(fit === 'contain' && (dx || dy) ? { shift: { x: dx ?? 0, y: dy ?? 0 } } : {}) };
         }
         return next;
       }

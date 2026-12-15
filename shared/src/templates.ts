@@ -250,6 +250,9 @@ export interface Framing {
   zoom: number;
   /** Como a imagem ocupa a caixa: preencher (recorta), caber inteira ou esticar. Sem isso vale preencher. */
   fit?: 'cover' | 'contain' | 'fill';
+  /** Só com `contain`: deslocamento da imagem inteira em px a partir do centro (positivo = direita / para baixo). */
+  dx?: number;
+  dy?: number;
 }
 
 export const DEFAULT_FRAMING: Framing = { x: 0.5, y: 0.5, zoom: 1 };
@@ -258,7 +261,24 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n
 
 /** Enquadramento guardado numa camada de imagem. */
 export function framingOf(layer: ImageLayer): Framing {
-  return { x: layer.focus.x, y: layer.focus.y, zoom: layer.zoom ?? 1, fit: layer.fit };
+  return { x: layer.focus.x, y: layer.focus.y, zoom: layer.zoom ?? 1, fit: layer.fit, ...(layer.shift ? { dx: layer.shift.x, dy: layer.shift.y } : {}) };
+}
+
+/** O que a foto passa da caixa em `cover`, em px do banner, por eixo (0 = ocupa justo, sem para onde andar). */
+export function heroOverflow(image: { width: number; height: number }, box: { width: number; height: number }, zoom = 1): { x: number; y: number } {
+  const scale = heroScale(image, box, zoom);
+  return { x: Math.max(0, image.width * scale - box.width), y: Math.max(0, image.height * scale - box.height) };
+}
+
+/** Foco (0 a 1) em deslocamento da foto em px a partir do centralizado (positivo = foto para a direita / para baixo). */
+export function focusToShift(overflow: number, focus: number): number {
+  return Math.round(overflow * (0.5 - focus));
+}
+
+/** Deslocamento em px de volta para foco (0 a 1), travado nos limites da foto. Sem sobra, fica no centro. */
+export function shiftToFocus(overflow: number, shift: number): number {
+  if (overflow <= 0.5) return 0.5;
+  return clamp(0.5 - shift / overflow, 0, 1);
 }
 
 /** Escala (px da tela por px da foto) com que a foto aparece na caixa em `cover`, já com a aproximação. */

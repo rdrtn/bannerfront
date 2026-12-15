@@ -478,6 +478,12 @@ export function Properties({ layer, doc, fonts, outlineFont, readOnly, canTempla
             onChange={(v) => set('fit', v)}
           />
           )}
+          {!layer.backdrop && layer.fit === 'contain' && (
+            <>
+              <NumField label="Deslocamento horizontal" value={layer.shift?.x ?? 0} min={-5000} max={5000} onChange={(v) => set('shift', { x: Math.round(v), y: layer.shift?.y ?? 0 })} unit="px" />
+              <NumField label="Deslocamento vertical" value={layer.shift?.y ?? 0} min={-5000} max={5000} onChange={(v) => set('shift', { x: layer.shift?.x ?? 0, y: Math.round(v) })} unit="px" />
+            </>
+          )}
           {!layer.backdrop && layer.fit === 'cover' && (
             <>
               <NumField label="Foco horizontal" value={Math.round(layer.focus.x * 100)} min={0} max={100} onChange={(v) => set('focus', { ...layer.focus, x: Math.max(0, v) / 100 })} unit="%" />

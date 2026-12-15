@@ -110,7 +110,7 @@ const CAMPAIGN_SELECT = `SELECT c.id, c.name, c.media, c.subject, c.client_id, c
 
 const chars = (text: string) => Array.from(text).length;
 
-const framingSchema = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), zoom: z.number().min(1).max(5), fit: z.enum(['cover', 'contain', 'fill']).optional() });
+const framingSchema = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), zoom: z.number().min(1).max(5), fit: z.enum(['cover', 'contain', 'fill']).optional(), dx: z.number().min(-5000).max(5000).optional(), dy: z.number().min(-5000).max(5000).optional() });
 
 const moveSchema = z.object({ dx: z.number().int().min(-3000).max(3000), dy: z.number().int().min(-3000).max(3000) });
 
