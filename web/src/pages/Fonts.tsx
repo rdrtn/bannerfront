@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { SortTh, useSortedRows } from '../sort';
 import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
 import { useDialog } from '../Feedback';
@@ -28,6 +29,12 @@ const kb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1000))} KB`;
 export function Fonts() {
   const { can } = useAuth();
   const [fonts, setFonts] = useState<FontItem[] | null>(null);
+  const fontSort = useSortedRows(fonts, {
+    family: (f) => f.family,
+    style: (f) => f.weight + (f.italic ? 0.5 : 0),
+    file: (f) => f.bytes,
+    source: (f) => (f.source === 'google' ? 'Google Fonts' : 'Enviada por usuário'),
+  });
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -72,10 +79,17 @@ export function Fonts() {
         ) : (
           <table>
             <thead>
-              <tr><th>Família</th><th>Estilo</th><th>Prévia</th><th>Arquivo</th><th>Origem</th><th /></tr>
+              <tr>
+                <SortTh label="Família" sortKey="family" sort={fontSort.sort} onSort={fontSort.onSort} />
+                <SortTh label="Estilo" sortKey="style" sort={fontSort.sort} onSort={fontSort.onSort} />
+                <th>Prévia</th>
+                <SortTh label="Arquivo" sortKey="file" sort={fontSort.sort} onSort={fontSort.onSort} />
+                <SortTh label="Origem" sortKey="source" sort={fontSort.sort} onSort={fontSort.onSort} />
+                <th />
+              </tr>
             </thead>
             <tbody>
-              {fonts.map((f) => (
+              {fontSort.sorted.map((f) => (
                 <tr key={f.id}>
                   <td>{f.family}</td>
                   <td>{f.style} <span className="muted small">({f.weight})</span></td>

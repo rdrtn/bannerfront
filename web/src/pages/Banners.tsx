@@ -2,6 +2,7 @@ import { dimensionsLabel } from '@bannerfront/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, errorMessage } from '../api';
+import { SortTh, useServerSort, type SortDir } from '../sort';
 import { useDialog, useToast } from '../Feedback';
 
 interface BannerItem {
@@ -33,6 +34,7 @@ const ORIGIN_LABEL = { criativo: 'Criativo Rápido', animacao: 'Animação' } as
 const MEDIA_LABEL = { divulgacao: 'Divulgação', avulsa: 'Avulsa' } as const;
 const fmtDate = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 const PAGE_SIZES = [25, 50, 100] as const;
+type BannerSort = 'createdAt' | 'name' | 'origin' | 'client' | 'media' | 'format' | 'createdBy';
 
 /** Listagem corrida de todos os banners do sistema (só do administrador). */
 export function Banners() {
@@ -42,6 +44,11 @@ export function Banners() {
   const [origin, setOrigin] = useState<'all' | 'criativo' | 'animacao'>('all');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(25);
+  const bannerSort = useServerSort<BannerSort>();
+  const sortBy = (key: BannerSort, firstDir?: SortDir) => {
+    bannerSort.onSort(key, firstDir);
+    setPage(1);
+  };
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const dialog = useDialog();
@@ -51,12 +58,16 @@ export function Banners() {
     try {
       const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize), origin });
       if (q.trim()) params.set('q', q.trim());
+      if (bannerSort.sort) {
+        params.set('sort', bannerSort.sort.key);
+        params.set('dir', bannerSort.sort.dir);
+      }
       setData(await api<BannerPage>('GET', `/api/system/banners?${params}`));
       setError(null);
     } catch (err) {
       setError(errorMessage(err));
     }
-  }, [q, origin, page, pageSize]);
+  }, [q, origin, page, pageSize, bannerSort.sort]);
 
   useEffect(() => {
     const t = setTimeout(() => void load(), 200);
@@ -156,7 +167,7 @@ export function Banners() {
         ) : (
           <table>
             <thead>
-              <tr><th className="check-col"><input type="checkbox" checked={allOnPage} onChange={toggleAll} aria-label="Selecionar todos desta página" /></th><th>Criado em</th><th>Banner</th><th>Origem</th><th>Cliente</th><th>Mídia</th><th>Formato</th><th>Criado por</th><th /></tr>
+              <tr><th className="check-col"><input type="checkbox" checked={allOnPage} onChange={toggleAll} aria-label="Selecionar todos desta página" /></th><SortTh label="Criado em" sortKey="createdAt" firstDir="desc" sort={bannerSort.sort} onSort={sortBy} /><SortTh label="Banner" sortKey="name" sort={bannerSort.sort} onSort={sortBy} /><SortTh label="Origem" sortKey="origin" sort={bannerSort.sort} onSort={sortBy} /><SortTh label="Cliente" sortKey="client" sort={bannerSort.sort} onSort={sortBy} /><SortTh label="Mídia" sortKey="media" sort={bannerSort.sort} onSort={sortBy} /><SortTh label="Formato" sortKey="format" sort={bannerSort.sort} onSort={sortBy} /><SortTh label="Criado por" sortKey="createdBy" sort={bannerSort.sort} onSort={sortBy} /><th /></tr>
             </thead>
             <tbody>
               {data.banners.map((b) => (

@@ -10,7 +10,19 @@ const listQuery = z.object({
   q: z.string().trim().max(120).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(200).default(50),
+  sort: z.enum(['createdAt', 'level', 'source', 'user', 'path', 'message']).default('createdAt'),
+  dir: z.enum(['asc', 'desc']).optional(),
 });
+
+/** Coluna → expressão SQL (lista fechada). O nível ordena por gravidade (erro, aviso, informação), não por ordem alfabética. */
+const LOG_SORT: Record<string, string> = {
+  createdAt: 'id',
+  level: "CASE level WHEN 'error' THEN 0 WHEN 'warn' THEN 1 ELSE 2 END",
+  source: 'source',
+  user: 'lower(user_name)',
+  path: 'lower(path)',
+  message: 'lower(message)',
+};
 
 const clientReport = z.object({
   level: z.enum(['error', 'warn', 'info']).default('error'),
@@ -73,8 +85,9 @@ export function registerDebugRoutes(app: FastifyInstance, { pool, debug }: AppCo
     }
     const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const total = Number((await pool.query<{ n: string }>(`SELECT count(*) AS n FROM debug_logs ${w}`, params)).rows[0]!.n);
+    const dir = (query.dir ?? (query.sort === 'createdAt' ? 'desc' : 'asc')) === 'desc' ? 'DESC' : 'ASC';
     const rows = await pool.query<Row>(
-      `SELECT * FROM debug_logs ${w} ORDER BY id DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      `SELECT * FROM debug_logs ${w} ORDER BY ${LOG_SORT[query.sort]!} ${dir} NULLS LAST, id DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
       [...params, query.pageSize, (query.page - 1) * query.pageSize],
     );
     return {

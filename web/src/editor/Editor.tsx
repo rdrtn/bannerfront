@@ -35,6 +35,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { Link, useBlocker, useParams } from 'react-router-dom';
 import { CrumbBar, useCrumbs } from '../Breadcrumb';
 import { ApiError, api, errorMessage } from '../api';
+import { reportClientIssue } from '../debug';
 import { useAuth } from '../auth';
 import { useDialog, useToast } from '../Feedback';
 import { clipStore } from './clipStore';
@@ -290,8 +291,25 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const fitZoom = Math.max(0.1, Math.min(3, areaSize.width / doc.canvas.width, areaSize.height / doc.canvas.height));
+  // Arredonda para baixo (3 casas): o palco nunca passa por sobra de ponto flutuante da área disponível.
+  const fitZoom = Math.floor(Math.max(0.1, Math.min(3, areaSize.width / doc.canvas.width, areaSize.height / doc.canvas.height)) * 1000) / 1000;
   const zoom = zoomMode === 'fit' ? fitZoom : zoomMode;
+
+  // Se o encaixe começar a oscilar (o palco "tremer"), registra no Debug com as medidas para diagnosticar.
+  const fitFlips = useRef<number[]>([]);
+  useEffect(() => {
+    if (zoomMode !== 'fit') return;
+    const now = Date.now();
+    fitFlips.current = [...fitFlips.current.filter((t) => now - t < 1500), now];
+    if (fitFlips.current.length < 8) return;
+    const el = area.current;
+    reportClientIssue(
+      'warn',
+      `Palco do editor oscilando: o zoom de encaixe mudou ${fitFlips.current.length} vezes em 1,5 s (agora ${Math.round(fitZoom * 100)}%). ` +
+        `Área ${el?.clientWidth}x${el?.clientHeight}, rolagem ${el?.scrollWidth}x${el?.scrollHeight}, janela ${window.innerWidth}x${window.innerHeight} (DPR ${window.devicePixelRatio}), ` +
+        `painéis ${left}px / ${right}px, tela ${doc.canvas.width}x${doc.canvas.height}.`,
+    );
+  }, [fitZoom, zoomMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ----- edição -----
   const edit = useCallback((fn: (d: ProjectDocument) => ProjectDocument, coalesce?: string) => h.set(fn, coalesce), [h.set]);
@@ -1399,7 +1417,7 @@ function EditorInner({ project, document: initial, fonts: fontList, pack }: Load
             }}
             onPlay={togglePlay}
           />
-          <div className="stage-area" ref={area}>
+          <div className={`stage-area${zoomMode === 'fit' ? ' fit' : ''}`} ref={area}>
             <Stage
               projectId={project.id}
               title={meta.name}

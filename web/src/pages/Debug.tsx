@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useState } from 'react';
 import { api, errorMessage } from '../api';
 import { setDebugEnabled } from '../debug';
 import { useDialog, useToast } from '../Feedback';
+import { SortTh, useServerSort, type SortDir } from '../sort';
 
 interface LogEntry {
   id: number;
@@ -39,6 +40,11 @@ export function Debug() {
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<number | null>(null);
+  const logSort = useServerSort<'createdAt' | 'level' | 'source' | 'user' | 'path' | 'message'>();
+  const sortBy = (key: 'createdAt' | 'level' | 'source' | 'user' | 'path' | 'message', firstDir?: SortDir) => {
+    logSort.onSort(key, firstDir);
+    setPage(1);
+  };
   const [busy, setBusy] = useState(false);
   const dialog = useDialog();
   const toast = useToast();
@@ -47,6 +53,10 @@ export function Debug() {
     try {
       const params = new URLSearchParams({ page: String(page), pageSize: '50', level, source });
       if (q.trim()) params.set('q', q.trim());
+      if (logSort.sort) {
+        params.set('sort', logSort.sort.key);
+        params.set('dir', logSort.sort.dir);
+      }
       const r = await api<LogPage>('GET', `/api/debug/logs?${params}`);
       setData(r);
       setDebugEnabled(r.enabled);
@@ -54,7 +64,7 @@ export function Debug() {
     } catch (err) {
       setError(errorMessage(err));
     }
-  }, [page, level, source, q]);
+  }, [page, level, source, q, logSort.sort]);
 
   useEffect(() => {
     const t = window.setTimeout(() => void load(), q ? 250 : 0);
@@ -138,7 +148,14 @@ export function Debug() {
         ) : (
           <table className="debug-table">
             <thead>
-              <tr><th>Quando</th><th>Nível</th><th>Origem</th><th>Pessoa</th><th>Rota</th><th>Mensagem</th></tr>
+              <tr>
+                <SortTh label="Quando" sortKey="createdAt" firstDir="desc" sort={logSort.sort} onSort={sortBy} />
+                <SortTh label="Nível" sortKey="level" sort={logSort.sort} onSort={sortBy} />
+                <SortTh label="Origem" sortKey="source" sort={logSort.sort} onSort={sortBy} />
+                <SortTh label="Pessoa" sortKey="user" sort={logSort.sort} onSort={sortBy} />
+                <SortTh label="Rota" sortKey="path" sort={logSort.sort} onSort={sortBy} />
+                <SortTh label="Mensagem" sortKey="message" sort={logSort.sort} onSort={sortBy} />
+              </tr>
             </thead>
             <tbody>
               {data.entries.map((e) => (

@@ -72,6 +72,23 @@ describe.skipIf(!TEST_DATABASE_URL)('debug e logs (precisa de TEST_DATABASE_URL)
     expect((await logs(admin)).total).toBe(0);
   });
 
+  it('ordena o registro por coluna; nível por gravidade e Quando do mais novo para o mais antigo por padrão', async () => {
+    const admin = await userSession(env, 'admin');
+    await toggle(admin, true);
+    await env.pool.query('TRUNCATE debug_logs RESTART IDENTITY');
+    for (const [level, message] of [['info', 'b'], ['error', 'c'], ['warn', 'a']] as const) {
+      await env.app.inject({ method: 'POST', url: '/api/debug/client', headers: { cookie: admin }, payload: { level, message } });
+    }
+    const order = async (query: string) => (await logs(admin, `?${query}`)).entries.map((e: { message: string }) => e.message);
+    expect(await order('')).toEqual(['a', 'c', 'b']); // mais novo primeiro
+    expect(await order('sort=createdAt&dir=asc')).toEqual(['b', 'c', 'a']);
+    expect(await order('sort=level&dir=asc')).toEqual(['c', 'a', 'b']); // erro, aviso, informação
+    expect(await order('sort=level&dir=desc')).toEqual(['b', 'a', 'c']);
+    expect(await order('sort=message&dir=asc')).toEqual(['a', 'b', 'c']);
+    expect(await order('sort=message&dir=desc')).toEqual(['c', 'b', 'a']);
+    expect((await env.app.inject({ method: 'GET', url: '/api/debug/logs?sort=1;drop', headers: { cookie: admin } })).statusCode).toBeGreaterThanOrEqual(400);
+  });
+
   it('ligado, registra respostas 4xx, relatos do navegador (com usuário) e ignora o 401 de rotina do /auth/me', async () => {
     const admin = await userSession(env, 'admin');
     await toggle(admin, true);

@@ -6,6 +6,7 @@ import { useAuth } from '../auth';
 import type { ClientItem } from './Clients';
 import { useCrumbs } from '../Breadcrumb';
 import { useDialog } from '../Feedback';
+import { SortTh, useSortedRows } from '../sort';
 
 interface ProjectSummary {
   id: string;
@@ -32,6 +33,13 @@ export function Projects() {
   const [params] = useSearchParams();
   const novo = params.get('novo');
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
+  const projectSort = useSortedRows(projects, {
+    name: (p) => p.name,
+    client: (p) => p.client ?? 'Sem cliente',
+    media: (p) => MEDIA_LABEL[p.media],
+    format: (p) => p.width * p.height,
+    updatedAt: (p) => Date.parse(p.updatedAt),
+  });
   const [q, setQ] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(novo !== null);
@@ -82,10 +90,17 @@ export function Projects() {
         ) : (
           <table>
             <thead>
-              <tr><th>Nome</th><th>Cliente</th><th>Mídia</th><th>Formato</th><th>Atualizado</th><th /></tr>
+              <tr>
+                <SortTh label="Nome" sortKey="name" sort={projectSort.sort} onSort={projectSort.onSort} />
+                <SortTh label="Cliente" sortKey="client" sort={projectSort.sort} onSort={projectSort.onSort} />
+                <SortTh label="Mídia" sortKey="media" sort={projectSort.sort} onSort={projectSort.onSort} />
+                <SortTh label="Formato" sortKey="format" sort={projectSort.sort} onSort={projectSort.onSort} />
+                <SortTh label="Atualizado" sortKey="updatedAt" firstDir="desc" sort={projectSort.sort} onSort={projectSort.onSort} />
+                <th />
+              </tr>
             </thead>
             <tbody>
-              {projects.map((p) => (
+              {projectSort.sorted.map((p) => (
                 <tr key={p.id}>
                   <td>
                     {p.kind === 'basic' ? <Link to={`/animacoes/${p.id}`}>{p.name}</Link> : p.name}

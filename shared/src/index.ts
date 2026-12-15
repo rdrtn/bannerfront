@@ -8,6 +8,7 @@ export * from './color';
 export * from './render/index';
 export * from './layerOps';
 export * from './slideOps';
+export * from './sort';
 export * from './slots';
 export * from './templates';
 export * from './version';

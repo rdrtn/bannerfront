@@ -2,6 +2,7 @@ import { DIVULGACAO_FORMAT_IDS, dimensionsLabel } from '@bannerfront/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, errorMessage } from '../api';
+import { SortTh, useSortedRows } from '../sort';
 import { useAuth } from '../auth';
 import { useCrumbs } from '../Breadcrumb';
 import { CreativeForm, type TemplateChoices } from './CreativeForm';
@@ -25,6 +26,14 @@ export function Creatives() {
   useCrumbs([{ label: 'Criativos Rápidos' }]);
   const { can } = useAuth();
   const [campaigns, setCampaigns] = useState<CampaignListItem[] | null>(null);
+  const campaignSort = useSortedRows(campaigns, {
+    name: (c) => c.name,
+    client: (c) => c.clientName,
+    media: (c) => MEDIA_LABEL[c.media],
+    template: (c) => c.templateName,
+    formats: (c) => c.formats.length,
+    createdAt: (c) => Date.parse(c.createdAt),
+  });
   const [q, setQ] = useState('');
   const [media, setMedia] = useState<'' | 'divulgacao' | 'avulsa'>('');
   const [error, setError] = useState<string | null>(null);
@@ -72,9 +81,18 @@ export function Creatives() {
           <p className="muted">Nenhum criativo ainda.</p>
         ) : (
           <table>
-            <thead><tr><th>Campanha</th><th>Cliente</th><th>Mídia</th><th>Template</th><th>Formatos</th><th>Criada em</th></tr></thead>
+            <thead>
+              <tr>
+                <SortTh label="Campanha" sortKey="name" sort={campaignSort.sort} onSort={campaignSort.onSort} />
+                <SortTh label="Cliente" sortKey="client" sort={campaignSort.sort} onSort={campaignSort.onSort} />
+                <SortTh label="Mídia" sortKey="media" sort={campaignSort.sort} onSort={campaignSort.onSort} />
+                <SortTh label="Template" sortKey="template" sort={campaignSort.sort} onSort={campaignSort.onSort} />
+                <SortTh label="Formatos" sortKey="formats" sort={campaignSort.sort} onSort={campaignSort.onSort} />
+                <SortTh label="Criada em" sortKey="createdAt" firstDir="desc" sort={campaignSort.sort} onSort={campaignSort.onSort} />
+              </tr>
+            </thead>
             <tbody>
-              {campaigns.map((c) => (
+              {campaignSort.sorted.map((c) => (
                 <tr key={c.id}>
                   <td><Link to={`/criativos-rapidos/${c.id}`}>{c.name}</Link></td>
                   <td>{c.clientName}</td>

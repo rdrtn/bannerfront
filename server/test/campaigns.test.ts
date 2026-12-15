@@ -515,6 +515,18 @@ describe.skipIf(!TEST_DATABASE_URL)('templates e campanhas (precisa de TEST_DATA
       expect(creative).toMatchObject({ client: 'ACSO', campaignName: 'Prêmio Melhores do Ano', media: 'divulgacao' });
       expect(creative.createdBy).toBeTruthy();
 
+      // Ordenação por coluna (no servidor, para valer em todas as páginas). Sem cliente vai sempre para o fim.
+      const names = async (query: string) => (await call('GET', `/api/system/banners?${query}`, admin)).json().banners.map((b: { name: string }) => b.name);
+      const byName = await names('sort=name&dir=asc');
+      expect(byName).toEqual([...byName].sort((a: string, b: string) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' })));
+      expect(await names('sort=name&dir=desc')).toEqual([...byName].reverse());
+      const byClient = (await call('GET', '/api/system/banners?sort=client&dir=asc', admin)).json().banners;
+      expect(byClient[byClient.length - 1].client).toBeNull();
+      expect((await call('GET', '/api/system/banners?sort=client&dir=desc', admin)).json().banners.at(-1).client).toBeNull();
+      expect((await call('GET', '/api/system/banners?sort=format&dir=asc', admin)).statusCode).toBe(200);
+      expect((await call('GET', '/api/system/banners?sort=password', admin)).statusCode).toBe(400);
+      expect((await call('GET', '/api/system/banners?sort=name;drop', admin)).statusCode).toBe(400);
+
       expect((await call('GET', '/api/system/banners?origin=criativo', admin)).json().total).toBe(3);
       expect((await call('GET', '/api/system/banners?origin=animacao', admin)).json().total).toBe(1);
       expect((await call('GET', '/api/system/banners?q=solta', admin)).json().total).toBe(1);

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
+import { SortTh, useSortedRows } from '../sort';
 import { useCrumbs } from '../Breadcrumb';
 import { useDialog } from '../Feedback';
 
@@ -38,6 +39,18 @@ export function Templates() {
   const [params] = useSearchParams();
   const { can } = useAuth();
   const [data, setData] = useState<{ packs: PackItem[]; avulsos: AvulsoItem[] } | null>(null);
+  const packSort = useSortedRows(data?.packs, {
+    name: (p) => p.name,
+    status: (p) => p.status.label,
+    formats: (p) => p.formats.length,
+    updatedAt: (p) => Date.parse(p.updatedAt),
+  });
+  const avulsoSort = useSortedRows(data?.avulsos, {
+    name: (t) => t.name,
+    status: (t) => t.label,
+    format: (t) => t.width * t.height,
+    updatedAt: (t) => Date.parse(t.updatedAt),
+  });
   const [error, setError] = useState<string | null>(null);
   // ?novo=divulgacao|avulso abre o formulário já no tipo certo (vem dos cards da Home)
   const novo = params.get('novo');
@@ -54,6 +67,7 @@ export function Templates() {
   useEffect(() => void load(), [load]);
 
   const dialog = useDialog();
+  const navigate = useNavigate();
   async function removePack(p: PackItem) {
     if (!(await dialog.confirm({ title: 'Excluir pacote', message: `Excluir o pacote "${p.name}" e os 3 formatos dele? Os banners já criados com ele não mudam.`, confirmLabel: 'Excluir', danger: true }))) return;
     try {
@@ -64,7 +78,7 @@ export function Templates() {
     }
   }
   async function renamePack(p: PackItem) {
-    const name = prompt('Novo nome do pacote:', p.name)?.trim();
+    const name = await dialog.prompt({ title: 'Renomear pacote', label: 'Novo nome do pacote', initialValue: p.name, confirmLabel: 'Renomear' });
     if (!name || name === p.name) return;
     try {
       await api('PUT', `/api/template-packs/${p.id}`, { name });
@@ -78,9 +92,12 @@ export function Templates() {
   async function duplicate(name: string) {
     if (!duplicating) return;
     const url = duplicating.kind === 'pack' ? `/api/template-packs/${duplicating.id}/duplicate` : `/api/templates/${duplicating.id}/duplicate`;
-    await api('POST', url, { name });
+    const created = await api<{ pack?: { formats: { projectId: string }[] }; template?: { id: string } }>('POST', url, { name });
     setDuplicating(null);
-    await load();
+    // A cópia já abre no editor (num pacote, pelo primeiro formato).
+    const projectId = created.pack?.formats[0]?.projectId ?? created.template?.id;
+    if (projectId) navigate(`/animacoes/${projectId}`);
+    else await load();
   }
   async function removeAvulso(t: AvulsoItem) {
     if (!(await dialog.confirm({ title: 'Excluir template', message: `Excluir o template "${t.name}"? Os banners já criados com ele não mudam.`, confirmLabel: 'Excluir', danger: true }))) return;
@@ -130,9 +147,17 @@ export function Templates() {
               <p className="muted">Nenhum pacote ainda.</p>
             ) : (
               <table className="tpl-table">
-                <thead><tr><th>Nome</th><th>Situação</th><th>Formatos</th><th>Atualizado</th><th /></tr></thead>
+                <thead>
+                  <tr>
+                    <SortTh label="Nome" sortKey="name" sort={packSort.sort} onSort={packSort.onSort} />
+                    <SortTh label="Situação" sortKey="status" sort={packSort.sort} onSort={packSort.onSort} />
+                    <SortTh label="Formatos" sortKey="formats" sort={packSort.sort} onSort={packSort.onSort} />
+                    <SortTh label="Atualizado" sortKey="updatedAt" firstDir="desc" sort={packSort.sort} onSort={packSort.onSort} />
+                    <th />
+                  </tr>
+                </thead>
                 <tbody>
-                  {data.packs.map((p) => (
+                  {packSort.sorted.map((p) => (
                     <tr key={p.id}>
                       <td className="name-cell" title={p.name}>{p.name}</td>
                       <td><Status complete={p.status.complete} label={p.status.label} /></td>
@@ -164,9 +189,17 @@ export function Templates() {
               <p className="muted">Nenhum template avulso ainda.</p>
             ) : (
               <table className="tpl-table">
-                <thead><tr><th>Nome</th><th>Situação</th><th>Formato</th><th>Atualizado</th><th /></tr></thead>
+                <thead>
+                  <tr>
+                    <SortTh label="Nome" sortKey="name" sort={avulsoSort.sort} onSort={avulsoSort.onSort} />
+                    <SortTh label="Situação" sortKey="status" sort={avulsoSort.sort} onSort={avulsoSort.onSort} />
+                    <SortTh label="Formato" sortKey="format" sort={avulsoSort.sort} onSort={avulsoSort.onSort} />
+                    <SortTh label="Atualizado" sortKey="updatedAt" firstDir="desc" sort={avulsoSort.sort} onSort={avulsoSort.onSort} />
+                    <th />
+                  </tr>
+                </thead>
                 <tbody>
-                  {data.avulsos.map((t) => (
+                  {avulsoSort.sorted.map((t) => (
                     <tr key={t.id}>
                       <td className="name-cell" title={t.name}><Link to={`/animacoes/${t.id}`}>{t.name}</Link></td>
                       <td><Status complete={t.complete} label={t.label} /></td>

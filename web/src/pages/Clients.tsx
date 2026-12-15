@@ -199,8 +199,9 @@ function ClientRow({ client, open, onToggle, onChanged, onError }: { client: Cli
   const { can } = useAuth();
   const spec = useContext(SpecContext);
 
+  const dialog = useDialog();
   async function rename() {
-    const next = prompt(`Novo nome do ${spec.noun}:`, client.name)?.trim();
+    const next = await dialog.prompt({ title: `Renomear ${spec.noun}`, label: `Novo nome do ${spec.noun}`, initialValue: client.name, confirmLabel: 'Renomear' });
     if (!next || next === client.name) return;
     try {
       await api('PATCH', `${spec.base}/${client.id}`, { name: next });
@@ -210,7 +211,6 @@ function ClientRow({ client, open, onToggle, onChanged, onError }: { client: Cli
     }
   }
 
-  const dialog = useDialog();
   async function remove() {
     if (!(await dialog.confirm({ title: `Excluir ${spec.noun}`, message: `Excluir o ${spec.noun} "${client.name}" e os ${client.logos.length} logotipo(s) dele? Os banners já criados não são afetados.`, confirmLabel: 'Excluir', danger: true }))) return;
     try {

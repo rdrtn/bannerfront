@@ -66,7 +66,20 @@ export function registerSystemRoutes(app: FastifyInstance, { pool, config }: App
     origin: z.enum(['all', 'criativo', 'animacao']).default('all'),
     page: z.coerce.number().int().min(1).default(1),
     pageSize: z.coerce.number().int().min(1).max(100).default(25),
+    sort: z.enum(['createdAt', 'name', 'origin', 'client', 'media', 'format', 'createdBy']).default('createdAt'),
+    dir: z.enum(['asc', 'desc']).optional(),
   });
+
+  /** Coluna da listagem → expressão SQL (lista fechada: nada do que vem da URL entra na consulta). Texto sem diferenciar maiúsculas; vazios por último. */
+  const BANNER_SORT: Record<string, string> = {
+    createdAt: 'p.created_at',
+    name: 'lower(p.name)',
+    origin: '(p.campaign_id IS NOT NULL)',
+    client: 'lower(p.client)',
+    media: 'p.media',
+    format: '(p.width * p.height), p.width',
+    createdBy: 'lower(u.name)',
+  };
 
   /**
    * Listagem corrida de todos os banners do sistema (só do administrador): os criativos gerados pelo
@@ -75,7 +88,8 @@ export function registerSystemRoutes(app: FastifyInstance, { pool, config }: App
   app.get('/api/system/banners', { preHandler: requirePermission('system:manage') }, async (request, reply) => {
     const query = bannersQuery.safeParse(request.query);
     if (!query.success) return reply.code(400).send({ error: 'invalid_request', message: 'Filtro inválido.' });
-    const { q, origin, page, pageSize } = query.data;
+    const { q, origin, page, pageSize, sort } = query.data;
+    const dir = (query.data.dir ?? (sort === 'createdAt' ? 'desc' : 'asc')) === 'desc' ? 'DESC' : 'ASC';
     const params: unknown[] = [];
     const where = ['NOT p.is_template'];
     if (origin === 'criativo') where.push('p.campaign_id IS NOT NULL');
@@ -93,7 +107,7 @@ export function registerSystemRoutes(app: FastifyInstance, { pool, config }: App
     }>(
       `SELECT p.id, p.name, p.client, p.subject, p.media, p.format_id, p.width, p.height, p.campaign_id, c.name AS campaign_name,
               u.name AS created_by_name, p.created_at, p.updated_at
-         ${from} ORDER BY p.created_at DESC, p.id LIMIT $${params.length - 1} OFFSET $${params.length}`,
+         ${from} ORDER BY ${BANNER_SORT[sort]!.split(', ').map((e) => `${e} ${dir} NULLS LAST`).join(', ')}, p.created_at DESC, p.id LIMIT $${params.length - 1} OFFSET $${params.length}`,
       params,
     );
     return {

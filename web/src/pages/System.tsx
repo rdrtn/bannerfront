@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useCrumbs } from '../Breadcrumb';
 import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
+import { SortTh, useSortedRows } from '../sort';
 
 interface Info {
   counts: { users: number; projects: number; fonts: number; activeSessions: number };
@@ -46,6 +47,7 @@ export function SystemLayout() {
 export function System() {
   const [info, setInfo] = useState<Info | null>(null);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
+  const auditSort = useSortedRows(audit, { when: (a) => Date.parse(a.createdAt), who: (a) => a.userName, action: (a) => a.action });
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   const load = useCallback(async () => {
@@ -83,9 +85,15 @@ export function System() {
       <div className="card">
         <h2>Registro de atividades <span className="muted small">(últimas 200)</span></h2>
         <table>
-          <thead><tr><th>Quando</th><th>Quem</th><th>Ação</th></tr></thead>
+          <thead>
+            <tr>
+              <SortTh label="Quando" sortKey="when" firstDir="desc" sort={auditSort.sort} onSort={auditSort.onSort} />
+              <SortTh label="Quem" sortKey="who" sort={auditSort.sort} onSort={auditSort.onSort} />
+              <SortTh label="Ação" sortKey="action" sort={auditSort.sort} onSort={auditSort.onSort} />
+            </tr>
+          </thead>
           <tbody>
-            {audit.map((a) => (
+            {auditSort.sorted.map((a) => (
               <tr key={a.id}>
                 <td className="small">{new Date(a.createdAt).toLocaleString('pt-BR')}</td>
                 <td>{a.userName ?? '—'}</td>

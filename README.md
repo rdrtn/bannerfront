@@ -258,3 +258,13 @@ web/      interface React + Vite (pt-BR)
 ## Avisos e confirmações
 
 As confirmações (excluir cliente, logotipo, fonte, animação, template, pacote, campanha, tela e camada, trocar imagem em várias telas) aparecem num **modal no meio da tela** (`web/src/Feedback.tsx`), no lugar do `confirm()` do navegador: seguem o tema, têm foco no botão seguro (Cancelar nas ações de excluir), fecham com Esc ou clique fora e permitem mais de duas opções. Os avisos de sucesso (por exemplo "Projeto salvo.") aparecem como **toasts no canto inferior direito**, que somem sozinhos; erros continuam em destaque na página. Sem biblioteca extra: o código é nosso e só existe no DOM enquanto o aviso está aberto.
+
+Pedidos de texto (renomear cliente, programa ou pacote de templates; nova senha de usuário) também usam um modal (`dialog.prompt`, no mesmo `Feedback.tsx`) no lugar do `prompt()` do navegador: o campo já vem preenchido e selecionado, Enter confirma, Esc cancela, campo vazio não salva e a senha fica escondida (mínimo de 10 caracteres).
+
+## Ordenação das listas
+
+Toda tabela com cabeçalho tem **ordenação por coluna** (`web/src/sort.tsx`; regras em `shared/src/sort.ts`): o clique ordena do menor para o maior, o segundo clique inverte e o terceiro volta à ordem original; a seta no título mostra o sentido (▲ crescente, ▼ decrescente, ↕ ordenável). Datas e pesos começam do mais novo/maior. Texto não diferencia maiúsculas nem acentos, números dentro do texto seguem a ordem natural (“beta 2” antes de “beta 10”) e valores vazios ficam sempre no fim. Vale em: Criativos Rápidos, Animações, Templates (pacotes e avulsos), Fontes, Usuários, Registro de atividades (Sistema › Geral) e a tabela de peso da aba HTML do editor (o `index.html` fica fixo no topo). **Banners** (Sistema › Banners) e **Debug** ordenam no servidor (`sort` e `dir` na consulta, só colunas de uma lista fechada), então a ordem vale para todas as páginas e não só para a que está na tela; no Debug o nível ordena por gravidade (erro, aviso, informação). Clientes e Programas seguem com o seletor “Ordenar pelo nome”.
+
+## Editor: encaixe do palco
+
+Em **Ajustar** o palco já cabe na área, então essa área não tem barras de rolagem (só aparecem com zoom manual). Antes, qualquer sobra de poucos pixels fazia a barra aparecer e sumir, o que mudava o tamanho da área e o zoom de encaixe sem parar, e o canvas “tremia” (por exemplo, alternando 115% e 117%) em certas larguras do painel direito. O zoom de encaixe também é arredondado para baixo, e se o encaixe voltar a oscilar o Debug registra um aviso “Palco do editor oscilando” com as medidas da tela.

@@ -2,6 +2,8 @@ import { ROLE_LABELS, ROLES, type Role } from '@bannerfront/shared';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
+import { useDialog } from '../Feedback';
+import { SortTh, useSortedRows } from '../sort';
 
 interface UserItem {
   id: string;
@@ -13,7 +15,9 @@ interface UserItem {
 
 export function Users() {
   const { user: me } = useAuth();
+  const dialog = useDialog();
   const [users, setUsers] = useState<UserItem[] | null>(null);
+  const userSort = useSortedRows(users, { name: (u) => u.name, email: (u) => u.email, role: (u) => ROLE_LABELS[u.role], active: (u) => (u.active ? 0 : 1) });
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
@@ -38,7 +42,13 @@ export function Users() {
   }
 
   async function resetPassword(u: UserItem) {
-    const password = prompt(`Nova senha para ${u.name} (mínimo de 10 caracteres):`);
+    const password = await dialog.prompt({
+      title: 'Redefinir senha',
+      label: `Nova senha para ${u.name} (mínimo de 10 caracteres)`,
+      type: 'password',
+      confirmLabel: 'Redefinir',
+      validate: (v) => (v.length < 10 ? 'A senha precisa ter pelo menos 10 caracteres.' : null),
+    });
     if (password) await patch(u, { password });
   }
 
@@ -56,9 +66,17 @@ export function Users() {
           <p className="muted">Carregando…</p>
         ) : (
           <table>
-            <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Situação</th><th /></tr></thead>
+            <thead>
+              <tr>
+                <SortTh label="Nome" sortKey="name" sort={userSort.sort} onSort={userSort.onSort} />
+                <SortTh label="E-mail" sortKey="email" sort={userSort.sort} onSort={userSort.onSort} />
+                <SortTh label="Perfil" sortKey="role" sort={userSort.sort} onSort={userSort.onSort} />
+                <SortTh label="Situação" sortKey="active" sort={userSort.sort} onSort={userSort.onSort} />
+                <th />
+              </tr>
+            </thead>
             <tbody>
-              {users.map((u) => (
+              {userSort.sorted.map((u) => (
                 <tr key={u.id} className={u.active ? '' : 'inactive'}>
                   <td>{u.name}{u.id === me!.id && <span className="muted small"> (você)</span>}</td>
                   <td>{u.email}</td>

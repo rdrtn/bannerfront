@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, errorMessage } from '../api';
 import { copyText } from '../clipboard';
 import { useDialog, useToast } from '../Feedback';
+import { SortTh, useSortedRows } from '../sort';
 import type { ExportReportView } from './Panels';
 
 const kb = (bytes: number) => `${(bytes / 1000).toFixed(1).replace('.', ',')} KB`;
@@ -122,7 +123,10 @@ export function HtmlPanel({ projectId, doc, readOnly, onDoc }: Props) {
   };
 
   const report = data?.report ?? null;
-  const images = report?.files.filter((f) => f.name !== 'index.html') ?? [];
+  const imageFiles = report?.files.filter((f) => f.name !== 'index.html') ?? [];
+  // O index.html fica sempre no topo; a ordenação vale para as imagens.
+  const fileSort = useSortedRows(imageFiles, { name: (f) => f.name, bytes: (f) => f.bytes });
+  const images = fileSort.sorted;
   const html = report?.files.find((f) => f.name === 'index.html');
 
   return (
@@ -195,7 +199,10 @@ export function HtmlPanel({ projectId, doc, readOnly, onDoc }: Props) {
             </p>
             <table className="files">
               <thead>
-                <tr><th>Recurso</th><th className="right">Peso</th></tr>
+                <tr>
+                  <SortTh label="Recurso" sortKey="name" sort={fileSort.sort} onSort={fileSort.onSort} />
+                  <SortTh label="Peso" sortKey="bytes" firstDir="desc" className="right" sort={fileSort.sort} onSort={fileSort.onSort} />
+                </tr>
               </thead>
               <tbody>
                 {html && (
